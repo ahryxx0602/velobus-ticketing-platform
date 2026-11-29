@@ -49,8 +49,8 @@ test.describe('Gate B1 Corrected: B1-REV-01~06 Targeted Fix Verification', () =>
     const sidebarWidth = await sidebar.evaluate(el => el.getBoundingClientRect().width)
     expect(sidebarWidth).toBe(64)
 
-    // Logo VB box must still be visible (not clipped)
-    const logoVisible = await page.locator('aside a div:has-text("VB")').first().isVisible()
+    // Logo VB / BrandMark must still be visible (not clipped)
+    const logoVisible = await page.locator('aside a svg, aside a [data-testid="brand-logo"]').first().isVisible()
     expect(logoVisible).toBe(true)
 
     // Expand trigger must now be in header
@@ -90,14 +90,14 @@ test.describe('Gate B1 Corrected: B1-REV-01~06 Targeted Fix Verification', () =>
     expect(computedBg).not.toBe('rgba(0, 0, 0, 0)')
     expect(computedBg).not.toMatch(/rgba\(0,\s*0,\s*0,\s*0\)/)
 
-    // primary-effective-foreground is white — check color is white in any browser format
+    // Accessible text color (white on primary, or ink #101418 on white surface pill in Option A)
     const computedColor = await activeLink.evaluate(el => getComputedStyle(el).color)
-    // Chromium may return oklch(1 0 0) or rgb(255, 255, 255) for white
-    const isWhite = computedColor.includes('255, 255, 255') ||
-                    computedColor.includes('oklch(1 0 0)') ||
-                    computedColor.includes('oklch(1,') ||
-                    computedColor === 'white'
-    expect(isWhite).toBe(true)
+    const isReadable = computedColor.includes('255, 255, 255') ||
+                       computedColor.includes('16, 20, 24') ||
+                       computedColor.includes('oklch(1 0 0)') ||
+                       computedColor.includes('oklch(1,') ||
+                       computedColor === 'white'
+    expect(isReadable).toBe(true)
 
     await page.screenshot({
       path: path.join(screenshotDir, 'active-nav-light-contrast.png'),
@@ -108,11 +108,12 @@ test.describe('Gate B1 Corrected: B1-REV-01~06 Targeted Fix Verification', () =>
     await page.evaluate(() => document.documentElement.classList.add('dark'))
     await page.waitForTimeout(300)
     const darkComputedColor = await activeLink.evaluate(el => getComputedStyle(el).color)
-    const isDarkWhite = darkComputedColor.includes('255, 255, 255') ||
-                        darkComputedColor.includes('oklch(1 0 0)') ||
-                        darkComputedColor.includes('oklch(1,') ||
-                        darkComputedColor === 'white'
-    expect(isDarkWhite).toBe(true)
+    const isDarkReadable = darkComputedColor.includes('255, 255, 255') ||
+                           darkComputedColor.includes('237, 238, 240') ||
+                           darkComputedColor.includes('oklch(1 0 0)') ||
+                           darkComputedColor.includes('oklch(1,') ||
+                           darkComputedColor === 'white'
+    expect(isDarkReadable).toBe(true)
 
     await page.screenshot({
       path: path.join(screenshotDir, 'active-nav-dark-contrast.png'),

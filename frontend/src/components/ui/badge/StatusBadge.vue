@@ -41,41 +41,41 @@ const statusConfig = computed(() => {
     case 'ARRIVED':
     case 'ACTIVE':
       return {
-        label: props.label || s.replace('_', ' '),
+        label: props.label || s.replace(/_/g, ' '),
         variant: 'default' as const,
-        classes: 'bg-emerald-50 text-emerald-800 border-emerald-300 dark:bg-emerald-950/60 dark:text-emerald-300 dark:border-emerald-800'
+        classes: 'bg-emerald-50 text-emerald-800 border-transparent dark:bg-emerald-500/10 dark:text-emerald-300'
       }
     case 'PENDING':
     case 'PAYMENT_PENDING':
     case 'SCHEDULED':
       return {
-        label: props.label || s.replace('_', ' '),
+        label: props.label || s.replace(/_/g, ' '),
         variant: 'outline' as const,
-        classes: 'bg-amber-50 text-amber-900 border-amber-300 dark:bg-amber-950/60 dark:text-amber-300 dark:border-amber-800'
+        classes: 'bg-amber-50 text-amber-800 border-transparent dark:bg-amber-500/10 dark:text-amber-300'
       }
     case 'CANCELLED':
     case 'PAYMENT_FAILED':
     case 'EXPIRED':
     case 'INACTIVE':
       return {
-        label: props.label || s.replace('_', ' '),
+        label: props.label || s.replace(/_/g, ' '),
         variant: 'destructive' as const,
-        classes: 'bg-red-50 text-red-900 border-red-300 dark:bg-red-950/60 dark:text-red-300 dark:border-red-800'
+        classes: 'bg-red-50 text-red-800 border-transparent dark:bg-red-500/10 dark:text-red-300'
       }
     case 'DELAYED':
     case 'MAINTENANCE':
       return {
-        label: props.label || s.replace('_', ' '),
+        label: props.label || s.replace(/_/g, ' '),
         variant: 'secondary' as const,
-        classes: 'bg-orange-50 text-orange-900 border-orange-300 dark:bg-orange-950/60 dark:text-orange-300 dark:border-orange-800'
+        classes: 'bg-orange-50 text-orange-800 border-transparent dark:bg-orange-500/10 dark:text-orange-300'
       }
     case 'IN_TRANSIT':
     case 'REFUNDED':
     default:
       return {
-        label: props.label || s.replace('_', ' '),
+        label: props.label || s.replace(/_/g, ' '),
         variant: 'secondary' as const,
-        classes: 'bg-sky-50 text-sky-900 border-sky-300 dark:bg-sky-950/60 dark:text-sky-300 dark:border-sky-800'
+        classes: 'bg-sky-50 text-sky-800 border-transparent dark:bg-sky-500/10 dark:text-sky-300'
       }
   }
 })
@@ -85,13 +85,13 @@ const statusConfig = computed(() => {
   <span
     :class="
       cn(
-        'inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-semibold transition-colors focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2',
+        'inline-flex items-center whitespace-nowrap rounded-full border px-2.5 py-1 text-xs font-semibold leading-none transition-colors focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2',
         statusConfig.classes,
         props.class
       )
     "
   >
-    <span class="mr-1.5 h-1.5 w-1.5 rounded-full bg-current opacity-70" />
+    <span class="mr-1.5 h-1.5 w-1.5 rounded-full bg-current" />
     {{ statusConfig.label }}
   </span>
 </template>

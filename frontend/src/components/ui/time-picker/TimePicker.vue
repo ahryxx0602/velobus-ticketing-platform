@@ -114,7 +114,7 @@ function setCurrentTime() {
       class="text-xs font-semibold text-foreground flex items-center justify-between"
     >
       <span>{{ label }}</span>
-      <span class="text-[11px] font-mono text-muted-foreground font-normal">24-Hour</span>
+      <span class="text-[12px] font-mono text-muted-foreground font-normal">24-Hour</span>
     </label>
 
     <!-- Variant: Popover Modal Trigger -->
@@ -128,7 +128,7 @@ function setCurrentTime() {
           <div class="flex items-center gap-2">
             <Clock class="h-4 w-4 text-primary shrink-0" />
             <span class="text-xs font-semibold font-mono text-foreground">{{ rawTime }}</span>
-            <span class="text-[10px] px-1.5 py-0.5 rounded bg-muted text-muted-foreground font-mono">24H</span>
+            <span class="text-[11px] px-1.5 py-0.5 rounded bg-muted text-muted-foreground font-mono">24H</span>
           </div>
           <ChevronDown
             class="h-4 w-4 text-muted-foreground opacity-50 transition-transform duration-200"
@@ -146,7 +146,7 @@ function setCurrentTime() {
         <div class="flex items-center gap-2">
           <!-- Select Giờ -->
           <div class="flex-1 space-y-1">
-            <label class="text-[10px] font-medium text-muted-foreground">Giờ (00 - 23)</label>
+            <label class="text-[11px] font-medium text-muted-foreground">Giờ (00 - 23)</label>
             <Select v-model="currentHours">
               <SelectTrigger class="h-9 text-xs font-mono font-semibold bg-background">
                 <SelectValue placeholder="Giờ" />
@@ -163,7 +163,7 @@ function setCurrentTime() {
 
           <!-- Select Phút -->
           <div class="flex-1 space-y-1">
-            <label class="text-[10px] font-medium text-muted-foreground">Phút (00 - 59)</label>
+            <label class="text-[11px] font-medium text-muted-foreground">Phút (00 - 59)</label>
             <Select v-model="currentMinutes">
               <SelectTrigger class="h-9 text-xs font-mono font-semibold bg-background">
                 <SelectValue placeholder="Phút" />
@@ -179,13 +179,13 @@ function setCurrentTime() {
 
         <!-- Presets inside popover -->
         <div class="space-y-1 pt-1">
-          <span class="text-[10px] text-muted-foreground">Khung giờ phổ biến:</span>
+          <span class="text-[11px] text-muted-foreground">Khung giờ phổ biến:</span>
           <div class="grid grid-cols-3 gap-1">
             <button
               v-for="preset in quickPresets"
               :key="preset"
               type="button"
-              class="px-1.5 py-1 rounded text-[11px] font-mono border text-center transition-colors cursor-pointer"
+              class="px-1.5 py-1 rounded text-[12px] font-mono border text-center transition-colors cursor-pointer"
               :class="rawTime === preset ? 'bg-primary text-primary-foreground border-primary font-bold' : 'bg-muted/40 text-muted-foreground hover:bg-muted hover:text-foreground border-transparent'"
               @click="setPreset(preset)"
             >
@@ -255,7 +255,7 @@ function setCurrentTime() {
 
     <!-- Quick Presets -->
     <div class="flex items-center gap-1.5 pt-1 overflow-x-auto">
-      <span class="text-[10px] text-muted-foreground shrink-0">Nhanh:</span>
+      <span class="text-[11px] text-muted-foreground shrink-0">Nhanh:</span>
       <button
         v-for="preset in quickPresets"
         :key="preset"
@@ -263,7 +263,7 @@ function setCurrentTime() {
         :disabled="disabled"
         :class="
           cn(
-            'px-1.5 py-0.5 rounded text-[10px] font-mono font-medium transition-colors cursor-pointer border',
+            'px-1.5 py-0.5 rounded text-[11px] font-mono font-medium transition-colors cursor-pointer border',
             rawTime === preset
               ? 'bg-primary text-primary-foreground border-primary font-bold'
               : 'bg-muted/50 text-muted-foreground border-transparent hover:bg-muted hover:text-foreground'

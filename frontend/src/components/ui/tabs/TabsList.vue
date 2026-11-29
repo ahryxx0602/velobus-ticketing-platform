@@ -7,7 +7,7 @@ const props = defineProps<TabsListProps & { class?: any }>()
 
 <template>
   <TabsList
-    :class="cn('inline-flex h-10 items-center justify-center rounded-md bg-muted p-1 text-muted-foreground', props.class)"
+    :class="cn('inline-flex h-10 items-center justify-center gap-0.5 rounded-[12px] bg-secondary p-1 text-muted-foreground', props.class)"
     v-bind="props"
   >
     <slot />

@@ -146,6 +146,15 @@ function handleDateSelect(val: any) {
   searchError.value = ''
 }
 
+/** Prefill a route from outside (e.g. quick-pick chips on the landing page). */
+function setRoute(from: string, to: string) {
+  searchError.value = ''
+  departureCity.value = from
+  arrivalCity.value = to
+}
+
+defineExpose({ setRoute, availableCities })
+
 function validateAndSubmit() {
   searchError.value = ''
 
@@ -187,131 +196,98 @@ function validateAndSubmit() {
 
 <template>
   <div class="space-y-3" data-testid="trip-search-form">
-    <!-- Inline Validation Error -->
     <Alert v-if="searchError" variant="destructive" class="py-2.5 px-3" data-testid="search-validation-error">
       <AlertCircle class="h-4 w-4 shrink-0 text-destructive" />
-      <AlertDescription class="text-xs font-medium">
+      <AlertDescription class="text-sm font-medium">
         {{ searchError }}
       </AlertDescription>
     </Alert>
 
-    <!-- Stations Loading Skeleton -->
-    <div v-if="isLoadingStations" class="grid grid-cols-1 md:grid-cols-12 gap-3 items-end">
-      <div class="md:col-span-4 space-y-1.5">
-        <Skeleton class="h-4 w-24 rounded" />
-        <Skeleton class="h-11 w-full rounded-lg" />
-      </div>
-      <div class="md:col-span-1 flex justify-center pb-2">
-        <Skeleton class="h-9 w-9 rounded-full" />
-      </div>
-      <div class="md:col-span-4 space-y-1.5">
-        <Skeleton class="h-4 w-24 rounded" />
-        <Skeleton class="h-11 w-full rounded-lg" />
-      </div>
-      <div class="md:col-span-3 space-y-1.5">
-        <Skeleton class="h-4 w-24 rounded" />
-        <Skeleton class="h-11 w-full rounded-lg" />
-      </div>
+    <div v-if="isLoadingStations" class="flex flex-wrap gap-2.5">
+      <Skeleton class="h-[68px] flex-[2_1_420px] rounded-[14px]" />
+      <Skeleton class="h-[68px] flex-[1_1_180px] rounded-[14px]" />
+      <Skeleton class="h-[68px] flex-[0_0_160px] rounded-[14px]" />
     </div>
 
-    <!-- Stations Loading Error Alert -->
     <Alert v-if="stationsError" variant="destructive" class="py-2.5 px-3 mb-3">
       <AlertCircle class="h-4 w-4 shrink-0" />
-      <AlertDescription class="text-xs">
+      <AlertDescription class="text-sm">
         Lỗi tải danh mục bến xe: {{ stationsError }}
       </AlertDescription>
     </Alert>
 
-    <!-- Actual Search Form with Approved Shared Components -->
-    <form v-if="!isLoadingStations" @submit.prevent="validateAndSubmit" class="grid grid-cols-1 md:grid-cols-12 gap-3 items-end">
-      <!-- 1. Origin Station / City (Select / Combobox) -->
-      <div class="col-span-1 md:col-span-5 lg:col-span-3 space-y-1.5">
-        <label for="departure-city-select" class="block text-xs font-semibold text-foreground flex items-center gap-1.5">
-          <MapPin class="w-3.5 h-3.5 text-primary" />
-          <span>Nơi xuất phát</span>
-        </label>
-        <Select v-model="departureCity">
-          <SelectTrigger
-            id="departure-city-select"
-            data-testid="departure-city-select"
-            class="h-11 w-full bg-card border-border text-xs font-medium text-foreground focus:ring-1 focus:ring-primary"
-          >
-            <SelectValue placeholder="Chọn thành phố đi" />
-          </SelectTrigger>
-          <SelectContent class="max-h-60">
-            <SelectItem
-              v-for="city in availableCities"
-              :key="'dep-' + city"
-              :value="city"
-              class="text-xs cursor-pointer"
+    <form v-if="!isLoadingStations" @submit.prevent="validateAndSubmit" class="flex flex-wrap items-stretch gap-2.5">
+      <div class="flex flex-[2_1_420px] items-center gap-2 min-w-0">
+        <div class="vb-field flex-1">
+          <label for="departure-city-select" class="vb-field-label">
+            <MapPin class="w-3.5 h-3.5" />
+            <span>Nơi xuất phát</span>
+          </label>
+          <Select v-model="departureCity">
+            <SelectTrigger
+              id="departure-city-select"
+              data-testid="departure-city-select"
+              class="vb-field-control"
             >
-              {{ city }}
-            </SelectItem>
-          </SelectContent>
-        </Select>
-      </div>
+              <SelectValue placeholder="Chọn thành phố đi" />
+            </SelectTrigger>
+            <SelectContent class="max-h-72">
+              <SelectItem v-for="city in availableCities" :key="'dep-' + city" :value="city">
+                {{ city }}
+              </SelectItem>
+            </SelectContent>
+          </Select>
+        </div>
 
-      <!-- 2. Swap Button -->
-      <div class="col-span-1 md:col-span-2 lg:col-span-1 flex justify-center pb-1">
-        <Button
+        <button
           type="button"
-          variant="outline"
-          size="sm"
-          class="h-9 w-9 rounded-full p-0 border-border hover:bg-muted"
+          class="group grid h-11 w-11 flex-none place-items-center rounded-full border border-border bg-background shadow-xs transition-[border-color,transform] duration-300 hover:border-primary hover:rotate-180 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-primary/20"
           @click="handleSwap"
           title="Đổi chiều điểm đi và điểm đến"
           aria-label="Đổi chiều điểm đi và điểm đến"
         >
-          <ArrowLeftRight class="w-4 h-4 text-muted-foreground" />
-        </Button>
-      </div>
+          <ArrowLeftRight class="w-4 h-4 text-foreground" />
+        </button>
 
-      <!-- 3. Destination Station / City (Select / Combobox) -->
-      <div class="col-span-1 md:col-span-5 lg:col-span-3 space-y-1.5">
-        <label for="arrival-city-select" class="block text-xs font-semibold text-foreground flex items-center gap-1.5">
-          <MapPin class="w-3.5 h-3.5 text-primary" />
-          <span>Nơi đến</span>
-        </label>
-        <Select v-model="arrivalCity">
-          <SelectTrigger
-            id="arrival-city-select"
-            data-testid="arrival-city-select"
-            class="h-11 w-full bg-card border-border text-xs font-medium text-foreground focus:ring-1 focus:ring-primary"
-          >
-            <SelectValue placeholder="Chọn thành phố đến" />
-          </SelectTrigger>
-          <SelectContent class="max-h-60">
-            <SelectItem
-              v-for="city in availableCities"
-              :key="'arr-' + city"
-              :value="city"
-              class="text-xs cursor-pointer"
+        <div class="vb-field flex-1">
+          <label for="arrival-city-select" class="vb-field-label">
+            <MapPin class="w-3.5 h-3.5" />
+            <span>Nơi đến</span>
+          </label>
+          <Select v-model="arrivalCity">
+            <SelectTrigger
+              id="arrival-city-select"
+              data-testid="arrival-city-select"
+              class="vb-field-control"
             >
-              {{ city }}
-            </SelectItem>
-          </SelectContent>
-        </Select>
+              <SelectValue placeholder="Chọn thành phố đến" />
+            </SelectTrigger>
+            <SelectContent class="max-h-72">
+              <SelectItem v-for="city in availableCities" :key="'arr-' + city" :value="city">
+                {{ city }}
+              </SelectItem>
+            </SelectContent>
+          </Select>
+        </div>
       </div>
 
-      <!-- 4. Departure Date (Popover + Calendar vi-VN Monday-first) -->
-      <div class="col-span-1 md:col-span-6 lg:col-span-3 space-y-1.5">
-        <label class="block text-xs font-semibold text-foreground flex items-center gap-1.5">
-          <CalendarIcon class="w-3.5 h-3.5 text-primary" />
+      <div class="vb-field flex-[1_1_180px]">
+        <span class="vb-field-label">
+          <CalendarIcon class="w-3.5 h-3.5" />
           <span>Ngày khởi hành</span>
-        </label>
+        </span>
         <Popover v-model:open="isDatePickerOpen">
           <PopoverTrigger as-child>
-            <Button
-              variant="outline"
+            <button
               type="button"
               data-testid="departure-datepicker-trigger"
-              class="w-full h-11 justify-start text-left font-normal bg-card border-border text-foreground hover:bg-muted/50 cursor-pointer text-xs"
+              class="vb-field-control flex items-center text-left tabular-nums"
+              aria-label="Chọn ngày khởi hành"
             >
-              <CalendarIcon class="mr-2 h-4 w-4 text-primary shrink-0" />
-              <span class="font-mono font-medium">{{ formatDateDisplay(selectedDate) }}</span>
-            </Button>
+              {{ formatDateDisplay(selectedDate) }}
+            </button>
           </PopoverTrigger>
-          <PopoverContent class="w-auto p-0 border border-border rounded-xl shadow-lg bg-card" align="start">
+          <PopoverContent class="w-auto p-0" align="start">
             <Calendar
               v-model="selectedDate"
               :min-value="(todayDate as any)"
@@ -321,18 +297,59 @@ function validateAndSubmit() {
         </Popover>
       </div>
 
-      <!-- 5. Search Action Button -->
-      <div class="col-span-1 md:col-span-6 lg:col-span-2 flex items-end">
-        <Button
-          type="submit"
-          size="lg"
-          data-testid="btn-search-trips"
-          class="w-full h-11 text-xs font-bold gap-2 shadow-sm"
-        >
-          <Search class="w-4 h-4" />
-          <span>Tìm Chuyến Xe</span>
-        </Button>
-      </div>
+      <Button
+        type="submit"
+        size="lg"
+        data-testid="btn-search-trips"
+        :class="['h-auto min-h-[64px] flex-[1_0_auto] lg:flex-none rounded-[14px] px-7 text-[15px]', compact ? 'min-h-[60px]' : '']"
+      >
+        <Search class="w-[18px] h-[18px]" />
+        <span>Tìm Chuyến Xe</span>
+      </Button>
     </form>
   </div>
 </template>
+
+<style scoped>
+.vb-field {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  padding: 10px 14px 8px;
+  border-radius: 14px;
+  background: var(--muted);
+  border: 1px solid transparent;
+  transition: border-color .2s, background-color .2s, box-shadow .2s;
+}
+.vb-field:hover { border-color: var(--border); }
+.vb-field:focus-within {
+  background: var(--background);
+  border-color: var(--primary);
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--primary) 14%, transparent);
+}
+.vb-field-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: .01em;
+  color: var(--muted-foreground);
+}
+.vb-field-label :deep(svg) { color: var(--primary); }
+.vb-field :deep(.vb-field-control) {
+  height: 28px;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--foreground);
+  cursor: pointer;
+  outline: none;
+}
+.vb-field :deep(.vb-field-control:focus) { box-shadow: none; border: 0; }
+</style>

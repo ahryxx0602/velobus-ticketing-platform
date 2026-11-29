@@ -37,12 +37,7 @@ const modes = [
       type="button"
       @click="setMode(item.key)"
       :title="item.desc"
-      :class="[
-        'px-2.5 py-1 text-[11px] rounded-md transition-all flex items-center gap-1.5',
-        mode === item.key
-          ? 'bg-card text-foreground font-semibold shadow-xs border border-border'
-          : 'text-muted-foreground hover:text-foreground hover:bg-card/50'
-      ]"
+      :class="[ 'px-2.5 py-1 text-[12px] rounded-md transition-all flex items-center gap-1.5', mode === item.key ? 'bg-card text-foreground font-semibold shadow-xs border border-border' : 'text-muted-foreground hover:text-foreground hover:bg-card/50' ]"
       :aria-pressed="mode === item.key"
     >
       <svg class="w-3.5 h-3.5 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">

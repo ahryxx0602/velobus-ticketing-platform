@@ -1,13 +1,9 @@
 <script setup>
 import { computed } from 'vue'
 import { useRouter } from 'vue-router'
-import { Card, CardContent } from '@/components/ui/card'
-import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import {
   Bus,
-  Clock,
-  MapPin,
   ArrowRight,
   Armchair,
   Moon
@@ -102,6 +98,18 @@ const isOvernight = computed(() => {
   }
 })
 
+// Duration derived from real timestamps (falls back to the backend-provided label)
+const durationText = computed(() => {
+  if (props.trip.duration) return props.trip.duration
+  const dep = new Date(props.trip.departureTime)
+  const arr = new Date(props.trip.arrivalTime)
+  if (isNaN(dep.getTime()) || isNaN(arr.getTime()) || arr <= dep) return ''
+  const mins = Math.round((arr.getTime() - dep.getTime()) / 60000)
+  const h = Math.floor(mins / 60)
+  const m = mins % 60
+  return m ? `${h}g ${String(m).padStart(2, '0')}p` : `${h} giờ`
+})
+
 function onSelectTrip() {
   if (!isScheduled.value) return
   router.push(`/trips/${props.trip.id}/seats`)
@@ -109,103 +117,88 @@ function onSelectTrip() {
 </script>
 
 <template>
-  <Card
-    class="border border-border bg-card shadow-xs hover:border-primary/40 hover:shadow-sm transition-all duration-200 overflow-hidden"
+  <article
+    class="group relative overflow-hidden rounded-2xl border border-border bg-card transition-[border-color,box-shadow,transform] duration-300 hover:border-input hover:shadow-lifted"
+    :class="!isScheduled ? 'opacity-70' : ''"
     data-testid="trip-card"
   >
-    <CardContent class="p-4 sm:p-5 flex flex-col justify-between gap-4">
-      <!-- Header row: Operator Badge (if available), Trip Code, Coach Type & Total Capacity -->
-      <div class="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-border">
-        <div class="flex items-center gap-2 flex-wrap">
-          <Badge v-if="hasOperator" variant="outline" class="text-xs font-semibold px-2.5 py-0.5 border-primary/30 text-primary bg-primary/5">
+    <div class="flex flex-col gap-5 p-5 sm:p-6 lg:flex-row lg:items-center lg:gap-8">
+      <div class="min-w-0 flex-1 space-y-4">
+        <div class="flex flex-wrap items-center gap-2">
+          <span v-if="hasOperator" class="inline-flex items-center rounded-full bg-foreground px-2.5 py-1 text-xs font-semibold text-background">
             {{ operatorName }}
-          </Badge>
-          <Badge variant="secondary" class="text-xs font-mono font-medium px-2 py-0.5 text-muted-foreground">
+          </span>
+          <span class="inline-flex items-center rounded-full bg-muted px-2.5 py-1 font-mono text-xs font-medium text-muted-foreground">
             {{ tripCode }}
-          </Badge>
-          <span class="text-xs text-muted-foreground flex items-center gap-1">
-            <Bus class="w-3.5 h-3.5 text-muted-foreground" />
+          </span>
+          <span class="inline-flex items-center gap-1.5 text-[13px] text-muted-foreground">
+            <Bus class="h-4 w-4" />
             <span>{{ displayCoachType }}</span>
           </span>
-          <span v-if="trip.plate" class="text-xs text-muted-foreground">
-            • <strong class="text-foreground font-mono">{{ trip.plate }}</strong>
-          </span>
+          <span v-if="trip.plate" class="font-mono text-xs font-semibold text-foreground">· {{ trip.plate }}</span>
         </div>
 
-        <!-- PRE-02: Capacity label instead of fabricated availability -->
-        <div class="flex items-center gap-1.5">
-          <Armchair class="w-3.5 h-3.5 text-muted-foreground" />
-          <span class="text-xs font-medium text-muted-foreground tabular-nums font-mono" data-testid="trip-capacity">
-            {{ totalSeats ? `Sức chứa ${totalSeats} chỗ` : 'Kiểm tra chỗ trống' }}
-          </span>
-        </div>
-      </div>
+        <h3 class="sr-only">{{ displayRoute }}</h3>
 
-      <!-- Main info: Route and Times -->
-      <div class="space-y-2">
-        <h3 class="text-base font-bold text-foreground tracking-tight">
-          {{ displayRoute }}
-        </h3>
-
-        <!-- Time schedule block -->
-        <div class="flex flex-wrap items-center gap-3 sm:gap-6 text-xs text-muted-foreground pt-1">
-          <!-- Departure -->
-          <div class="space-y-0.5">
-            <div class="text-lg font-bold text-foreground font-mono tabular-nums leading-none flex items-center gap-1">
-              <Clock class="w-3.5 h-3.5 text-primary" />
-              <span>{{ departureTimeDisplay }}</span>
-            </div>
-            <p class="text-[11px] text-muted-foreground line-clamp-1">
+        <div class="flex items-start gap-3 sm:items-center sm:gap-4">
+          <div class="min-w-0 flex-1 sm:flex-none">
+            <div class="text-[22px] sm:text-[26px] font-extrabold leading-none tracking-[-0.03em] text-foreground tabular-nums">{{ departureTimeDisplay }}</div>
+            <p class="mt-1.5 line-clamp-2 text-xs sm:line-clamp-1 sm:text-[13px] text-muted-foreground">
               {{ trip.departureStationName || trip.departureCity || 'Điểm xuất phát' }}
             </p>
           </div>
 
-          <!-- Duration / Separator arrow -->
-          <div class="flex flex-col items-center justify-center px-1">
-            <span v-if="trip.duration" class="text-[10px] text-muted-foreground font-medium mb-0.5">{{ trip.duration }}</span>
-            <ArrowRight class="w-4 h-4 text-primary/70" />
+          <div class="flex w-14 flex-none flex-col items-center gap-1.5 pt-2 sm:w-auto sm:min-w-[80px] sm:flex-1 sm:px-1 sm:pt-0">
+            <span v-if="durationText" class="text-xs font-medium text-muted-foreground">{{ durationText }}</span>
+            <div class="relative flex w-full items-center">
+              <span class="h-2 w-2 flex-none rounded-full border-2 border-foreground bg-background"></span>
+              <span class="h-0.5 flex-1 vb-dashed-line"></span>
+              <span class="h-2 w-2 flex-none rounded-full bg-primary"></span>
+            </div>
           </div>
 
-          <!-- Arrival -->
-          <div class="space-y-0.5">
-            <div class="text-lg font-bold text-foreground font-mono tabular-nums leading-none flex items-center gap-1.5">
+          <div class="min-w-0 flex-1 text-right sm:flex-none">
+            <div class="relative inline-flex items-center justify-end gap-1.5 text-[22px] sm:text-[26px] font-extrabold leading-none tracking-[-0.03em] text-foreground tabular-nums">
               <span>{{ arrivalTimeDisplay }}</span>
-              <Badge v-if="isOvernight" variant="secondary" class="text-[10px] px-1.5 py-0 h-4 font-semibold text-amber-600 dark:text-amber-400 bg-amber-500/10 border-amber-500/20 gap-0.5">
-                <Moon class="w-2.5 h-2.5" />
-                <span>+1 ngày</span>
-              </Badge>
+              <span
+                v-if="isOvernight"
+                class="absolute -right-1 -top-3.5 inline-flex items-center gap-0.5 rounded-full bg-status-warning-bg px-1.5 py-0.5 text-[11px] font-semibold leading-none tracking-normal text-status-warning sm:static"
+                title="Đến nơi vào ngày hôm sau"
+              >
+                <Moon class="h-2.5 w-2.5" />+1<span class="hidden sm:inline"> ngày</span>
+              </span>
             </div>
-            <p class="text-[11px] text-muted-foreground line-clamp-1">
+            <p class="mt-1.5 line-clamp-2 text-xs sm:line-clamp-1 sm:text-[13px] text-muted-foreground">
               {{ trip.arrivalStationName || trip.arrivalCity || 'Điểm kết thúc' }}
             </p>
           </div>
         </div>
       </div>
 
-      <!-- Footer row: Pricing & Selection Button -->
-      <div class="pt-3 border-t border-border flex items-center justify-between gap-3">
-        <div>
-          <span class="text-[11px] text-muted-foreground block">Giá vé từ</span>
-          <div v-if="formattedPrice" class="text-lg sm:text-xl font-black text-primary tabular-nums font-mono">
-            {{ formattedPrice }} <span class="text-xs font-bold text-foreground">đ</span>
+      <div class="flex items-center justify-between gap-4 border-t border-dashed border-border pt-4 lg:w-[220px] lg:flex-none lg:flex-col lg:items-stretch lg:border-l lg:border-t-0 lg:pl-8 lg:pt-0">
+        <div class="lg:text-right">
+          <span class="block text-xs text-muted-foreground">Giá vé từ</span>
+          <div v-if="formattedPrice" class="text-[22px] font-extrabold tracking-[-0.02em] text-foreground tabular-nums">
+            {{ formattedPrice }}<span class="ml-0.5 text-sm font-bold text-muted-foreground">đ</span>
           </div>
-          <div v-else class="text-sm font-semibold text-muted-foreground font-mono">
-            Liên hệ
-          </div>
+          <div v-else class="text-base font-semibold text-muted-foreground">Liên hệ</div>
+          <span class="mt-1 inline-flex items-center gap-1 text-xs text-muted-foreground lg:justify-end" data-testid="trip-capacity">
+            <Armchair class="h-3.5 w-3.5" />
+            {{ totalSeats ? `Sức chứa ${totalSeats} chỗ` : 'Kiểm tra chỗ trống' }}
+          </span>
         </div>
 
         <Button
           type="button"
-          size="sm"
           :disabled="!isScheduled"
           data-testid="btn-select-trip"
-          class="h-9 px-4 text-xs font-semibold shadow-xs gap-1.5"
+          class="h-11 gap-1.5 px-5"
           @click="onSelectTrip"
         >
           <span>{{ isScheduled ? 'Chọn Chỗ' : 'Không khả dụng' }}</span>
-          <ArrowRight v-if="isScheduled" class="w-3.5 h-3.5" />
+          <ArrowRight v-if="isScheduled" class="h-4 w-4 transition-transform group-hover:translate-x-0.5" />
         </Button>
       </div>
-    </CardContent>
-  </Card>
+    </div>
+  </article>
 </template>

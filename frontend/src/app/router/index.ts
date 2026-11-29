@@ -14,7 +14,7 @@ const routes = [
         path: '',
         name: 'customer-home',
         component: () => import('@/modules/catalog-booking/views/HomeView.vue'),
-        meta: { requiresAuth: false },
+        meta: { requiresAuth: false, fullBleed: true },
       },
       {
         path: 'search',

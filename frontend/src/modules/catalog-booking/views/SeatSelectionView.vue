@@ -661,23 +661,23 @@ onMounted(async () => {
 </script>
 
 <template>
-  <div class="w-full py-6 space-y-6">
+  <div class="w-full px-4 sm:px-6 pt-8 pb-32 lg:pb-8 space-y-6">
     <!-- Breadcrumb -->
-    <nav class="flex items-center gap-2 text-xs text-muted-foreground" data-testid="seat-breadcrumb">
+    <nav aria-label="Breadcrumb" class="flex flex-wrap items-center gap-2 text-[13px] text-muted-foreground" data-testid="seat-breadcrumb">
       <router-link to="/" class="hover:text-foreground">Trang chủ</router-link>
       <span>/</span>
       <router-link to="/search" class="hover:text-foreground">Tìm vé</router-link>
       <span>/</span>
       <span class="text-foreground font-medium">{{ trip.route }}</span>
       <span>/</span>
-      <span class="text-primary font-semibold">Chọn chỗ & Đặt vé</span>
+      <span class="text-foreground font-semibold">Chọn chỗ & Đặt vé</span>
     </nav>
 
     <!-- Top Trip Info Bar -->
-    <div class="bg-card text-card-foreground rounded-xl border border-border p-5 shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-4">
+    <div class="vb-rise bg-card text-card-foreground rounded-2xl border border-border p-5 sm:p-6 flex flex-col md:flex-row md:items-center justify-between gap-4">
       <div class="space-y-1.5">
         <div class="flex items-center gap-2.5 flex-wrap">
-          <span class="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-primary/10 text-primary border border-primary/20">
+          <span class="px-2.5 py-1 rounded-full text-xs font-semibold bg-foreground text-background">
             {{ trip.operatorName }}
           </span>
           <span v-if="trip.vehiclePlate" class="text-xs text-muted-foreground">
@@ -687,11 +687,11 @@ onMounted(async () => {
             Mã: <strong class="text-foreground">{{ trip.tripCode }}</strong>
           </span>
         </div>
-        <h1 class="text-xl font-bold text-foreground flex items-center gap-2">
+        <h1 class="text-2xl sm:text-[28px] font-extrabold tracking-[-0.03em] text-foreground flex items-center gap-2">
           {{ trip.route }}
         </h1>
-        <p class="text-xs text-muted-foreground flex items-center gap-3 flex-wrap">
-          <span v-if="trip.departureTime" class="flex items-center gap-1">
+        <p class="text-sm text-muted-foreground flex items-center gap-3 flex-wrap">
+          <span v-if="trip.departureTime" class="flex items-center gap-1.5">
             <Clock class="w-3.5 h-3.5 text-primary" />
             <span>Khởi hành: <strong class="text-foreground">{{ trip.departureTime }}</strong></span>
           </span>
@@ -700,11 +700,11 @@ onMounted(async () => {
         </p>
       </div>
 
-      <div class="flex items-center gap-2 self-start md:self-auto flex-wrap">
+      <div class="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:items-center md:self-auto">
         <span
           v-if="isAvailabilityStale"
           data-testid="stale-availability-badge"
-          class="inline-flex items-center text-[11px] font-medium text-amber-600 dark:text-amber-400 bg-amber-500/10 px-2 py-1 rounded border border-amber-500/20"
+          class="col-span-2 inline-flex items-center justify-center text-[12px] font-semibold text-status-warning bg-status-warning-bg px-2.5 py-1 rounded-full"
         >
           Dữ liệu chỗ trống có thể bị trễ
         </span>
@@ -713,7 +713,7 @@ onMounted(async () => {
           data-testid="btn-refresh-availability"
           :disabled="isRefreshingAvailability"
           @click="fetchAvailability"
-          class="inline-flex items-center justify-center px-3 py-2 text-xs font-semibold rounded-lg border border-border text-foreground hover:bg-muted transition-all disabled:opacity-50"
+          class="inline-flex h-10 items-center justify-center px-3.5 text-sm font-semibold rounded-[10px] border border-border text-foreground hover:bg-muted transition-all disabled:opacity-50"
           title="Cập nhật tình trạng chỗ trống từ máy chủ"
         >
           <RefreshCw class="w-3.5 h-3.5 mr-1.5" :class="{ 'animate-spin': isRefreshingAvailability }" />
@@ -721,10 +721,10 @@ onMounted(async () => {
         </button>
         <router-link
           to="/search"
-          class="inline-flex items-center justify-center px-4 py-2 text-xs font-semibold rounded-lg border border-border text-foreground hover:bg-muted transition-all"
+          class="inline-flex h-10 items-center justify-center px-4 text-sm font-semibold rounded-[10px] border border-border text-foreground hover:bg-muted transition-all"
         >
           <ArrowLeft class="w-3.5 h-3.5 mr-1.5" />
-          Đổi chuyến xe khác
+          <span class="sm:hidden">Đổi chuyến</span><span class="hidden sm:inline">Đổi chuyến xe khác</span>
         </router-link>
       </div>
     </div>
@@ -733,15 +733,15 @@ onMounted(async () => {
     <div
       v-if="isHoldUnknownOutcome"
       data-testid="hold-unknown-alert"
-      class="bg-amber-500/10 border-2 border-amber-500/40 rounded-xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4 text-xs"
+      class="bg-status-warning-bg rounded-2xl p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 text-sm"
     >
       <div class="flex items-start gap-3">
-        <AlertTriangle class="w-5 h-5 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
+        <AlertTriangle class="w-5 h-5 text-status-warning shrink-0 mt-0.5" />
         <div class="space-y-1">
-          <p class="font-bold text-amber-900 dark:text-amber-200">
+          <p class="font-bold text-foreground">
             Giao dịch giữ chỗ chưa xác định kết quả (Mất kết nối / Timeout)
           </p>
-          <p class="text-amber-800 dark:text-amber-300">
+          <p class="text-status-warning">
             Hệ thống đã tạm KHÓA thao tác để phòng ngừa tạo nhiều phiên giữ chỗ trùng lặp. Vui lòng bấm kiểm tra trạng thái máy chủ để đối soát.
           </p>
         </div>
@@ -751,7 +751,7 @@ onMounted(async () => {
         data-testid="btn-verify-hold-state"
         :disabled="isVerifyingHoldState"
         @click="verifyHoldServerState"
-        class="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-lg bg-amber-600 hover:bg-amber-700 text-white font-semibold text-xs transition-colors shrink-0 disabled:opacity-50"
+        class="inline-flex h-10 items-center justify-center gap-1.5 px-4 rounded-[10px] bg-foreground hover:bg-foreground/90 text-background font-semibold text-sm transition-colors shrink-0 disabled:opacity-50"
       >
         <Loader2 v-if="isVerifyingHoldState" class="w-3.5 h-3.5 animate-spin" />
         <RefreshCw v-else class="w-3.5 h-3.5" />
@@ -763,7 +763,7 @@ onMounted(async () => {
     <div
       v-if="isCancelUnresolved"
       data-testid="cancel-unresolved-alert"
-      class="bg-destructive/10 border-2 border-destructive/40 rounded-xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4 text-xs"
+      class="bg-status-danger-bg rounded-2xl p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 text-sm"
     >
       <div class="flex items-start gap-3">
         <ShieldAlert class="w-5 h-5 text-destructive shrink-0 mt-0.5" />
@@ -780,14 +780,14 @@ onMounted(async () => {
 
     <!-- Loading Skeleton State -->
     <div v-if="loading" class="space-y-6" data-testid="seat-loading">
-      <div class="bg-card rounded-xl border border-border p-8 text-center space-y-4">
+      <div class="bg-card rounded-2xl border border-border p-10 text-center space-y-4">
         <Loader2 class="w-8 h-8 text-primary animate-spin mx-auto" />
         <p class="text-sm font-medium text-foreground">Đang tải sơ đồ chỗ ngồi từ máy chủ...</p>
       </div>
     </div>
 
     <!-- Error State with Retry Button -->
-    <div v-else-if="error" class="bg-destructive/10 border border-destructive/20 rounded-xl p-6 text-center space-y-3" data-testid="seat-error">
+    <div v-else-if="error" class="bg-status-danger-bg rounded-2xl p-8 text-center space-y-3" data-testid="seat-error">
       <AlertCircle class="w-8 h-8 text-destructive mx-auto" />
       <h3 class="text-sm font-bold text-foreground">Không thể tải danh sách chỗ ngồi</h3>
       <p class="text-xs text-muted-foreground max-w-md mx-auto">{{ error }}</p>
@@ -795,7 +795,7 @@ onMounted(async () => {
         type="button"
         data-testid="seat-retry-btn"
         @click="fetchTripSeats"
-        class="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-primary text-primary-foreground text-xs font-semibold shadow-xs hover:bg-primary/90 transition-colors"
+        class="inline-flex h-10 items-center gap-1.5 px-4 rounded-[10px] bg-primary text-primary-foreground text-sm font-semibold shadow-glow hover:bg-primary/90 transition-colors"
       >
         <RefreshCw class="w-3.5 h-3.5" />
         <span>Thử lại</span>
@@ -806,7 +806,7 @@ onMounted(async () => {
     <div v-else class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
       <!-- Left Column: Seat Map (65% / 8 cols) -->
       <div class="lg:col-span-8 space-y-6">
-        <div v-if="backendSeats.length === 0" class="bg-card rounded-xl border border-border p-8 text-center space-y-2" data-testid="seat-empty">
+        <div v-if="backendSeats.length === 0" class="bg-card rounded-2xl border border-dashed border-input p-10 text-center space-y-2" data-testid="seat-empty">
           <Bus class="w-8 h-8 text-muted-foreground mx-auto" />
           <h4 class="text-sm font-semibold text-foreground">Chưa có thông tin chỗ ngồi</h4>
           <p class="text-xs text-muted-foreground">Chuyến xe này chưa mở bán vé hoặc dữ liệu ghế đang được cập nhật.</p>
@@ -827,25 +827,25 @@ onMounted(async () => {
 
       <!-- Right Column: Sticky Booking Summary Card (35% / 4 cols) -->
       <div class="lg:col-span-4 lg:sticky lg:top-24 space-y-4">
-        <div class="bg-card text-card-foreground rounded-xl border border-border p-5 shadow-xs space-y-5">
+        <div class="bg-card text-card-foreground rounded-2xl border border-border p-5 sm:p-6 space-y-5 shadow-[0_30px_60px_-40px_rgba(16,20,24,.35)]">
           <!-- Active Hold Timer Countdown Widget -->
           <div
             v-if="isRunning"
             data-testid="hold-countdown-widget"
-            class="bg-amber-500/10 border border-amber-500/30 rounded-lg p-3.5 flex items-center justify-between"
+            class="bg-[#101418] text-white rounded-xl p-4 flex items-center justify-between gap-3"
           >
             <div class="flex items-center gap-2">
-              <Clock class="w-4 h-4 text-amber-600 dark:text-amber-400 animate-pulse" />
+              <span class="relative flex h-2.5 w-2.5"><span class="absolute inset-0 rounded-full bg-[#FF6A3D] vb-blink"></span></span>
               <div>
-                <p class="text-[11px] font-semibold text-amber-800 dark:text-amber-300 uppercase tracking-wide">
+                <p class="text-[12px] font-semibold text-[#B6BCC5] uppercase tracking-wide">
                   Thời gian giữ chỗ của bạn
                 </p>
-                <p class="text-xs text-amber-700 dark:text-amber-400">Chỗ đang được khóa trên máy chủ</p>
+                <p class="text-xs text-[#9AA1AB]">Chỗ đang được khóa trên máy chủ</p>
               </div>
             </div>
             <span
               data-testid="countdown-timer"
-              class="text-xl font-bold tabular-nums text-amber-900 dark:text-amber-200 bg-card px-2.5 py-1 rounded border border-amber-500/30 shadow-xs"
+              class="font-mono text-2xl font-semibold tabular-nums text-white"
             >
               {{ formattedTime }}
             </span>
@@ -853,18 +853,18 @@ onMounted(async () => {
 
           <!-- Section: Selected Seats -->
           <div>
-            <div class="flex items-center justify-between pb-2 border-b border-border">
-              <h3 class="text-sm font-semibold text-foreground">
+            <div class="flex items-center justify-between pb-3 border-b border-border">
+              <h3 class="text-base font-bold tracking-[-0.01em] text-foreground">
                 Chỗ ngồi đã chọn ({{ selectedSeats.length }})
               </h3>
-              <span class="text-xs text-primary font-medium tabular-nums">
+              <span class="text-xs text-muted-foreground font-medium tabular-nums">
                 {{ selectedSeats.length }}/10 chỗ
               </span>
             </div>
 
-            <div v-if="selectedSeats.length === 0" class="py-6 text-center text-xs text-muted-foreground" data-testid="no-seats-selected">
+            <div v-if="selectedSeats.length === 0" class="py-8 text-center text-sm text-muted-foreground" data-testid="no-seats-selected">
               <p>Chưa có chỗ nào được chọn</p>
-              <p class="text-[11px] mt-1 text-muted-foreground/80">Vui lòng nhấp vào chỗ ngồi ở sơ đồ bên trái</p>
+              <p class="text-[12px] mt-1 text-muted-foreground/80">Vui lòng nhấp vào chỗ ngồi ở sơ đồ bên trái</p>
             </div>
 
             <div v-else class="divide-y divide-border max-h-48 overflow-y-auto" data-testid="selected-seats-list">
@@ -872,10 +872,10 @@ onMounted(async () => {
                 v-for="seatCode in selectedSeats"
                 :key="seatCode"
                 :data-testid="'selected-seat-item-' + seatCode"
-                class="py-2.5 flex items-center justify-between text-xs"
+                class="py-3 flex items-center justify-between text-sm"
               >
                 <div class="flex items-center gap-2">
-                  <span class="w-6 h-6 rounded bg-primary/10 text-primary font-bold flex items-center justify-center text-[11px]">
+                  <span class="min-w-9 h-8 px-1.5 rounded-lg bg-primary text-primary-foreground font-bold flex items-center justify-center text-[12px] tabular-nums">
                     {{ seatCode }}
                   </span>
                   <div>
@@ -892,7 +892,8 @@ onMounted(async () => {
                     type="button"
                     :data-testid="'remove-seat-' + seatCode"
                     @click="removeSeat(seatCode)"
-                    class="text-muted-foreground hover:text-destructive transition-colors p-1"
+                    class="text-muted-foreground hover:text-destructive hover:bg-destructive/10 rounded-md transition-colors p-1.5"
+                    aria-label="Bỏ chọn chỗ"
                     title="Bỏ chọn"
                   >
                     <X class="w-3.5 h-3.5" />
@@ -903,7 +904,7 @@ onMounted(async () => {
           </div>
 
           <!-- Section: Price Breakdown -->
-          <div class="space-y-1.5 text-xs text-muted-foreground pt-2 border-t border-border">
+          <div class="space-y-1.5 text-sm text-muted-foreground pt-3 border-t border-border">
             <div class="flex justify-between">
               <span>Đơn giá danh mục (x{{ selectedSeats.length }}):</span>
               <span class="tabular-nums font-medium text-foreground" data-testid="subtotal-amount">
@@ -915,9 +916,9 @@ onMounted(async () => {
           <!-- Total Price Section -->
           <div class="pt-3 border-t border-border flex items-baseline justify-between">
             <div>
-              <span class="text-xs text-muted-foreground block">Tổng tiền thanh toán</span>
+              <span class="text-sm text-muted-foreground block">Tổng tiền thanh toán</span>
             </div>
-            <span class="text-2xl font-bold text-primary tabular-nums" data-testid="total-price-display">
+            <span class="text-[28px] font-extrabold tracking-[-0.03em] text-foreground tabular-nums" data-testid="total-price-display">
               {{ formatCurrency(totalPrice) }} <span class="text-sm font-semibold">đ</span>
             </span>
           </div>
@@ -929,7 +930,7 @@ onMounted(async () => {
               data-testid="btn-proceed-booking"
               @click="proceedToCheckout"
               :disabled="selectedSeats.length === 0 || holding || isHoldUnknownOutcome || cancelling || isCancelUnresolved"
-              class="w-full h-12 bg-primary hover:bg-primary/90 disabled:bg-muted disabled:text-muted-foreground disabled:cursor-not-allowed text-primary-foreground font-semibold rounded-lg shadow-xs transition-all flex items-center justify-center gap-2 text-sm"
+              class="w-full h-[52px] bg-primary hover:bg-primary/90 disabled:bg-muted disabled:text-muted-foreground disabled:shadow-none disabled:cursor-not-allowed text-primary-foreground font-semibold rounded-xl shadow-glow transition-all flex items-center justify-center gap-2 text-[15px]"
             >
               <Loader2 v-if="holding" class="w-4 h-4 animate-spin text-primary-foreground" />
               <span>{{ isRunning ? 'Tiến Hành Thanh Toán' : 'Giữ Chỗ & Tiếp Tục' }}</span>
@@ -943,7 +944,7 @@ onMounted(async () => {
                   type="button"
                   data-testid="btn-cancel-hold-trigger"
                   :disabled="cancelling"
-                  class="w-full py-2 text-xs font-semibold text-destructive hover:bg-destructive/10 rounded-lg transition-colors flex items-center justify-center gap-1.5"
+                  class="w-full h-10 text-sm font-semibold text-destructive hover:bg-destructive/10 rounded-[10px] transition-colors flex items-center justify-center gap-1.5"
                 >
                   <Trash2 class="w-3.5 h-3.5" />
                   <span>Hủy phiên giữ chỗ</span>
@@ -972,5 +973,40 @@ onMounted(async () => {
         </div>
       </div>
     </div>
+    <!-- Mobile sticky booking bar (summary card sits below the seat map on small screens) -->
+    <transition
+      enter-from-class="translate-y-full opacity-0"
+      enter-active-class="transition duration-300 ease-out"
+      leave-to-class="translate-y-full opacity-0"
+      leave-active-class="transition duration-200 ease-in"
+    >
+      <div
+        v-if="!loading && !error && (selectedSeats.length > 0 || isRunning)"
+        class="lg:hidden fixed inset-x-0 bottom-0 z-30 border-t border-border bg-background/95 backdrop-blur-xl px-4 pt-3 pb-[max(12px,env(safe-area-inset-bottom))] shadow-[0_-12px_32px_-16px_rgba(16,20,24,.25)]"
+        data-testid="mobile-booking-bar"
+      >
+        <div class="mx-auto flex max-w-xl items-center gap-3">
+          <div class="min-w-0 flex-1">
+            <p class="truncate text-xs text-muted-foreground">
+              <span v-if="isRunning" class="font-mono font-semibold text-foreground">{{ formattedTime }} · </span>
+              {{ selectedSeats.length }} chỗ: {{ selectedSeats.join(', ') }}
+            </p>
+            <p class="text-xl font-extrabold tracking-[-0.02em] text-foreground tabular-nums">
+              {{ formatCurrency(totalPrice) }}<span class="ml-0.5 text-sm font-bold text-muted-foreground">đ</span>
+            </p>
+          </div>
+          <button
+            type="button"
+            @click="proceedToCheckout"
+            :disabled="selectedSeats.length === 0 || holding || isHoldUnknownOutcome || cancelling || isCancelUnresolved"
+            class="inline-flex h-12 flex-none items-center justify-center gap-2 rounded-xl bg-primary px-5 text-[15px] font-semibold text-primary-foreground shadow-glow transition-colors hover:bg-primary/90 disabled:bg-muted disabled:text-muted-foreground disabled:shadow-none"
+          >
+            <Loader2 v-if="holding" class="h-4 w-4 animate-spin" />
+            <span>{{ isRunning ? 'Thanh toán' : 'Giữ chỗ' }}</span>
+            <ArrowRight v-if="!holding" class="h-4 w-4" />
+          </button>
+        </div>
+      </div>
+    </transition>
   </div>
 </template>

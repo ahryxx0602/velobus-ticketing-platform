@@ -16,38 +16,35 @@ defineProps({
 </script>
 
 <template>
-  <div class="mb-6 space-y-2">
-    <!-- Breadcrumbs Navigation -->
-    <nav v-if="breadcrumbs && breadcrumbs.length > 0" class="flex items-center gap-1.5 text-xs text-text-muted">
+  <div class="mb-6 space-y-2 vb-rise">
+    <nav v-if="breadcrumbs && breadcrumbs.length > 0" aria-label="Breadcrumb" class="flex items-center gap-1.5 text-xs text-muted-foreground">
       <template v-for="(crumb, idx) in breadcrumbs" :key="crumb.label">
         <router-link
           v-if="crumb.to"
           :to="crumb.to"
-          class="hover:text-primary-600 transition-colors"
+          class="hover:text-foreground transition-colors"
         >
           {{ crumb.label }}
         </router-link>
-        <span v-else class="text-text-secondary font-medium">{{ crumb.label }}</span>
-        <span v-if="idx < breadcrumbs.length - 1" class="text-slate-400">/</span>
+        <span v-else class="font-medium text-foreground/80">{{ crumb.label }}</span>
+        <span v-if="idx < breadcrumbs.length - 1" class="text-muted-foreground/50">/</span>
       </template>
     </nav>
 
-    <!-- Main Title & Action Bar -->
-    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-      <div>
-        <div class="flex items-center gap-3">
-          <h1 class="text-xl sm:text-2xl font-bold text-text-primary tracking-tight">
+    <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+      <div class="min-w-0">
+        <div class="flex flex-wrap items-center gap-3">
+          <h1 class="text-2xl sm:text-[28px] font-extrabold tracking-[-0.03em] text-foreground leading-tight">
             {{ title }}
           </h1>
           <slot name="badge" />
         </div>
-        <p v-if="subtitle" class="text-xs text-text-muted mt-1 leading-relaxed">
+        <p v-if="subtitle" class="mt-1.5 max-w-2xl text-sm text-muted-foreground leading-relaxed">
           {{ subtitle }}
         </p>
       </div>
 
-      <!-- Action Buttons Slot -->
-      <div v-if="$slots.actions" class="flex items-center gap-3 flex-shrink-0">
+      <div v-if="$slots.actions" class="flex flex-wrap items-center gap-2.5 flex-shrink-0">
         <slot name="actions" />
       </div>
     </div>

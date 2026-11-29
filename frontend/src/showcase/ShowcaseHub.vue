@@ -242,11 +242,11 @@ function scrollTo(id: string) {
           <div>
             <div class="flex items-center gap-2">
               <span class="font-bold text-base tracking-tight">VeloBus Design System</span>
-              <Badge variant="outline" class="text-[10px] font-mono border-primary/40 text-primary px-1.5 py-0">
+              <Badge variant="outline" class="text-[11px] font-mono border-primary/40 text-primary px-1.5 py-0">
                 Claude+ V2.1
               </Badge>
             </div>
-            <p class="text-[11px] text-muted-foreground hidden sm:block">
+            <p class="text-[12px] text-muted-foreground hidden sm:block">
               Tài liệu thư viện UI Component chuẩn Shadcn Vue & Bảng màu Claude+
             </p>
           </div>
@@ -287,7 +287,7 @@ function scrollTo(id: string) {
             <Moon v-else class="h-4 w-4" />
           </Button>
 
-          <Badge variant="secondary" class="font-mono text-[11px] hidden lg:inline-flex">
+          <Badge variant="secondary" class="font-mono text-[12px] hidden lg:inline-flex">
             Gate A Candidate
           </Badge>
         </div>
@@ -305,7 +305,7 @@ function scrollTo(id: string) {
         </SheetHeader>
         <div class="py-4 space-y-6">
           <div v-for="group in navGroups" :key="group.title" class="space-y-1.5">
-            <div class="text-[11px] font-bold uppercase tracking-wider text-muted-foreground px-2">
+            <div class="text-[12px] font-bold uppercase tracking-wider text-muted-foreground px-2">
               {{ group.title }}
             </div>
             <div class="space-y-0.5">
@@ -331,7 +331,7 @@ function scrollTo(id: string) {
       <!-- Desktop Sticky Sidebar (UI-07) -->
       <aside class="hidden md:block w-64 shrink-0 sticky top-24 self-start max-h-[calc(100vh-7rem)] overflow-y-auto pr-2 space-y-6">
         <div v-for="group in filteredNavGroups" :key="group.title" class="space-y-1.5">
-          <div class="text-[11px] font-bold uppercase tracking-wider text-muted-foreground px-2">
+          <div class="text-[12px] font-bold uppercase tracking-wider text-muted-foreground px-2">
             {{ group.title }}
           </div>
           <div class="space-y-0.5">
@@ -400,17 +400,17 @@ function scrollTo(id: string) {
                 <div class="flex items-center justify-between">
                   <span class="font-bold text-foreground">{{ swatch.title }}</span>
                   <span
-                    class="text-[10px] font-mono px-1 rounded font-semibold"
+                    class="text-[11px] font-mono px-1 rounded font-semibold"
                     :class="swatch.contrast.isAA ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300' : 'bg-destructive/10 text-destructive'"
                   >
                     {{ swatch.contrast.isAA ? 'AA PASS' : 'AA FAIL' }}
                   </span>
                 </div>
-                <div class="text-[11px] font-mono text-muted-foreground truncate">
+                <div class="text-[12px] font-mono text-muted-foreground truncate">
                   {{ swatch.oklch }}
                 </div>
                 <div
-                  class="text-[11px] font-medium"
+                  class="text-[12px] font-medium"
                   :class="swatch.contrast.isAA ? 'text-emerald-600 dark:text-emerald-400' : 'text-destructive'"
                 >
                   {{ swatch.note }} (Contrast {{ swatch.contrast.ratio }}:1)
@@ -429,7 +429,7 @@ function scrollTo(id: string) {
                 <Sparkles class="h-3.5 w-3.5 text-primary" />
                 <span>Runtime Custom Primary Override (Đồng bộ toàn hệ thống)</span>
               </span>
-              <Badge variant="outline" class="font-mono text-[10px]">{{ currentTheme.primaryColor }}</Badge>
+              <Badge variant="outline" class="font-mono text-[11px]">{{ currentTheme.primaryColor }}</Badge>
             </div>
             <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs pt-1 border-t border-border/50">
               <div>
@@ -517,7 +517,7 @@ function scrollTo(id: string) {
               <p class="text-muted-foreground leading-relaxed">
                 Đã loại bỏ hoàn toàn các quy tắc ép <code>!important</code> diện rộng làm hỏng ô lịch hoặc dialog. Density chỉ tác động có kiểm soát lên độ cao bảng dữ liệu:
               </p>
-              <div class="flex items-center gap-2 pt-1 font-mono text-[11px]">
+              <div class="flex items-center gap-2 pt-1 font-mono text-[12px]">
                 <Badge variant="outline">Compact: 44px</Badge>
                 <Badge variant="outline">Default: 52px</Badge>
                 <Badge variant="outline">Comfortable: 60px</Badge>

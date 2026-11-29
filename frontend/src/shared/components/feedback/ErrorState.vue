@@ -25,10 +25,10 @@ defineEmits<{
 
 <template>
   <div
-    class="bg-white dark:bg-slate-900 rounded-xl border border-red-200 dark:border-red-900/50 p-8 sm:p-12 text-center flex flex-col items-center justify-center space-y-3.5 shadow-xs"
+    class="bg-white dark:bg-slate-900 rounded-xl border border-status-danger/25 p-8 sm:p-12 text-center flex flex-col items-center justify-center space-y-3.5 shadow-xs"
     role="alert"
   >
-    <div class="w-12 h-12 rounded-full bg-red-50 dark:bg-red-950/50 flex items-center justify-center text-red-600 dark:text-red-400 mb-1 ring-8 ring-red-50/50 dark:ring-red-950/20">
+    <div class="w-12 h-12 rounded-full bg-status-danger-bg flex items-center justify-center text-status-danger mb-1 ring-8 ring-red-50/50 dark:ring-red-950/20">
       <AlertCircle class="w-6 h-6 stroke-[2]" />
     </div>
 

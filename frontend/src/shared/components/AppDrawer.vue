@@ -110,10 +110,7 @@ onUnmounted(() => {
     >
       <aside
         v-if="visible"
-        :class="[
-          'fixed inset-y-0 right-0 z-50 w-full bg-surface shadow-dialog flex flex-col border-l border-border-default',
-          widthClass
-        ]"
+        :class="[ 'fixed inset-y-0 right-0 z-50 w-full bg-surface shadow-dialog flex flex-col border-l border-border-default', widthClass ]"
         role="dialog"
         aria-modal="true"
         :aria-label="title"

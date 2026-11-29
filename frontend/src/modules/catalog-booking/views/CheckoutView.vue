@@ -525,8 +525,8 @@ onUnmounted(() => {
     </Alert>
 
     <!-- Unresolved Payment Recovery Banner (BLOCKER-03 & D0-PRE-01) -->
-    <Alert v-if="isPaymentUnresolved && !paymentGatewayError && booking?.status === 'HELD' && !isVerifyingPayment" class="border-blue-500/30 bg-blue-500/10 text-blue-700 dark:text-blue-300">
-      <RefreshCw class="w-4 h-4 text-blue-600 animate-spin" />
+    <Alert v-if="isPaymentUnresolved && !paymentGatewayError && booking?.status === 'HELD' && !isVerifyingPayment" class="border-status-info/25 bg-status-info-bg text-status-info">
+      <RefreshCw class="w-4 h-4 text-status-info animate-spin" />
       <div class="flex-1 space-y-2">
         <AlertTitle>Đang Có Giao Dịch Thanh Toán Chưa Rõ Kết Quả</AlertTitle>
         <AlertDescription>
@@ -548,7 +548,7 @@ onUnmounted(() => {
     </Alert>
 
     <!-- Loading Skeleton -->
-    <div v-if="isLoading" class="p-12 text-center bg-card rounded-xl border border-border space-y-4">
+    <div v-if="isLoading" class="p-12 text-center bg-card rounded-2xl border border-border space-y-4">
       <Loader2 class="w-8 h-8 animate-spin mx-auto text-primary" />
       <p class="text-xs text-muted-foreground">Đang tải và xác thực chi tiết đơn đặt chỗ từ máy chủ...</p>
     </div>
@@ -578,13 +578,7 @@ onUnmounted(() => {
       <div
         v-if="booking.status === 'HELD'"
         class="rounded-xl p-4 flex flex-col sm:flex-row items-center justify-between gap-4 border transition-colors shadow-xs"
-        :class="[
-          isExpired
-            ? 'bg-destructive/10 border-destructive/30 text-destructive'
-            : isExpiringSoon
-              ? 'bg-amber-500/10 border-amber-500/30 text-amber-600 dark:text-amber-400'
-              : 'bg-primary/5 border-primary/20 text-primary'
-        ]"
+        :class="[ isExpired ? 'bg-destructive/10 border-destructive/30 text-destructive' : isExpiringSoon ? 'bg-status-warning-bg border-status-warning/25 text-status-warning ' : 'bg-primary/5 border-primary/20 text-primary' ]"
       >
         <div class="flex items-center gap-3">
           <Clock class="w-6 h-6 shrink-0" :class="{ 'animate-pulse': isExpiringSoon }" />
@@ -614,13 +608,7 @@ onUnmounted(() => {
           <span class="text-xs font-medium text-muted-foreground">Thời gian còn lại:</span>
           <span
             class="text-base font-mono font-extrabold tabular-nums"
-            :class="[
-              isExpired
-                ? 'text-destructive'
-                : isExpiringSoon
-                  ? 'text-amber-500 animate-pulse'
-                  : 'text-primary'
-            ]"
+            :class="[ isExpired ? 'text-destructive' : isExpiringSoon ? 'text-status-warning animate-pulse' : 'text-primary' ]"
           >
             {{ formattedTime }}
           </span>
@@ -628,8 +616,8 @@ onUnmounted(() => {
       </div>
 
       <!-- Reconciliation Alert -->
-      <Alert v-if="isReconciliationRequired" class="border-amber-500/30 bg-amber-500/10 text-amber-700 dark:text-amber-300">
-        <AlertTriangle class="w-4 h-4 text-amber-600" />
+      <Alert v-if="isReconciliationRequired" class="border-status-warning/25 bg-status-warning-bg text-status-warning">
+        <AlertTriangle class="w-4 h-4 text-status-warning" />
         <AlertTitle>Đang Đối Soát Giao Dịch</AlertTitle>
         <AlertDescription>
           {{ paymentGatewayError || 'Giao dịch đã được ghi nhận tại cổng thanh toán. Hệ thống đang tiến hành đối soát kết quả với ngân hàng để cập nhật trạng thái đơn vé.' }}
@@ -638,7 +626,7 @@ onUnmounted(() => {
 
       <!-- 2. CONFIRMED State Screen -->
       <Card v-if="booking.status === 'CONFIRMED'" class="p-8 text-center space-y-4">
-        <div class="w-16 h-16 rounded-full bg-emerald-500/10 text-emerald-600 flex items-center justify-center mx-auto">
+        <div class="w-16 h-16 rounded-full bg-status-success-bg text-status-success flex items-center justify-center mx-auto">
           <CheckCircle2 class="w-10 h-10" />
         </div>
         <div class="space-y-1">
@@ -756,21 +744,21 @@ onUnmounted(() => {
             <CardContent class="pt-4 space-y-3 text-xs">
               <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div class="space-y-1">
-                  <span class="text-muted-foreground text-[11px] block">Họ và tên hành khách:</span>
+                  <span class="text-muted-foreground text-[12px] block">Họ và tên hành khách:</span>
                   <strong class="text-foreground text-sm block">{{ authStore.user?.fullName || 'Hành khách VeloBus' }}</strong>
                 </div>
                 <div class="space-y-1">
-                  <span class="text-muted-foreground text-[11px] block">Số điện thoại nhận tin nhắn:</span>
+                  <span class="text-muted-foreground text-[12px] block">Số điện thoại nhận tin nhắn:</span>
                   <strong class="text-foreground text-sm font-mono block">{{ authStore.user?.phone || '0981111222' }}</strong>
                 </div>
               </div>
 
               <div class="space-y-1 pt-2 border-t border-border/50">
-                <span class="text-muted-foreground text-[11px] block">Email nhận thông báo vé:</span>
+                <span class="text-muted-foreground text-[12px] block">Email nhận thông báo vé:</span>
                 <strong class="text-foreground block font-mono">{{ authStore.user?.email || 'customer@velobus.vn' }}</strong>
               </div>
 
-              <p class="text-[11px] text-muted-foreground italic pt-2">
+              <p class="text-[12px] text-muted-foreground italic pt-2">
                 * Thông tin liên hệ nhận vé được lấy trực tiếp từ tài khoản đăng nhập của bạn.
               </p>
             </CardContent>
@@ -792,16 +780,16 @@ onUnmounted(() => {
                   </div>
                   <div>
                     <span class="text-xs font-bold text-foreground block">Cổng Thanh Toán Trực Tuyến VNPay</span>
-                    <span class="text-[11px] text-muted-foreground">
+                    <span class="text-[12px] text-muted-foreground">
                       Hỗ trợ quét mã QR Ngân hàng (VNPAY-QR), Thẻ ATM Nội địa & Thẻ Quốc tế Visa/Mastercard.
                     </span>
                   </div>
                 </div>
-                <Badge variant="outline" class="self-start sm:self-auto shrink-0 text-[10px]">Môi Trường Thử Nghiệm Sandbox</Badge>
+                <Badge variant="outline" class="self-start sm:self-auto shrink-0 text-[11px]">Môi Trường Thử Nghiệm Sandbox</Badge>
               </div>
 
-              <div class="p-3 bg-muted/40 rounded-lg text-[11px] text-muted-foreground flex items-center gap-2">
-                <ShieldCheck class="w-4 h-4 text-emerald-600 shrink-0" />
+              <div class="p-3 bg-muted/40 rounded-lg text-[12px] text-muted-foreground flex items-center gap-2">
+                <ShieldCheck class="w-4 h-4 text-status-success shrink-0" />
                 <span>Giao dịch được bảo mật SSL qua cổng thanh toán đối tác. Máy chủ VeloBus không lưu trữ thông tin thẻ ngân hàng.</span>
               </div>
             </CardContent>
@@ -818,7 +806,7 @@ onUnmounted(() => {
             <div class="space-y-3 text-xs">
               <div class="flex justify-between">
                 <span class="text-muted-foreground">Mã đơn vé:</span>
-                <strong class="font-mono text-foreground text-[11px]">{{ booking.bookingReference }}</strong>
+                <strong class="font-mono text-foreground text-[12px]">{{ booking.bookingReference }}</strong>
               </div>
 
               <div class="flex justify-between">
@@ -855,7 +843,7 @@ onUnmounted(() => {
             <!-- Expiring soon guard alert -->
             <div
               v-if="isExpiringSoon"
-              class="p-2.5 rounded-lg bg-amber-500/10 border border-amber-500/30 text-[11px] text-amber-600 dark:text-amber-400 space-y-1"
+              class="p-2.5 rounded-lg bg-status-warning-bg border border-status-warning/25 text-[12px] text-status-warning space-y-1"
             >
               <div class="flex items-center gap-1 font-bold">
                 <AlertTriangle class="w-3.5 h-3.5" />
@@ -893,7 +881,7 @@ onUnmounted(() => {
               </span>
             </Button>
 
-            <p class="text-[10px] text-center text-muted-foreground">
+            <p class="text-[11px] text-center text-muted-foreground">
               Bằng việc bấm thanh toán, bạn đồng ý với Điều khoản đặt vé & Chính sách bảo mật của VeloBus.
             </p>
           </Card>
