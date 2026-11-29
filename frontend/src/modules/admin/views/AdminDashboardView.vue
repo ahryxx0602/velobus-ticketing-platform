@@ -256,7 +256,7 @@ const reconciliationColumns = [
       const item = row.original
       return h('div', { class: 'space-y-0.5 whitespace-nowrap' }, [
         h('span', { class: 'font-mono font-semibold text-primary block' }, item.bookingId ? `BKG-${item.bookingId}` : 'N/A'),
-        h('span', { class: 'font-mono text-[11px] text-muted-foreground block' }, item.transactionId || item.vnpayTxnRef || '—')
+        h('span', { class: 'font-mono text-[12px] text-muted-foreground block' }, item.transactionId || item.vnpayTxnRef || '—')
       ])
     }
   },
@@ -267,7 +267,7 @@ const reconciliationColumns = [
       const item = row.original
       return h('div', { class: 'text-right font-mono font-bold tabular-nums whitespace-nowrap' }, [
         formatCurrency(item.amount || item.vnpayAmount),
-        h('span', { class: 'text-muted-foreground ml-1 font-normal text-[11px]' }, 'đ')
+        h('span', { class: 'text-muted-foreground ml-1 font-normal text-[12px]' }, 'đ')
       ])
     }
   },
@@ -276,7 +276,7 @@ const reconciliationColumns = [
     header: 'Phương Thức',
     cell: ({ row }) => {
       const method = row.original.paymentMethod || 'VNPAY'
-      return h(Badge, { variant: 'outline', class: 'font-mono text-[11px] uppercase whitespace-nowrap' }, () => method)
+      return h(Badge, { variant: 'outline', class: 'font-mono text-[12px] uppercase whitespace-nowrap' }, () => method)
     }
   },
   {
@@ -290,9 +290,9 @@ const reconciliationColumns = [
         {
           variant: 'outline',
           class: [
-            'whitespace-nowrap font-semibold text-[11px]',
+            'whitespace-nowrap font-semibold text-[12px]',
             resolved
-              ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400'
+              ? 'border-status-success/25 bg-status-success-bg text-status-success '
               : 'border-destructive/30 bg-destructive/10 text-destructive'
           ]
         },
@@ -307,10 +307,10 @@ const reconciliationColumns = [
       const item = row.original
       const isReq = item.reconciliationRequired
       if (!isReq) {
-        return h('div', { class: 'text-right text-[11px] text-muted-foreground whitespace-nowrap' }, 'Hoàn tất')
+        return h('div', { class: 'text-right text-[12px] text-muted-foreground whitespace-nowrap' }, 'Hoàn tất')
       }
       if (!hasPermission('PAYMENT_RECONCILE_RESOLVE')) {
-        return h('div', { class: 'text-right text-[11px] text-muted-foreground whitespace-nowrap' }, 'Chỉ xem')
+        return h('div', { class: 'text-right text-[12px] text-muted-foreground whitespace-nowrap' }, 'Chỉ xem')
       }
       return h(
         'div',
@@ -340,7 +340,7 @@ const activeAlertsCount = computed(() => {
     <!-- Header -->
     <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
       <div>
-        <h1 class="text-xl sm:text-2xl font-bold tracking-tight text-foreground">
+        <h1 class="text-2xl sm:text-[28px] font-extrabold tracking-[-0.03em] text-foreground">
           Tổng Quan Toàn Sàn & Báo Cáo Đối Soát
         </h1>
         <p class="text-xs text-muted-foreground mt-1">
@@ -389,38 +389,38 @@ const activeAlertsCount = computed(() => {
       <!-- 1. Gross Revenue (Doanh thu gộp: grossRevenue) -->
       <Card class="border-border bg-card shadow-xs">
         <CardHeader class="pb-2 flex flex-row items-center justify-between space-y-0">
-          <CardTitle class="text-xs font-bold uppercase tracking-wider text-muted-foreground">
+          <CardTitle class="text-[13px] font-medium text-muted-foreground">
             Doanh Thu Gộp
           </CardTitle>
-          <div class="p-2 rounded-lg bg-primary/10 text-primary flex-shrink-0">
+          <div class="p-2 rounded-[10px] bg-muted text-foreground/70 flex-shrink-0">
             <TrendingUp class="w-4 h-4" />
           </div>
         </CardHeader>
         <CardContent class="space-y-1">
-          <p class="text-2xl font-extrabold text-foreground tabular-nums font-mono whitespace-nowrap" data-testid="kpi-gmv" data-kpi="gross-revenue">
+          <p class="text-[26px] font-extrabold tracking-[-0.03em] text-foreground tabular-nums whitespace-nowrap" data-testid="kpi-gmv" data-kpi="gross-revenue">
             {{ formatCurrency(reportData.grossRevenue) }}<span v-if="reportData.grossRevenue !== null && reportData.grossRevenue !== undefined" class="text-xs font-bold text-muted-foreground ml-1">đ</span>
           </p>
-          <p class="text-[11px] text-muted-foreground">
+          <p class="text-[12px] text-muted-foreground">
             Tổng giá trị thanh toán phát sinh qua cổng VNPay
           </p>
         </CardContent>
       </Card>
 
       <!-- 2. Net Revenue (Doanh thu ròng: netRevenue) -->
-      <Card class="border-border bg-card shadow-xs border-primary/30">
+      <Card class="border-border bg-card shadow-xs">
         <CardHeader class="pb-2 flex flex-row items-center justify-between space-y-0">
-          <CardTitle class="text-xs font-bold uppercase tracking-wider text-muted-foreground">
+          <CardTitle class="text-[13px] font-medium text-muted-foreground">
             Doanh Thu Ròng
           </CardTitle>
-          <div class="p-2 rounded-lg bg-primary/10 text-primary flex-shrink-0">
+          <div class="p-2 rounded-[10px] bg-muted text-foreground/70 flex-shrink-0">
             <DollarSign class="w-4 h-4" />
           </div>
         </CardHeader>
         <CardContent class="space-y-1">
-          <p class="text-2xl font-extrabold text-primary tabular-nums font-mono whitespace-nowrap" data-testid="kpi-commission" data-kpi="net-revenue">
+          <p class="text-[26px] font-extrabold tracking-[-0.03em] text-primary tabular-nums whitespace-nowrap" data-testid="kpi-commission" data-kpi="net-revenue">
             {{ formatCurrency(reportData.netRevenue) }}<span v-if="reportData.netRevenue !== null && reportData.netRevenue !== undefined" class="text-xs font-bold ml-1">đ</span>
           </p>
-          <p class="text-[11px] text-muted-foreground">
+          <p class="text-[12px] text-muted-foreground">
             Doanh thu thực tế sau khi trừ các khoản hoàn tiền
           </p>
         </CardContent>
@@ -429,18 +429,18 @@ const activeAlertsCount = computed(() => {
       <!-- 3. Successful Payments (Thanh toán thành công: successCount) -->
       <Card class="border-border bg-card shadow-xs">
         <CardHeader class="pb-2 flex flex-row items-center justify-between space-y-0">
-          <CardTitle class="text-xs font-bold uppercase tracking-wider text-muted-foreground">
+          <CardTitle class="text-[13px] font-medium text-muted-foreground">
             Thanh Toán Thành Công
           </CardTitle>
-          <div class="p-2 rounded-lg bg-amber-500/10 text-amber-600 dark:text-amber-400 flex-shrink-0">
+          <div class="p-2 rounded-lg bg-status-warning-bg text-status-warning flex-shrink-0">
             <Ticket class="w-4 h-4" />
           </div>
         </CardHeader>
         <CardContent class="space-y-1">
-          <p class="text-2xl font-extrabold text-foreground tabular-nums font-mono whitespace-nowrap" data-testid="kpi-bookings" data-kpi="success-count">
+          <p class="text-[26px] font-extrabold tracking-[-0.03em] text-foreground tabular-nums whitespace-nowrap" data-testid="kpi-bookings" data-kpi="success-count">
             {{ formatCount(reportData.successCount) }}<span v-if="reportData.successCount !== null && reportData.successCount !== undefined" class="text-xs font-bold text-muted-foreground ml-1">GD</span>
           </p>
-          <p class="text-[11px] text-muted-foreground">
+          <p class="text-[12px] text-muted-foreground">
             Tổng số giao dịch thanh toán thành công qua cổng
           </p>
         </CardContent>
@@ -449,18 +449,18 @@ const activeAlertsCount = computed(() => {
       <!-- 4. Pending Reconciliation (Cần đối soát: reconciliationCount) -->
       <Card class="border-border bg-card shadow-xs">
         <CardHeader class="pb-2 flex flex-row items-center justify-between space-y-0">
-          <CardTitle class="text-xs font-bold uppercase tracking-wider text-muted-foreground">
+          <CardTitle class="text-[13px] font-medium text-muted-foreground">
             Cần Đối Soát
           </CardTitle>
-          <div class="p-2 rounded-lg bg-rose-500/10 text-rose-600 dark:text-rose-400 flex-shrink-0">
+          <div class="p-2 rounded-lg bg-status-danger-bg text-status-danger flex-shrink-0">
             <AlertTriangle class="w-4 h-4" />
           </div>
         </CardHeader>
         <CardContent class="space-y-1">
-          <p class="text-2xl font-extrabold text-foreground tabular-nums font-mono whitespace-nowrap" data-testid="kpi-operators" data-kpi="reconciliation-count">
+          <p class="text-[26px] font-extrabold tracking-[-0.03em] text-foreground tabular-nums whitespace-nowrap" data-testid="kpi-operators" data-kpi="reconciliation-count">
             {{ formatCount(reportData.reconciliationCount) }}<span v-if="reportData.reconciliationCount !== null && reportData.reconciliationCount !== undefined" class="text-xs font-bold text-muted-foreground ml-1">GD</span>
           </p>
-          <p class="text-[11px] text-muted-foreground">
+          <p class="text-[12px] text-muted-foreground">
             Số giao dịch lệch số dư VNPay ↔ Escrow cần xử lý
           </p>
         </CardContent>
@@ -483,7 +483,7 @@ const activeAlertsCount = computed(() => {
           v-if="!paymentsError"
           variant="outline"
           class="font-semibold text-xs self-start sm:self-auto whitespace-nowrap"
-          :class="activeAlertsCount > 0 ? 'border-amber-500/30 bg-amber-500/10 text-amber-800 dark:text-amber-300' : 'border-emerald-500/30 bg-emerald-500/10 text-emerald-800 dark:text-emerald-300'"
+          :class="activeAlertsCount > 0 ? 'border-status-warning/25 bg-status-warning-bg text-status-warning ' : 'border-status-success/25 bg-status-success-bg text-status-success '"
         >
           {{ activeAlertsCount }} cảnh báo cần xử lý
         </Badge>
@@ -524,7 +524,7 @@ const activeAlertsCount = computed(() => {
       <AlertDialogContent>
         <AlertDialogHeader>
           <AlertDialogTitle class="flex items-center gap-2">
-            <AlertTriangle class="w-5 h-5 text-amber-500" />
+            <AlertTriangle class="w-5 h-5 text-status-warning" />
             <span>Xác nhận xử lý cảnh báo đối soát</span>
           </AlertDialogTitle>
           <AlertDialogDescription class="text-xs space-y-2 mt-2">

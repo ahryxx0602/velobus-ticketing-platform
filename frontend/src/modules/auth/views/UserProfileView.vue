@@ -100,15 +100,15 @@ const formattedRole = computed(() => {
 </script>
 
 <template>
-  <div class="max-w-4xl mx-auto space-y-6">
+  <div class="max-w-4xl mx-auto space-y-6 px-4 sm:px-6 py-8">
     <!-- Page Header -->
     <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
       <div>
-        <h1 class="text-2xl font-bold tracking-tight text-foreground flex items-center gap-2">
+        <h1 class="text-2xl sm:text-[28px] font-extrabold tracking-[-0.03em] text-foreground flex items-center gap-2.5">
           <UserIcon class="w-6 h-6 text-primary" />
           <span>Hồ Sơ Cá Nhân & Bảo Mật Tài Khoản</span>
         </h1>
-        <p class="text-xs text-muted-foreground mt-1">
+        <p class="text-sm text-muted-foreground mt-1.5">
           Xem thông tin định danh tài khoản đăng nhập hiện tại và kết nối thông báo tự động qua Bot Telegram.
         </p>
       </div>
@@ -174,7 +174,7 @@ const formattedRole = computed(() => {
           <div class="space-y-2.5 text-left text-xs">
             <div class="flex items-center justify-between">
               <span class="text-muted-foreground">Mã quyền hạn:</span>
-              <Badge variant="outline" class="font-mono text-[11px] text-primary border-primary/30">
+              <Badge variant="outline" class="font-mono text-[12px] text-primary border-primary/30">
                 {{ profileData.role || 'ROLE_CUSTOMER' }}
               </Badge>
             </div>
@@ -191,11 +191,11 @@ const formattedRole = computed(() => {
                   v-for="p in profileData.permissions.slice(0, 6)"
                   :key="p"
                   variant="secondary"
-                  class="text-[10px] font-mono px-1.5 py-0"
+                  class="text-[11px] font-mono px-1.5 py-0"
                 >
                   {{ p }}
                 </Badge>
-                <span v-if="profileData.permissions.length > 6" class="text-[10px] text-muted-foreground">
+                <span v-if="profileData.permissions.length > 6" class="text-[11px] text-muted-foreground">
                   +{{ profileData.permissions.length - 6 }} quyền khác
                 </span>
               </div>
@@ -209,7 +209,7 @@ const formattedRole = computed(() => {
               type="button"
               variant="outline"
               size="sm"
-              class="w-full text-xs gap-1.5 font-semibold text-sky-600 dark:text-sky-400 border-sky-300 dark:border-sky-800 hover:bg-sky-50 dark:hover:bg-sky-950/30"
+              class="w-full text-xs gap-1.5 font-semibold text-status-info border-status-info/25 hover:bg-status-info-bg"
               @click="showTelegramModal = true"
             >
               <Send class="w-3.5 h-3.5" />
@@ -245,7 +245,7 @@ const formattedRole = computed(() => {
                 <span class="text-xs font-semibold text-foreground">Vai trò hệ thống</span>
                 <div class="px-3 py-2 rounded-lg border border-input bg-muted/30 text-xs text-foreground flex items-center justify-between">
                   <span>{{ formattedRole }}</span>
-                  <span class="text-[11px] font-mono text-muted-foreground">{{ profileData.role }}</span>
+                  <span class="text-[12px] font-mono text-muted-foreground">{{ profileData.role }}</span>
                 </div>
               </div>
 

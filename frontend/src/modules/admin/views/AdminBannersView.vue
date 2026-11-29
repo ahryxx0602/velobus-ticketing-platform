@@ -368,11 +368,11 @@ async function executeDeleteBanner() {
 function getStatusBadgeVariant(status) {
   switch (status) {
     case 'ACTIVE':
-      return 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-300 dark:border-emerald-800'
+      return 'bg-status-success-bg text-status-success border-status-success/25   '
     case 'PENDING_APPROVAL':
-      return 'bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-950/40 dark:text-amber-300 dark:border-amber-800'
+      return 'bg-status-warning-bg text-status-warning border-status-warning/25   '
     case 'REJECTED':
-      return 'bg-rose-50 text-rose-700 border-rose-200 dark:bg-rose-950/40 dark:text-rose-300 dark:border-rose-800'
+      return 'bg-status-danger-bg text-status-danger border-status-danger/25   '
     case 'EXPIRED':
     default:
       return 'bg-muted text-muted-foreground border-border'
@@ -405,7 +405,7 @@ function getPositionLabel(pos) {
     <!-- Header -->
     <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
       <div>
-        <h1 class="text-2xl font-bold tracking-tight text-foreground flex items-center gap-2">
+        <h1 class="text-2xl sm:text-[28px] font-extrabold tracking-[-0.03em] text-foreground flex items-center gap-2">
           <ImageIcon class="w-6 h-6 text-primary" />
           <span>Kiểm Duyệt Banner Quảng Cáo Toàn Sàn</span>
         </h1>
@@ -510,7 +510,7 @@ function getPositionLabel(pos) {
           <CardTitle class="text-sm font-semibold text-foreground flex items-center gap-2">
             <span>Danh Sách Banner ({{ filteredBanners.length }})</span>
           </CardTitle>
-          <Badge variant="outline" class="text-[11px] font-mono">
+          <Badge variant="outline" class="text-[12px] font-mono">
             Vị trí hiển thị chuẩn: HOMEPAGE_HERO
           </Badge>
         </div>
@@ -546,7 +546,7 @@ function getPositionLabel(pos) {
                   <div class="flex flex-col items-center justify-center gap-1.5 py-4">
                     <ImageIcon class="w-8 h-8 text-muted-foreground/60" />
                     <p class="font-semibold text-foreground">Không có banner nào</p>
-                    <p class="text-[11px]">Hệ thống chưa ghi nhận banner nào phù hợp với bộ lọc hiện tại.</p>
+                    <p class="text-[12px]">Hệ thống chưa ghi nhận banner nào phù hợp với bộ lọc hiện tại.</p>
                   </div>
                 </TableCell>
               </TableRow>
@@ -574,7 +574,7 @@ function getPositionLabel(pos) {
                   <div class="font-semibold text-xs text-foreground">
                     {{ b.operatorId ? `Nhà xe #${b.operatorId}` : 'VeloBus Platform (Banner Sàn)' }}
                   </div>
-                  <div class="text-[10px] text-muted-foreground font-mono mt-0.5">
+                  <div class="text-[11px] text-muted-foreground font-mono mt-0.5">
                     ID: BAN-{{ String(b.id).padStart(2, '0') }}
                   </div>
                 </TableCell>
@@ -584,7 +584,7 @@ function getPositionLabel(pos) {
                   <div class="font-medium text-xs text-foreground line-clamp-2 max-w-sm">
                     {{ b.title }}
                   </div>
-                  <div v-if="b.rejectionReason" class="text-[11px] text-rose-600 dark:text-rose-400 mt-1 flex items-center gap-1 font-medium">
+                  <div v-if="b.rejectionReason" class="text-[12px] text-status-danger mt-1 flex items-center gap-1 font-medium">
                     <AlertTriangle class="w-3 h-3 shrink-0" />
                     <span>Lý do gỡ: {{ b.rejectionReason }}</span>
                   </div>
@@ -592,14 +592,14 @@ function getPositionLabel(pos) {
 
                 <!-- Position & Target URL -->
                 <TableCell class="py-3">
-                  <div class="text-[11px] font-medium text-foreground">
+                  <div class="text-[12px] font-medium text-foreground">
                     {{ getPositionLabel(b.position) }}
                   </div>
                   <a
                     :href="b.targetUrl"
                     target="_blank"
                     rel="noopener noreferrer"
-                    class="inline-flex items-center gap-1 text-[11px] font-mono text-primary hover:underline max-w-[200px] truncate mt-0.5"
+                    class="inline-flex items-center gap-1 text-[12px] font-mono text-primary hover:underline max-w-[200px] truncate mt-0.5"
                   >
                     <span class="truncate">{{ b.targetUrl }}</span>
                     <ExternalLink class="w-3 h-3 shrink-0" />
@@ -609,7 +609,7 @@ function getPositionLabel(pos) {
                 <!-- Status Badge -->
                 <TableCell class="py-3 text-center">
                   <span
-                    class="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold border"
+                    class="inline-flex items-center px-2 py-0.5 rounded-full text-[12px] font-semibold border"
                     :class="getStatusBadgeVariant(b.status)"
                   >
                     {{ getStatusLabel(b.status) }}
@@ -626,7 +626,7 @@ function getPositionLabel(pos) {
                       size="sm"
                       variant="outline"
                       :data-testid="`btn-approve-banner-${b.id}`"
-                      class="h-7 px-2 text-xs text-emerald-700 dark:text-emerald-300 border-emerald-300 dark:border-emerald-800 hover:bg-emerald-50 dark:hover:bg-emerald-950/30 gap-1 font-medium"
+                      class="h-7 px-2 text-xs text-status-success border-status-success/25 hover:bg-emerald-50 dark:hover:bg-emerald-950/30 gap-1 font-medium"
                       @click="confirmApproveBanner(b)"
                     >
                       <CheckCircle2 class="w-3.5 h-3.5" />
@@ -639,7 +639,7 @@ function getPositionLabel(pos) {
                       type="button"
                       size="sm"
                       variant="outline"
-                      class="h-7 px-2 text-xs text-rose-700 dark:text-rose-300 border-rose-300 dark:border-rose-800 hover:bg-rose-50 dark:hover:bg-rose-950/30 gap-1 font-medium"
+                      class="h-7 px-2 text-xs text-status-danger border-status-danger/25 hover:bg-status-danger-bg gap-1 font-medium"
                       @click="confirmRejectBanner(b)"
                     >
                       <Ban class="w-3.5 h-3.5" />
@@ -814,7 +814,7 @@ function getPositionLabel(pos) {
               label="Chọn hoặc kéo thả ảnh banner tải lên Cloud"
             />
             <div class="pt-1.5">
-              <label for="banner-image-url" class="block text-[11px] text-muted-foreground font-medium">Hoặc nhập trực tiếp URL ảnh:</label>
+              <label for="banner-image-url" class="block text-[12px] text-muted-foreground font-medium">Hoặc nhập trực tiếp URL ảnh:</label>
               <Input
                 id="banner-image-url"
                 v-model="bannerForm.imageUrl"
@@ -857,7 +857,7 @@ function getPositionLabel(pos) {
       <AlertDialogContent>
         <AlertDialogHeader>
           <AlertDialogTitle class="text-sm font-bold flex items-center gap-2">
-            <CheckCircle2 class="w-4 h-4 text-emerald-600" />
+            <CheckCircle2 class="w-4 h-4 text-status-success" />
             <span>Xác Nhận Phê Duyệt Banner</span>
           </AlertDialogTitle>
           <AlertDialogDescription class="text-xs text-muted-foreground">
@@ -888,7 +888,7 @@ function getPositionLabel(pos) {
     <Dialog :open="rejectDialogState.isOpen" @update:open="val => { if (!val && !rejectDialogState.isProcessing) rejectDialogState.isOpen = false }">
       <DialogContent class="sm:max-w-[450px]">
         <DialogHeader>
-          <DialogTitle class="text-sm font-bold flex items-center gap-2 text-rose-600">
+          <DialogTitle class="text-sm font-bold flex items-center gap-2 text-status-danger">
             <Ban class="w-4 h-4" />
             <span>Từ Chối & Gỡ Bỏ Banner</span>
           </DialogTitle>

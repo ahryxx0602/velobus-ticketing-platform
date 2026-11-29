@@ -951,9 +951,9 @@ const userColumns = [
       return h('div', { class: 'space-y-0.5' }, [
         h('div', { class: 'flex items-center gap-1.5' }, [
           h('span', { class: 'font-mono font-bold text-foreground text-xs' }, `@${u.username}`),
-          self ? h(Badge, { variant: 'outline', class: 'border-primary/40 bg-primary/10 text-primary text-[10px] px-1 py-0 font-bold whitespace-nowrap shrink-0', 'data-testid': 'self-admin-guard' }, () => 'Tài khoản hiện tại (Không thể tự khóa)') : null
+          self ? h(Badge, { variant: 'outline', class: 'border-primary/40 bg-primary/10 text-primary text-[11px] px-1 py-0 font-bold whitespace-nowrap shrink-0', 'data-testid': 'self-admin-guard' }, () => 'Tài khoản hiện tại (Không thể tự khóa)') : null
         ]),
-        h('span', { class: 'text-[11px] text-muted-foreground block' }, u.email)
+        h('span', { class: 'text-[12px] text-muted-foreground block' }, u.email)
       ])
     }
   },
@@ -964,7 +964,7 @@ const userColumns = [
       const u = row.original
       return h('div', { class: 'space-y-0.5' }, [
         h('span', { class: 'font-semibold text-foreground text-xs block' }, u.fullName),
-        h('span', { class: 'font-mono text-[11px] text-muted-foreground block' }, u.phone || '—')
+        h('span', { class: 'font-mono text-[12px] text-muted-foreground block' }, u.phone || '—')
       ])
     }
   },
@@ -975,12 +975,12 @@ const userColumns = [
       const cat = row.original.category || 'SYSTEM'
       const label = cat === 'CUSTOMER' ? 'Khách hàng' : cat === 'OPERATOR' ? 'Chủ xe' : 'Hệ thống'
       const variantClass = cat === 'CUSTOMER'
-        ? 'bg-sky-500/10 text-sky-700 dark:text-sky-300 border-sky-500/30'
+        ? 'bg-status-info-bg text-status-info  border-status-info/25'
         : cat === 'OPERATOR'
-        ? 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border-emerald-500/30'
+        ? 'bg-status-success-bg text-status-success  border-status-success/25'
         : 'bg-purple-500/10 text-purple-700 dark:text-purple-300 border-purple-500/30'
 
-      return h(Badge, { variant: 'outline', class: `${variantClass} font-semibold text-[11px] whitespace-nowrap shrink-0` }, () => label)
+      return h(Badge, { variant: 'outline', class: `${variantClass} font-semibold text-[12px] whitespace-nowrap shrink-0` }, () => label)
     }
   },
   {
@@ -990,8 +990,8 @@ const userColumns = [
       const roleCode = row.original.role
       const meta = getRoleInfo(roleCode)
       return h('div', { class: 'space-y-0.5' }, [
-        h('span', { class: 'font-mono text-[11px] font-bold text-foreground block' }, roleCode),
-        h('span', { class: 'text-[11px] text-muted-foreground block' }, meta.name)
+        h('span', { class: 'font-mono text-[12px] font-bold text-foreground block' }, roleCode),
+        h('span', { class: 'text-[12px] text-muted-foreground block' }, meta.name)
       ])
     }
   },
@@ -1092,7 +1092,7 @@ const bookingColumns = [
       const b = row.original
       return h('div', { class: 'space-y-0.5' }, [
         h('span', { class: 'font-semibold text-foreground text-xs block' }, b.customerName || `User #${b.userId}`),
-        h('span', { class: 'font-mono text-[11px] text-muted-foreground block' }, b.customerPhone || '—')
+        h('span', { class: 'font-mono text-[12px] text-muted-foreground block' }, b.customerPhone || '—')
       ])
     }
   },
@@ -1103,7 +1103,7 @@ const bookingColumns = [
       const b = row.original
       return h('div', { class: 'space-y-0.5' }, [
         h('span', { class: 'text-xs text-foreground block font-medium' }, b.route || `Chuyến #${b.tripId}`),
-        h('span', { class: 'text-[11px] text-muted-foreground block' }, b.operatorName || '—')
+        h('span', { class: 'text-[12px] text-muted-foreground block' }, b.operatorName || '—')
       ])
     }
   },
@@ -1114,7 +1114,7 @@ const bookingColumns = [
       const seats = row.original.seatNumbers || []
       if (!seats.length) return h('span', { class: 'text-muted-foreground text-xs' }, '—')
       return h('div', { class: 'flex flex-wrap gap-1' }, seats.map(s =>
-        h(Badge, { variant: 'outline', class: 'font-mono text-[10px] px-1 py-0' }, () => s)
+        h(Badge, { variant: 'outline', class: 'font-mono text-[11px] px-1 py-0' }, () => s)
       ))
     }
   },
@@ -1125,7 +1125,7 @@ const bookingColumns = [
       const amt = row.original.totalAmount
       return h('div', { class: 'text-right font-mono font-bold tabular-nums whitespace-nowrap text-xs' }, [
         formatVnd(amt),
-        h('span', { class: 'text-muted-foreground ml-1 font-normal text-[11px]' }, 'đ')
+        h('span', { class: 'text-muted-foreground ml-1 font-normal text-[12px]' }, 'đ')
       ])
     }
   },
@@ -1147,11 +1147,11 @@ const bookingColumns = [
       const isEligible = b.status === 'CONFIRMED'
 
       if (!canRefund) {
-        return h('div', { class: 'text-right text-[11px] text-muted-foreground' }, 'Chỉ xem (Thiếu quyền hoàn vé)')
+        return h('div', { class: 'text-right text-[12px] text-muted-foreground' }, 'Chỉ xem (Thiếu quyền hoàn vé)')
       }
 
       if (!isEligible) {
-        return h('div', { class: 'text-right text-[11px] text-muted-foreground' }, b.status === 'CANCELLED' ? 'Đã hủy / Hoàn tiền' : 'Không khả dụng')
+        return h('div', { class: 'text-right text-[12px] text-muted-foreground' }, b.status === 'CANCELLED' ? 'Đã hủy / Hoàn tiền' : 'Không khả dụng')
       }
 
       return h(
@@ -1179,7 +1179,7 @@ const bookingColumns = [
     <!-- Header -->
     <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
       <div>
-        <h1 class="text-xl sm:text-2xl font-bold text-foreground tracking-tight">
+        <h1 class="text-2xl sm:text-[28px] font-extrabold tracking-[-0.03em] text-foreground tracking-tight">
           Quản Trị Người Dùng & Hoàn Tiền Cưỡng Chế (Admin Refund)
         </h1>
         <p class="text-xs text-muted-foreground mt-1">
@@ -1188,12 +1188,12 @@ const bookingColumns = [
       </div>
 
       <!-- Preview Mode Banner -->
-      <div v-if="previewRole" class="flex items-center gap-2 p-2 rounded-lg bg-amber-500/10 border border-amber-500/30 text-xs">
-        <Zap class="w-4 h-4 text-amber-500 flex-shrink-0" />
-        <span class="text-amber-800 dark:text-amber-300 font-medium">
+      <div v-if="previewRole" class="flex items-center gap-2 p-2 rounded-lg bg-status-warning-bg border border-status-warning/25 text-xs">
+        <Zap class="w-4 h-4 text-status-warning flex-shrink-0" />
+        <span class="text-status-warning font-medium">
           Đang xem thử với: <strong>{{ previewRole.name }}</strong>
         </span>
-        <Button size="sm" variant="outline" class="h-6 px-2 text-[11px]" data-testid="btn-stop-preview" @click="stopRolePreview">
+        <Button size="sm" variant="outline" class="h-6 px-2 text-[12px]" data-testid="btn-stop-preview" @click="stopRolePreview">
           Tắt xem thử
         </Button>
       </div>
@@ -1205,10 +1205,10 @@ const bookingColumns = [
     </Alert>
 
     <!-- Main Navigation Tabs -->
-    <div class="flex items-center border-b border-border space-x-2">
+    <div class="-mx-4 flex items-center gap-1 overflow-x-auto border-b border-border px-4 sm:mx-0 sm:px-0 [scrollbar-width:none]">
       <button
         v-if="hasPermission('USER_VIEW')"
-        class="px-4 py-2 text-xs font-semibold border-b-2 transition-colors flex items-center gap-1.5"
+        class="-mb-px flex flex-none items-center gap-1.5 whitespace-nowrap border-b-2 px-3 sm:px-4 py-2.5 text-sm font-semibold transition-colors"
         :class="activeTab === 'USERS' ? 'border-primary text-primary font-bold' : 'border-transparent text-muted-foreground hover:text-foreground'"
         data-testid="tab-admin-users"
         @click="activeTab = 'USERS'"
@@ -1219,7 +1219,7 @@ const bookingColumns = [
 
       <button
         v-if="hasPermission('ROLE_MANAGE_CRUD')"
-        class="px-4 py-2 text-xs font-semibold border-b-2 transition-colors flex items-center gap-1.5"
+        class="-mb-px flex flex-none items-center gap-1.5 whitespace-nowrap border-b-2 px-3 sm:px-4 py-2.5 text-sm font-semibold transition-colors"
         :class="activeTab === 'ROLES' ? 'border-primary text-primary font-bold' : 'border-transparent text-muted-foreground hover:text-foreground'"
         data-testid="tab-admin-roles"
         @click="activeTab = 'ROLES'"
@@ -1230,7 +1230,7 @@ const bookingColumns = [
 
       <button
         v-if="hasPermission('BOOKING_VIEW')"
-        class="px-4 py-2 text-xs font-semibold border-b-2 transition-colors flex items-center gap-1.5"
+        class="-mb-px flex flex-none items-center gap-1.5 whitespace-nowrap border-b-2 px-3 sm:px-4 py-2.5 text-sm font-semibold transition-colors"
         :class="activeTab === 'BOOKINGS' ? 'border-primary text-primary font-bold' : 'border-transparent text-muted-foreground hover:text-foreground'"
         data-testid="tab-admin-bookings"
         @click="activeTab = 'BOOKINGS'"
@@ -1396,7 +1396,7 @@ const bookingColumns = [
               <Badge
                 variant="outline"
                 :class="role.systemDefault ? 'border-primary/30 bg-primary/10 text-primary' : 'border-purple-500/30 bg-purple-500/10 text-purple-700 dark:text-purple-300'"
-                class="text-[10px] font-bold"
+                class="text-[11px] font-bold"
               >
                 {{ role.systemDefault ? 'Mặc định' : 'Custom Role' }}
               </Badge>
@@ -1408,7 +1408,7 @@ const bookingColumns = [
               {{ role.description || 'Chưa có mô tả chi tiết cho vai trò này.' }}
             </p>
 
-            <div class="text-[11px] text-muted-foreground flex items-center justify-between border-t border-border/50 pt-2">
+            <div class="text-[12px] text-muted-foreground flex items-center justify-between border-t border-border/50 pt-2">
               <span>Quyền API: <strong>{{ role.permissions?.length || 0 }}/26</strong></span>
               <span>Gán: <strong>{{ role.userCount ?? 0 }}</strong> user</span>
             </div>
@@ -1419,11 +1419,11 @@ const bookingColumns = [
                 v-if="role.category === 'SYSTEM'"
                 variant="outline"
                 size="sm"
-                class="h-7 px-2 text-[11px] gap-1"
+                class="h-7 px-2 text-[12px] gap-1"
                 :data-testid="`preview-role-${role.code}`"
                 @click="handlePreviewRole(role)"
               >
-                <Zap class="w-3 h-3 text-amber-500" />
+                <Zap class="w-3 h-3 text-status-warning" />
                 <span>Xem thử</span>
               </Button>
               <div v-else />
@@ -1734,7 +1734,7 @@ const bookingColumns = [
                   type="button"
                   variant="outline"
                   size="sm"
-                  class="h-6 px-2 text-[11px]"
+                  class="h-6 px-2 text-[12px]"
                   data-testid="btn-role-clear-all"
                   @click="roleForm.permissions = []"
                 >
@@ -1754,7 +1754,7 @@ const bookingColumns = [
                       type="button"
                       variant="ghost"
                       size="sm"
-                      class="h-6 px-2 text-[11px]"
+                      class="h-6 px-2 text-[12px]"
                       :data-testid="`toggle-module-${mod.moduleCode}`"
                       @click="toggleModulePermissions(mod)"
                     >
@@ -1775,7 +1775,7 @@ const bookingColumns = [
                       />
                       <div class="space-y-0.5">
                         <span class="font-medium text-foreground block text-xs" :data-testid="`perm-name-${perm.code}`">{{ perm.name }}</span>
-                        <span class="font-mono text-[10px] text-muted-foreground block" :data-testid="`perm-code-${perm.code}`">{{ perm.code }}</span>
+                        <span class="font-mono text-[11px] text-muted-foreground block" :data-testid="`perm-code-${perm.code}`">{{ perm.code }}</span>
                       </div>
                     </label>
                   </div>

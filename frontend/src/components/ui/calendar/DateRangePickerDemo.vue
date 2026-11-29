@@ -63,7 +63,7 @@ function selectPreset(preset: 'today' | 'next3days' | 'next7days' | 'thisMonth')
         <!-- Preset Dropdown Menu -->
         <DropdownMenu>
           <DropdownMenuTrigger as-child>
-            <Button variant="ghost" size="sm" class="h-7 text-[11px] gap-1 text-primary hover:text-primary">
+            <Button variant="ghost" size="sm" class="h-7 text-[12px] gap-1 text-primary hover:text-primary">
               <Sparkles class="h-3.5 w-3.5" />
               <span>Chọn nhanh khoảng ngày</span>
               <ChevronDown class="h-3 w-3 opacity-60" />

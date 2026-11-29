@@ -320,36 +320,34 @@ function toggleTimeSlot(slot) {
 </script>
 
 <template>
-  <div class="space-y-6 pb-16">
+  <div class="space-y-8 pb-20">
     <!-- ===================================================================== -->
     <!-- 1. SEARCH SUMMARY HEADER / QUICK BAR -->
     <!-- ===================================================================== -->
     <div
-      class="bg-card border-b border-border shadow-xs py-4 px-4 sm:px-6 transition-all"
+      class="relative border-b border-border pt-8 pb-6 px-4 sm:px-6 transition-all"
       data-testid="search-summary-header"
     >
       <div class="max-w-7xl mx-auto flex flex-col md:flex-row md:items-center justify-between gap-4">
         <!-- Route and date summary -->
         <div class="space-y-1">
           <div class="flex items-center gap-2">
-            <Badge variant="outline" class="text-[11px] font-semibold border-primary/30 text-primary bg-primary/5 uppercase tracking-wider">
-              Lịch Trình Chuyến Xe
-            </Badge>
-            <span class="text-xs text-muted-foreground">• Khởi hành theo tuyến đường</span>
+            <span class="text-[12px] font-bold uppercase tracking-[0.1em] text-primary">Lịch Trình Chuyến Xe</span>
+            <span class="hidden sm:inline text-xs text-muted-foreground">· Khởi hành theo tuyến đường</span>
           </div>
 
-          <h1 class="text-xl sm:text-2xl font-bold text-foreground flex items-center gap-2.5">
+          <h1 class="text-[28px] sm:text-[36px] font-extrabold tracking-[-0.035em] leading-tight text-foreground flex flex-wrap items-center gap-x-3 gap-y-1">
             <span data-testid="summary-origin">{{ departureCity }}</span>
-            <ArrowRight class="w-4 h-4 text-primary shrink-0" />
+            <ArrowRight class="w-6 h-6 text-primary shrink-0" />
             <span data-testid="summary-destination">{{ arrivalCity }}</span>
           </h1>
 
-          <p class="text-xs text-muted-foreground flex items-center gap-2 flex-wrap">
+          <p class="text-sm text-muted-foreground flex items-center gap-2 flex-wrap pt-1">
             <span class="flex items-center gap-1">
               <Calendar class="w-3.5 h-3.5 text-muted-foreground" />
               <span>Ngày đi: <strong class="text-foreground" data-testid="summary-date">{{ departureDate }}</strong></span>
             </span>
-            <span class="text-border">•</span>
+            <span class="hidden sm:inline text-border">•</span>
             <span v-if="!isLoading && !searchError">
               Tìm thấy <strong class="text-primary font-bold font-mono tabular-nums">{{ filteredTrips.length }}</strong> chuyến xe phù hợp
             </span>
@@ -368,7 +366,7 @@ function toggleTimeSlot(slot) {
                 <Button variant="outline" size="sm" class="gap-1.5 text-xs h-9" data-testid="filter-sheet-trigger">
                   <SlidersHorizontal class="w-3.5 h-3.5" />
                   <span>Bộ lọc</span>
-                  <Badge v-if="selectedTimeSlots.length > 0 || coachTypeFilter !== 'ALL'" class="ml-1 px-1.5 py-0 text-[10px] bg-primary text-primary-foreground">
+                  <Badge v-if="selectedTimeSlots.length > 0 || coachTypeFilter !== 'ALL'" class="ml-1 px-1.5 py-0 text-[11px] bg-primary text-primary-foreground">
                     {{ selectedTimeSlots.length + (coachTypeFilter !== 'ALL' ? 1 : 0) }}
                   </Badge>
                 </Button>
@@ -504,7 +502,7 @@ function toggleTimeSlot(slot) {
     <div class="max-w-7xl mx-auto px-4 sm:px-6 grid grid-cols-1 lg:grid-cols-4 gap-6 items-start">
       <!-- Desktop Sidebar Filter (col-span-1) -->
       <aside
-        class="hidden lg:block bg-card rounded-xl border border-border p-5 shadow-xs space-y-6 sticky top-20"
+        class="hidden lg:block bg-card rounded-2xl border border-border p-5 space-y-6 sticky top-24"
         data-testid="filter-sidebar"
       >
         <div class="flex items-center justify-between pb-3 border-b border-border">
@@ -590,7 +588,7 @@ function toggleTimeSlot(slot) {
             @update:model-value="(val) => maxPrice = val[0]"
             data-testid="filter-max-price-slider"
           />
-          <div class="flex justify-between text-[11px] text-muted-foreground font-mono tabular-nums">
+          <div class="flex justify-between text-[12px] text-muted-foreground font-mono tabular-nums">
             <span>{{ minAvailablePrice.toLocaleString('vi-VN') }} đ</span>
             <span>{{ maxAvailablePrice.toLocaleString('vi-VN') }} đ</span>
           </div>
@@ -599,10 +597,10 @@ function toggleTimeSlot(slot) {
         <!-- Sidebar Promotional Banners (SEARCH_SIDEBAR) -->
         <div v-if="sidebarBanners.length > 0" class="pt-4 border-t border-border space-y-3" data-testid="sidebar-banners">
           <div class="flex items-center justify-between">
-            <span class="text-[11px] font-bold text-foreground uppercase tracking-wider">
+            <span class="text-[12px] font-bold text-foreground uppercase tracking-wider">
               Ưu đãi đối tác
             </span>
-            <Badge variant="outline" class="text-[10px] px-1.5 py-0">Được tài trợ</Badge>
+            <Badge variant="outline" class="text-[11px] px-1.5 py-0">Được tài trợ</Badge>
           </div>
           <div class="space-y-2.5">
             <a
@@ -623,7 +621,7 @@ function toggleTimeSlot(slot) {
                 <h4 class="text-xs font-bold text-foreground line-clamp-1 group-hover:text-primary transition-colors">
                   {{ b.title }}
                 </h4>
-                <p class="text-[10px] text-primary font-medium flex items-center gap-1">
+                <p class="text-[11px] text-primary font-medium flex items-center gap-1">
                   <span>Khám phá ngay</span>
                   <ArrowRight class="w-2.5 h-2.5" />
                 </p>
@@ -636,11 +634,11 @@ function toggleTimeSlot(slot) {
       <!-- Main Results Column (col-span-3) -->
       <main class="lg:col-span-3 space-y-4">
         <!-- Top Toolbar: Quick Sort & Active Filter Tags -->
-        <div class="flex flex-wrap items-center justify-between gap-3 bg-card p-3 rounded-xl border border-border shadow-xs">
+        <div class="flex flex-wrap items-center justify-between gap-3 px-1">
           <div class="flex items-center gap-2 flex-wrap">
             <span class="text-xs font-medium text-muted-foreground">Sắp xếp theo:</span>
             <Select v-model="sortBy">
-              <SelectTrigger data-testid="sort-select" class="h-8 w-48 text-xs bg-card border-border font-medium">
+              <SelectTrigger data-testid="sort-select" class="h-9 w-56 text-sm font-medium">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -658,7 +656,7 @@ function toggleTimeSlot(slot) {
               v-for="slot in selectedTimeSlots"
               :key="slot"
               variant="secondary"
-              class="text-[11px] cursor-pointer hover:bg-destructive/10 inline-flex items-center gap-1"
+              class="text-[12px] cursor-pointer hover:bg-destructive/10 inline-flex items-center gap-1"
               @click="toggleTimeSlot(slot)"
             >
               <span>{{ slot === 'MORNING' ? 'Sáng' : slot === 'AFTERNOON' ? 'Chiều' : 'Tối' }}</span>
@@ -667,7 +665,7 @@ function toggleTimeSlot(slot) {
             <Badge
               v-if="coachTypeFilter !== 'ALL'"
               variant="secondary"
-              class="text-[11px] cursor-pointer hover:bg-destructive/10 inline-flex items-center gap-1"
+              class="text-[12px] cursor-pointer hover:bg-destructive/10 inline-flex items-center gap-1"
               @click="coachTypeFilter = 'ALL'"
             >
               <span>{{ coachTypeFilter }}</span>
@@ -680,7 +678,7 @@ function toggleTimeSlot(slot) {
         <!-- STATE A: LOADING SKELETONS -->
         <!-- ================================================================= -->
         <div v-if="isLoading" class="space-y-4" data-testid="trip-list-loading">
-          <Card v-for="i in 3" :key="i" class="border border-border bg-card p-5 space-y-4">
+          <Card v-for="i in 3" :key="i" class="rounded-2xl p-6 space-y-4">
             <div class="flex items-center justify-between pb-3 border-b border-border">
               <Skeleton class="h-5 w-32 rounded-md" />
               <Skeleton class="h-4 w-20 rounded-md" />
@@ -712,7 +710,7 @@ function toggleTimeSlot(slot) {
             </AlertDescription>
           </Alert>
 
-          <div class="bg-card rounded-xl border border-border p-8 text-center space-y-4">
+          <div class="bg-card rounded-2xl border border-border p-8 text-center space-y-4">
             <p class="text-xs text-muted-foreground">
               Không thể kết nối đến máy chủ quản lý lịch trình. Vui lòng kiểm tra lại kết nối mạng hoặc thử lại.
             </p>
@@ -734,13 +732,15 @@ function toggleTimeSlot(slot) {
         <!-- ================================================================= -->
         <div
           v-else-if="filteredTrips.length > 0"
-          class="grid grid-cols-1 md:grid-cols-2 gap-4"
+          class="flex flex-col gap-4"
           data-testid="trip-list-results"
         >
           <TripCard
-            v-for="trip in filteredTrips"
+            v-for="(trip, idx) in filteredTrips"
             :key="trip.id"
             :trip="trip"
+            class="vb-rise"
+            :style="{ animationDelay: `${Math.min(idx, 8) * 60}ms` }"
           />
         </div>
 
@@ -749,7 +749,7 @@ function toggleTimeSlot(slot) {
         <!-- ================================================================= -->
         <div
           v-else
-          class="bg-card rounded-xl border border-border p-10 shadow-xs text-center space-y-4"
+          class="text-center space-y-4"
           data-testid="trip-list-empty"
         >
           <EmptyState

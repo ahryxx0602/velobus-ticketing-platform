@@ -28,7 +28,7 @@ function formatDate(date: any) {
       <div class="space-y-1.5">
         <label class="text-xs font-semibold text-foreground flex items-center justify-between">
           <span>Date Picker (Popover Mode):</span>
-          <span class="text-[11px] font-mono text-muted-foreground font-normal">dd/MM/yyyy</span>
+          <span class="text-[12px] font-mono text-muted-foreground font-normal">dd/MM/yyyy</span>
         </label>
         <Popover v-model:open="isPopoverOpen">
           <PopoverTrigger as-child>

@@ -137,9 +137,9 @@ function formatCommission(rate) {
 function getStatusBadge(status) {
   switch (status) {
     case 'ACTIVE':
-      return { text: 'Đang Hoạt Động', class: 'bg-emerald-500/10 text-emerald-600 border-emerald-500/20' }
+      return { text: 'Đang Hoạt Động', class: 'bg-status-success-bg text-status-success border-status-success/25' }
     case 'PENDING_APPROVAL':
-      return { text: 'Chờ Duyệt Hồ Sơ', class: 'bg-amber-500/10 text-amber-600 border-amber-500/20' }
+      return { text: 'Chờ Duyệt Hồ Sơ', class: 'bg-status-warning-bg text-status-warning border-status-warning/25' }
     case 'SUSPENDED':
       return { text: 'Tạm Ngưng', class: 'bg-destructive/10 text-destructive border-destructive/20' }
     case 'REJECTED':
@@ -169,7 +169,7 @@ onMounted(() => {
     <!-- Header -->
     <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-2 border-b border-border">
       <div>
-        <h1 class="text-2xl font-bold tracking-tight text-foreground flex items-center gap-2">
+        <h1 class="text-2xl sm:text-[28px] font-extrabold tracking-[-0.03em] text-foreground flex items-center gap-2">
           <Building2 class="w-6 h-6 text-primary" />
           <span>Hồ Sơ Doanh Nghiệp & Định Danh Nhà Xe</span>
         </h1>
@@ -235,7 +235,7 @@ onMounted(() => {
             </h3>
 
             <div class="flex flex-col items-center gap-3">
-              <div v-if="form.logoUrl" class="w-28 h-28 rounded-xl border border-border overflow-hidden bg-muted flex items-center justify-center p-1">
+              <div v-if="form.logoUrl" class="w-28 h-28 rounded-2xl border border-border overflow-hidden bg-muted flex items-center justify-center p-1">
                 <img :src="form.logoUrl" alt="Logo nhà xe" class="w-full h-full object-contain rounded-lg" />
               </div>
               <div v-else class="w-28 h-28 rounded-xl border border-dashed border-border flex flex-col items-center justify-center text-muted-foreground/60 text-xs gap-1">
@@ -258,7 +258,7 @@ onMounted(() => {
             <div class="p-3 bg-muted/30 border border-border rounded-lg text-xs space-y-2">
               <div class="flex items-center justify-between">
                 <span class="text-muted-foreground">Trạng thái hồ sơ:</span>
-                <Badge :class="getStatusBadge(profile.status).class" class="text-[10px] font-semibold">
+                <Badge :class="getStatusBadge(profile.status).class" class="text-[11px] font-semibold">
                   {{ getStatusBadge(profile.status).text }}
                 </Badge>
               </div>
@@ -292,7 +292,7 @@ onMounted(() => {
                 <FileText class="w-4 h-4 text-primary" />
                 <span>Thông Tin Pháp Lý & Liên Hệ Vận Hành</span>
               </div>
-              <Badge variant="outline" class="text-[10px] font-normal text-muted-foreground">
+              <Badge variant="outline" class="text-[11px] font-normal text-muted-foreground">
                 Chuẩn Bộ GTVT
               </Badge>
             </h3>
@@ -302,7 +302,7 @@ onMounted(() => {
               <div>
                 <div class="flex items-center justify-between">
                   <label class="text-xs font-semibold text-foreground">Tên pháp nhân đăng ký KD</label>
-                  <span class="text-[10px] text-muted-foreground flex items-center gap-1 font-mono">
+                  <span class="text-[11px] text-muted-foreground flex items-center gap-1 font-mono">
                     <Lock class="w-3 h-3 text-muted-foreground" /> Bất biến theo ĐKKD
                   </span>
                 </div>
@@ -328,7 +328,7 @@ onMounted(() => {
               <div>
                 <div class="flex items-center justify-between">
                   <label class="text-xs font-semibold text-foreground">Mã số thuế (Tax Code)</label>
-                  <span class="text-[10px] text-muted-foreground flex items-center gap-1 font-mono">
+                  <span class="text-[11px] text-muted-foreground flex items-center gap-1 font-mono">
                     <Lock class="w-3 h-3 text-muted-foreground" /> Bất biến
                   </span>
                 </div>
@@ -384,7 +384,7 @@ onMounted(() => {
                 <CreditCard class="w-4 h-4 text-primary" />
                 <span>Quy Trình Giải Ngân Ví Escrow & Tài Khoản Thụ Hưởng</span>
               </div>
-              <Badge variant="outline" class="text-[10px] text-muted-foreground">
+              <Badge variant="outline" class="text-[11px] text-muted-foreground">
                 Chuẩn Đối Soát
               </Badge>
             </h3>

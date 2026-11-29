@@ -451,7 +451,7 @@ const transactionColumns = [
       }
       return h('div', { class: 'space-y-0.5 text-xs whitespace-nowrap' }, [
         item.tripId ? h('span', { class: 'font-mono text-primary font-semibold block' }, `TRIP-${item.tripId}`) : null,
-        item.bookingId ? h('span', { class: 'font-mono text-muted-foreground text-[11px] block' }, `BKG-${item.bookingId}`) : null
+        item.bookingId ? h('span', { class: 'font-mono text-muted-foreground text-[12px] block' }, `BKG-${item.bookingId}`) : null
       ])
     }
   },
@@ -467,7 +467,7 @@ const transactionColumns = [
         {
           class: [
             'text-right font-mono font-bold text-xs tabular-nums whitespace-nowrap',
-            isPositive ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'
+            isPositive ? 'text-status-success ' : 'text-status-danger '
           ]
         },
         `${prefix}${formatCurrency(amount)} đ`
@@ -509,7 +509,7 @@ const transactionColumns = [
     <!-- Header -->
     <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
       <div>
-        <h1 class="text-xl sm:text-2xl font-bold tracking-tight text-foreground">
+        <h1 class="text-2xl sm:text-[28px] font-extrabold tracking-[-0.03em] text-foreground">
           Tổng Quan Ví Ký Quỹ Escrow (4 Số Dư)
         </h1>
         <p class="text-xs text-muted-foreground mt-1">
@@ -566,20 +566,20 @@ const transactionColumns = [
     <!-- 4 Fintech Balance Cards Grid (Authoritative Backend State) -->
     <div v-else class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4" data-testid="wallet-cards-grid">
       <!-- 1. Available Balance -->
-      <Card class="border-border bg-card shadow-xs border-emerald-500/40">
+      <Card class="border-border bg-card shadow-xs border-status-success/25">
         <CardHeader class="pb-2 flex flex-row items-center justify-between space-y-0">
-          <CardTitle class="text-xs font-bold uppercase tracking-wider text-muted-foreground">
+          <CardTitle class="text-[13px] font-medium text-muted-foreground">
             Số Dư Khả Dụng
           </CardTitle>
-          <div class="p-2 rounded-lg bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 flex-shrink-0">
+          <div class="p-2 rounded-lg bg-status-success-bg text-status-success flex-shrink-0">
             <Wallet class="w-4 h-4" />
           </div>
         </CardHeader>
         <CardContent class="space-y-1">
-          <p class="text-2xl font-extrabold text-emerald-600 dark:text-emerald-400 tabular-nums font-mono whitespace-nowrap" data-testid="available-balance">
+          <p class="text-2xl font-extrabold text-status-success tabular-nums font-mono whitespace-nowrap" data-testid="available-balance">
             {{ formatCurrency(availableBalance) }}<span v-if="availableBalance !== null" class="text-xs font-bold ml-1">đ</span>
           </p>
-          <p class="text-[11px] text-muted-foreground">
+          <p class="text-[12px] text-muted-foreground">
             Có thể tạo lệnh rút về ngân hàng ngay lập tức
           </p>
         </CardContent>
@@ -588,18 +588,18 @@ const transactionColumns = [
       <!-- 2. Pending Settlement Escrow -->
       <Card class="border-border bg-card shadow-xs">
         <CardHeader class="pb-2 flex flex-row items-center justify-between space-y-0">
-          <CardTitle class="text-xs font-bold uppercase tracking-wider text-muted-foreground">
+          <CardTitle class="text-[13px] font-medium text-muted-foreground">
             Đang Ký Quỹ Chuyến
           </CardTitle>
-          <div class="p-2 rounded-lg bg-amber-500/10 text-amber-600 dark:text-amber-400 flex-shrink-0">
+          <div class="p-2 rounded-lg bg-status-warning-bg text-status-warning flex-shrink-0">
             <Lock class="w-4 h-4" />
           </div>
         </CardHeader>
         <CardContent class="space-y-1">
-          <p class="text-2xl font-extrabold text-amber-600 dark:text-amber-400 tabular-nums font-mono whitespace-nowrap" data-testid="pending-settlement-balance">
+          <p class="text-2xl font-extrabold text-status-warning tabular-nums font-mono whitespace-nowrap" data-testid="pending-settlement-balance">
             {{ formatCurrency(pendingSettlementBalance) }}<span v-if="pendingSettlementBalance !== null" class="text-xs font-bold ml-1">đ</span>
           </p>
-          <p class="text-[11px] text-muted-foreground">
+          <p class="text-[12px] text-muted-foreground">
             Tự động quyết toán sau khi xe đến đích +2 giờ
           </p>
         </CardContent>
@@ -608,18 +608,18 @@ const transactionColumns = [
       <!-- 3. Locked Balance for Withdrawal -->
       <Card class="border-border bg-card shadow-xs border-primary/30">
         <CardHeader class="pb-2 flex flex-row items-center justify-between space-y-0">
-          <CardTitle class="text-xs font-bold uppercase tracking-wider text-muted-foreground">
+          <CardTitle class="text-[13px] font-medium text-muted-foreground">
             Đang Xử Lý Rút
           </CardTitle>
-          <div class="p-2 rounded-lg bg-primary/10 text-primary flex-shrink-0">
+          <div class="p-2 rounded-[10px] bg-muted text-foreground/70 flex-shrink-0">
             <Clock class="w-4 h-4" />
           </div>
         </CardHeader>
         <CardContent class="space-y-1">
-          <p class="text-2xl font-extrabold text-primary tabular-nums font-mono whitespace-nowrap" data-testid="locked-balance">
+          <p class="text-[26px] font-extrabold tracking-[-0.03em] text-primary tabular-nums whitespace-nowrap" data-testid="locked-balance">
             {{ formatCurrency(lockedBalance) }}<span v-if="lockedBalance !== null" class="text-xs font-bold ml-1">đ</span>
           </p>
-          <p class="text-[11px] text-muted-foreground">
+          <p class="text-[12px] text-muted-foreground">
             Lệnh rút tiền đang chờ Admin phê duyệt chi
           </p>
         </CardContent>
@@ -631,7 +631,7 @@ const transactionColumns = [
         :class="{ 'border-destructive/40 bg-destructive/5': debtBalance && Number(debtBalance) > 0 }"
       >
         <CardHeader class="pb-2 flex flex-row items-center justify-between space-y-0">
-          <CardTitle class="text-xs font-bold uppercase tracking-wider text-muted-foreground">
+          <CardTitle class="text-[13px] font-medium text-muted-foreground">
             {{ debtBalance && Number(debtBalance) > 0 ? 'Dư Nợ Đối Soát' : 'Tổng Tiền Đã Rút' }}
           </CardTitle>
           <div
@@ -658,7 +658,7 @@ const transactionColumns = [
               <span class="text-muted-foreground font-normal text-xl">—</span>
             </template>
           </p>
-          <p class="text-[11px] text-muted-foreground">
+          <p class="text-[12px] text-muted-foreground">
             {{ debtBalance && Number(debtBalance) > 0 ? 'Tự động cấn trừ khi có dòng tiền mới' : 'Lũy kế giải ngân thành công từ khi mở sàn' }}
           </p>
         </CardContent>
@@ -727,7 +727,7 @@ const transactionColumns = [
               <span>Số dư khả dụng hiện tại:</span>
               <strong class="text-primary tabular-nums font-mono">{{ formatCurrency(availableBalance) }} đ</strong>
             </div>
-            <p class="text-[11px] text-muted-foreground">
+            <p class="text-[12px] text-muted-foreground">
               Khoản tiền rút sẽ được chuyển sang trạng thái KHÓA (LOCKED) và chờ Admin giải ngân.
             </p>
           </div>
@@ -751,7 +751,7 @@ const transactionColumns = [
                 data-testid="input-withdraw-amount"
                 class="h-10 text-xs font-mono font-bold"
               />
-              <p class="text-[11px] text-muted-foreground mt-1">Số tiền rút tối thiểu: 100.000 đ</p>
+              <p class="text-[12px] text-muted-foreground mt-1">Số tiền rút tối thiểu: 100.000 đ</p>
             </FormField>
 
             <FormField label="Ngân hàng thụ hưởng" required>
@@ -854,7 +854,7 @@ const transactionColumns = [
                 <span class="font-semibold uppercase">{{ withdrawAccountHolder }}</span>
               </div>
             </div>
-            <p class="text-muted-foreground text-[11px] leading-relaxed">
+            <p class="text-muted-foreground text-[12px] leading-relaxed">
               Sau khi xác nhận, số tiền {{ formatCurrency(withdrawAmount) }} đ sẽ được chuyển sang số dư khóa (LOCKED) và trừ khỏi số dư khả dụng. Yêu cầu sẽ được chuyển đến Admin phê duyệt.
             </p>
           </AlertDialogDescription>

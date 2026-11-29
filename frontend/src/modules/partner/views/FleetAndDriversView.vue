@@ -378,7 +378,7 @@ onMounted(() => {
     <!-- Header -->
     <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-2 border-b border-border">
       <div>
-        <h1 class="text-2xl font-bold tracking-tight text-foreground flex items-center gap-2">
+        <h1 class="text-2xl sm:text-[28px] font-extrabold tracking-[-0.03em] text-foreground flex items-center gap-2">
           <Truck class="w-6 h-6 text-primary" />
           <span>Quản Trị Đội Xe & Danh Sách Tài Xế</span>
         </h1>
@@ -460,11 +460,11 @@ onMounted(() => {
           </Button>
         </div>
 
-        <div v-else class="rounded-xl border border-border bg-card shadow-sm overflow-hidden">
+        <div v-else class="rounded-2xl border border-border bg-card shadow-sm overflow-hidden">
           <div class="overflow-x-auto">
             <table class="w-full text-left border-collapse text-xs">
               <thead>
-                <tr class="bg-muted/40 border-b border-border text-muted-foreground uppercase tracking-wider text-[11px]">
+                <tr class="bg-muted/40 border-b border-border text-muted-foreground uppercase tracking-wider text-[12px]">
                   <th class="py-3 px-4 font-semibold">Biển Số Xe</th>
                   <th class="py-3 px-4 font-semibold">Dòng Xe / Model</th>
                   <th class="py-3 px-4 font-semibold">Phân Loại</th>
@@ -479,27 +479,25 @@ onMounted(() => {
                   <td class="py-3.5 px-4 font-mono font-bold text-primary text-sm">{{ v.plateNumber }}</td>
                   <td class="py-3.5 px-4 font-medium text-foreground">{{ v.modelName || 'Chưa cập nhật' }}</td>
                   <td class="py-3.5 px-4 text-muted-foreground">
-                    <Badge variant="outline" class="text-[11px] font-normal">
+                    <Badge variant="outline" class="text-[12px] font-normal">
                       {{ formatVehicleTypeName(v.vehicleType) }}
                     </Badge>
                   </td>
                   <td class="py-3.5 px-4 text-center">
                     <span class="font-bold tabular-nums text-foreground">{{ v.totalSeats }}</span> chỗ
-                    <span class="text-[11px] text-muted-foreground">({{ v.seatRows }}x{{ v.seatsPerRow }})</span>
+                    <span class="text-[12px] text-muted-foreground">({{ v.seatRows }}x{{ v.seatsPerRow }})</span>
                   </td>
                   <td class="py-3.5 px-4 text-center">
-                    <Badge v-if="v.vipRows > 0" variant="secondary" class="text-[10px] bg-amber-500/10 text-amber-600 border-amber-500/20">
+                    <Badge v-if="v.vipRows > 0" variant="secondary" class="text-[11px] bg-status-warning-bg text-status-warning border-status-warning/25">
                       {{ v.vipRows }} hàng
                     </Badge>
-                    <span v-else class="text-muted-foreground text-[11px]">0</span>
+                    <span v-else class="text-muted-foreground text-[12px]">0</span>
                   </td>
                   <td class="py-3.5 px-4 text-center">
                     <Badge
                       :variant="v.status === 'ACTIVE' ? 'default' : 'outline'"
-                      :class="v.status === 'ACTIVE'
-                        ? 'bg-emerald-500/10 text-emerald-600 hover:bg-emerald-500/20 border-emerald-500/20'
-                        : 'bg-amber-500/10 text-amber-600 hover:bg-amber-500/20 border-amber-500/20'"
-                      class="text-[10px] font-semibold"
+                      :class="v.status === 'ACTIVE' ? 'bg-status-success-bg text-status-success hover:bg-status-success-bg border-status-success/25' : 'bg-status-warning-bg text-status-warning hover:bg-status-warning-bg border-status-warning/25'"
+                      class="text-[11px] font-semibold"
                     >
                       {{ v.status === 'ACTIVE' ? 'Sẵn Sàng Chạy' : 'Bảo Dưỡng' }}
                     </Badge>
@@ -519,7 +517,7 @@ onMounted(() => {
                         variant="outline"
                         size="sm"
                         class="h-7 px-2 text-xs"
-                        :class="v.status === 'ACTIVE' ? 'text-amber-600 border-amber-200 hover:bg-amber-50' : 'text-emerald-600 border-emerald-200 hover:bg-emerald-50'"
+                        :class="v.status === 'ACTIVE' ? 'text-status-warning border-status-warning/25 hover:bg-amber-50' : 'text-status-success border-status-success/25 hover:bg-emerald-50'"
                         @click="openStatusConfirm(v)"
                       >
                         <Wrench v-if="v.status === 'ACTIVE'" class="w-3.5 h-3.5 mr-1" />
@@ -561,11 +559,11 @@ onMounted(() => {
           </Button>
         </div>
 
-        <div v-else class="rounded-xl border border-border bg-card shadow-sm overflow-hidden">
+        <div v-else class="rounded-2xl border border-border bg-card shadow-sm overflow-hidden">
           <div class="overflow-x-auto">
             <table class="w-full text-left border-collapse text-xs">
               <thead>
-                <tr class="bg-muted/40 border-b border-border text-muted-foreground uppercase tracking-wider text-[11px]">
+                <tr class="bg-muted/40 border-b border-border text-muted-foreground uppercase tracking-wider text-[12px]">
                   <th class="py-3 px-4 font-semibold">Họ Và Tên Tài Xế</th>
                   <th class="py-3 px-4 font-semibold">Số Điện Thoại</th>
                   <th class="py-3 px-4 font-semibold">Số Bằng Lái (GPLX)</th>
@@ -581,10 +579,8 @@ onMounted(() => {
                   <td class="py-3.5 px-4 text-center">
                     <Badge
                       :variant="d.status === 'ACTIVE' ? 'default' : 'outline'"
-                      :class="d.status === 'ACTIVE'
-                        ? 'bg-emerald-500/10 text-emerald-600 hover:bg-emerald-500/20 border-emerald-500/20'
-                        : 'bg-muted text-muted-foreground'"
-                      class="text-[10px] font-semibold"
+                      :class="d.status === 'ACTIVE' ? 'bg-status-success-bg text-status-success hover:bg-status-success-bg border-status-success/25' : 'bg-muted text-muted-foreground'"
+                      class="text-[11px] font-semibold"
                     >
                       {{ d.status === 'ACTIVE' ? 'Đang Hoạt Động' : 'Ngưng Chạy' }}
                     </Badge>
@@ -702,7 +698,7 @@ onMounted(() => {
               class="mt-1 text-xs tabular-nums"
               :disabled="isSavingVehicle"
             />
-            <p class="text-[11px] text-muted-foreground mt-1">
+            <p class="text-[12px] text-muted-foreground mt-1">
               Các ghế thuộc hàng VIP sẽ được đánh dấu phụ thu giá vé trong cấu hình tuyến.
             </p>
           </div>
@@ -787,7 +783,7 @@ onMounted(() => {
       <AlertDialogContent>
         <AlertDialogHeader>
           <AlertDialogTitle class="text-base font-bold text-foreground flex items-center gap-2">
-            <AlertTriangle class="w-4 h-4 text-amber-500" />
+            <AlertTriangle class="w-4 h-4 text-status-warning" />
             <span>Xác nhận thay đổi trạng thái phương tiện</span>
           </AlertDialogTitle>
           <AlertDialogDescription class="text-xs text-muted-foreground space-y-2">

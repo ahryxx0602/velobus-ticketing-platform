@@ -241,40 +241,43 @@ onMounted(() => {
 </script>
 
 <template>
-  <div class="max-w-5xl mx-auto px-4 py-8 space-y-6">
+  <div class="max-w-5xl mx-auto px-4 sm:px-6 py-10 space-y-7">
     <!-- Header -->
-    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-border pb-4">
+    <div class="vb-rise flex flex-col sm:flex-row sm:items-end justify-between gap-4">
       <div>
-        <h1 class="text-xl font-bold text-foreground">Lịch Sử Đặt Vé & Vé Điện Tử</h1>
-        <p class="text-xs text-muted-foreground mt-1">
+        <p class="text-[12px] font-bold uppercase tracking-[0.1em] text-primary mb-2">Vé của tôi</p>
+        <h1 class="text-[28px] sm:text-[34px] font-extrabold tracking-[-0.035em] leading-tight text-foreground">Lịch Sử Đặt Vé & Vé Điện Tử</h1>
+        <p class="text-sm text-muted-foreground mt-1.5 max-w-xl">
           Theo dõi trạng thái các đơn giữ chỗ, hoàn tất thanh toán VNPay và quản lý vé chuyến xe của bạn.
         </p>
       </div>
 
       <router-link to="/search">
-        <Button size="sm" class="gap-1.5 font-semibold">
+        <Button class="gap-1.5">
           <Bus class="w-4 h-4" />
-          <span>+ Đặt Vé Mới</span>
+          <span>Đặt Vé Mới</span>
         </Button>
       </router-link>
     </div>
 
     <!-- Status Tabs -->
-    <div class="flex gap-2 border-b border-border pb-2 overflow-x-auto text-xs font-semibold">
+    <div role="tablist" aria-label="Lọc theo trạng thái" class="inline-flex max-w-full gap-0.5 overflow-x-auto rounded-[12px] bg-secondary p-1 text-sm font-semibold">
       <button
         v-for="tab in tabs"
         :key="tab.key"
         type="button"
         @click="selectTab(tab.key)"
-        class="px-3.5 py-1.5 rounded-lg transition-colors"
-        :class="currentTab === tab.key ? 'bg-primary text-primary-foreground shadow-xs' : 'text-muted-foreground hover:bg-muted'"
+        role="tab"
+        :aria-selected="currentTab === tab.key"
+        class="h-9 whitespace-nowrap px-4 rounded-[9px] transition-all duration-200"
+        :class="currentTab === tab.key ? 'bg-background text-foreground shadow-xs' : 'text-muted-foreground hover:text-foreground'"
       >
         {{ tab.label }}
       </button>
     </div>
 
     <!-- Loading Skeleton -->
-    <div v-if="isLoading" class="p-12 text-center bg-card rounded-xl border border-border space-y-3">
+    <div v-if="isLoading" class="p-12 text-center bg-card rounded-2xl border border-border space-y-3">
       <Loader2 class="w-8 h-8 animate-spin mx-auto text-primary" />
       <p class="text-xs text-muted-foreground">Đang tải lịch sử đơn đặt chỗ từ máy chủ...</p>
     </div>
@@ -282,7 +285,7 @@ onMounted(() => {
     <!-- Error State -->
     <div
       v-else-if="loadError"
-      class="bg-destructive/10 border border-destructive/20 rounded-xl p-6 text-center space-y-3"
+      class="bg-status-danger-bg rounded-2xl p-8 text-center space-y-3"
     >
       <AlertCircle class="w-8 h-8 text-destructive mx-auto" />
       <h3 class="text-sm font-bold text-destructive">Không Thể Tải Danh Sách Đơn Vé</h3>
@@ -294,13 +297,18 @@ onMounted(() => {
     </div>
 
     <!-- Empty State -->
-    <div v-else-if="filteredBookings.length === 0" class="py-12 bg-card rounded-xl border border-border">
+    <div v-else-if="filteredBookings.length === 0">
       <EmptyState
         title="Chưa có đơn đặt vé nào"
         description="Bạn chưa có giao dịch đặt chỗ nào trong danh mục này. Hãy bắt đầu chọn chuyến và đặt vé ngay!"
-        action-label="Tìm Chuyến Xe"
-        @action="router.push('/search')"
-      />
+      >
+        <template #action>
+          <Button class="gap-1.5" @click="router.push('/')">
+            <Bus class="w-4 h-4" />
+            <span>Tìm Chuyến Xe</span>
+          </Button>
+        </template>
+      </EmptyState>
     </div>
 
     <!-- Bookings List -->
@@ -308,28 +316,28 @@ onMounted(() => {
       <div
         v-for="item in filteredBookings"
         :key="item.bookingReference"
-        class="bg-card rounded-xl border border-border p-5 shadow-xs space-y-4 hover:border-border/80 transition-all"
+        class="vb-rise bg-card rounded-2xl border border-border p-5 sm:p-6 space-y-4 transition-[border-color,box-shadow] duration-300 hover:border-input hover:shadow-lifted"
       >
         <!-- Unresolved cancel warning if any -->
         <div
           v-if="operationGuard.isCancelUnresolved(item.bookingReference)"
-          class="bg-amber-500/10 border border-amber-500/30 rounded-lg p-3 text-xs text-amber-700 dark:text-amber-300 space-y-1"
+          class="bg-status-warning-bg border border-status-warning/25 rounded-lg p-3 text-xs text-status-warning space-y-1"
         >
           <div class="flex items-center gap-1.5 font-semibold">
             <AlertCircle class="w-4 h-4 shrink-0" />
             <span>Yêu cầu hủy đơn chưa hoàn tất</span>
           </div>
-          <p class="text-muted-foreground text-[11px]">
+          <p class="text-muted-foreground text-[12px]">
             {{ operationGuard.getCancelError(item.bookingReference) || 'Đã có lỗi xảy ra trong quá trình hủy đơn. Vui lòng thử lại.' }}
           </p>
         </div>
 
         <!-- Top Bar: Reference & Status -->
-        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-3 border-b border-border">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-4 border-b border-dashed border-border">
           <div class="flex items-center gap-3">
             <span class="text-xs font-bold text-foreground">
               Mã tham chiếu:
-              <strong class="font-mono text-primary">{{ item.bookingReference }}</strong>
+              <strong class="font-mono text-foreground">{{ item.bookingReference }}</strong>
             </span>
             <span class="text-xs text-muted-foreground">• Chuyến xe #{{ item.tripId }}</span>
           </div>
@@ -344,19 +352,19 @@ onMounted(() => {
               <Bus class="w-4 h-4 text-primary" />
               <span>Chuyến xe định danh hệ thống: #{{ item.tripId }}</span>
             </div>
-            <div class="flex items-center gap-4 text-muted-foreground text-[11px]">
+            <div class="flex items-center gap-4 text-muted-foreground text-[12px]">
               <span class="flex items-center gap-1">
                 <Calendar class="w-3.5 h-3.5" />
                 <span>Tạo lúc: {{ formatDate(item.createdAt) }}</span>
               </span>
-              <span v-if="item.status === 'HELD' && item.expiresAt" class="flex items-center gap-1 text-amber-600 dark:text-amber-400 font-medium">
+              <span v-if="item.status === 'HELD' && item.expiresAt" class="flex items-center gap-1 text-status-warning font-medium">
                 <Clock class="w-3.5 h-3.5" />
                 <span>Hết hạn giữ chỗ: {{ formatDate(item.expiresAt) }}</span>
               </span>
             </div>
           </div>
 
-          <div class="bg-muted/40 p-3 rounded-lg border border-border space-y-1">
+          <div class="bg-muted/70 p-3.5 rounded-xl space-y-1.5">
             <div class="flex justify-between">
               <span class="text-muted-foreground">Vị trí ghế:</span>
               <span class="font-mono font-bold text-primary">{{ (item.seatNumbers || []).join(', ') }}</span>
@@ -371,7 +379,7 @@ onMounted(() => {
         </div>
 
         <!-- Bottom Action Bar -->
-        <div class="pt-3 border-t border-border flex items-center justify-end gap-2.5">
+        <div class="pt-4 border-t border-dashed border-border flex flex-wrap items-center justify-end gap-2.5">
           <!-- HELD Actions -->
           <template v-if="item.status === 'HELD'">
             <Button
@@ -508,18 +516,18 @@ onMounted(() => {
         <!-- Ticket Content -->
         <div v-else-if="ticketData" class="space-y-4 text-xs py-2">
           <!-- QR Code Block -->
-          <div class="bg-white dark:bg-card p-4 rounded-xl border border-border shadow-xs flex flex-col items-center justify-center space-y-2">
+          <div class="bg-white dark:bg-card p-4 rounded-2xl border border-border shadow-xs flex flex-col items-center justify-center space-y-2">
             <img
               v-if="ticketData.qrImageBase64"
               :src="'data:image/png;base64,' + ticketData.qrImageBase64"
               alt="Mã QR Vé Điện Tử"
               class="w-48 h-48 rounded-lg border border-border/50 p-2 bg-white"
             />
-            <div class="flex items-center gap-1.5 text-emerald-600 dark:text-emerald-400 font-semibold text-xs">
+            <div class="flex items-center gap-1.5 text-status-success font-semibold text-xs">
               <ShieldCheck class="w-4 h-4" />
               <span>Vé Điện Tử Hợp Lệ & Có Chữ Ký Số</span>
             </div>
-            <p class="text-[11px] text-muted-foreground text-center px-2">
+            <p class="text-[12px] text-muted-foreground text-center px-2">
               Mã QR đã được ký số bảo mật điện tử. Xuất trình khi lên xe.
             </p>
           </div>

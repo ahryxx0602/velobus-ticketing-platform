@@ -332,9 +332,9 @@ function formatDateTime(val) {
 function formatTripStatus(status) {
   switch (status) {
     case 'SCHEDULED':
-      return { text: 'Đã Lên Lịch', class: 'bg-emerald-500/10 text-emerald-600 border-emerald-500/20' }
+      return { text: 'Đã Lên Lịch', class: 'bg-status-success-bg text-status-success border-status-success/25' }
     case 'DEPARTED':
-      return { text: 'Đã Xuất Bến', class: 'bg-blue-500/10 text-blue-600 border-blue-500/20' }
+      return { text: 'Đã Xuất Bến', class: 'bg-status-info-bg text-status-info border-status-info/25' }
     case 'CANCELLED':
       return { text: 'Đã Hủy', class: 'bg-destructive/10 text-destructive border-destructive/20' }
     default:
@@ -357,7 +357,7 @@ onMounted(async () => {
     <!-- Header -->
     <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-2 border-b border-border">
       <div>
-        <h1 class="text-2xl font-bold tracking-tight text-foreground flex items-center gap-2">
+        <h1 class="text-2xl sm:text-[28px] font-extrabold tracking-[-0.03em] text-foreground flex items-center gap-2">
           <Calendar class="w-6 h-6 text-primary" />
           <span>Lập Lịch Chuyến Xe & Điều Độ Vận Hành</span>
           <span class="text-xs font-normal text-muted-foreground">· Lập Lịch Chuyến Xe & Quản Lý Giờ Chạy</span>
@@ -406,7 +406,7 @@ onMounted(async () => {
     </div>
 
     <!-- Filter Bar -->
-    <div class="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 bg-card p-3 rounded-xl border border-border">
+    <div class="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 bg-card p-3 rounded-2xl border border-border">
       <div class="flex flex-wrap items-center gap-2">
         <span class="text-xs font-semibold text-muted-foreground mr-1">Lọc:</span>
         <Button
@@ -473,18 +473,18 @@ onMounted(async () => {
     </div>
 
     <!-- Trips Table -->
-    <div v-else class="rounded-xl border border-border bg-card shadow-sm overflow-hidden">
+    <div v-else class="rounded-2xl border border-border bg-card shadow-sm overflow-hidden">
       <div class="p-4 border-b border-border bg-muted/20 flex items-center justify-between">
         <h2 class="text-xs font-bold text-foreground uppercase tracking-wider">
           Danh Sách Chuyến Xe Điều Độ ({{ totalElements }})
         </h2>
-        <Badge variant="outline" class="text-[11px] font-mono">Trang {{ currentPage + 1 }} / {{ totalPages }}</Badge>
+        <Badge variant="outline" class="text-[12px] font-mono">Trang {{ currentPage + 1 }} / {{ totalPages }}</Badge>
       </div>
 
       <div class="overflow-x-auto">
         <table class="w-full text-left border-collapse text-xs">
           <thead>
-            <tr class="bg-muted/40 border-b border-border text-muted-foreground uppercase tracking-wider text-[11px]">
+            <tr class="bg-muted/40 border-b border-border text-muted-foreground uppercase tracking-wider text-[12px]">
               <th class="py-3 px-4 font-semibold">Mã Chuyến</th>
               <th class="py-3 px-4 font-semibold">Tuyến Đường</th>
               <th class="py-3 px-4 font-semibold">Phương Tiện</th>
@@ -516,7 +516,7 @@ onMounted(async () => {
               <td class="py-3.5 px-4 font-mono text-muted-foreground">{{ formatDateTime(trip.arrivalTime) }}</td>
               <td class="py-3.5 px-4 text-right font-mono font-bold text-foreground">{{ formatPrice(trip.basePrice) }}</td>
               <td class="py-3.5 px-4 text-center">
-                <Badge :class="formatTripStatus(trip.status).class" class="text-[10px] font-semibold border">
+                <Badge :class="formatTripStatus(trip.status).class" class="text-[11px] font-semibold border">
                   {{ formatTripStatus(trip.status).text }}
                 </Badge>
               </td>
@@ -569,8 +569,8 @@ onMounted(async () => {
           {{ tripFormError }}
         </div>
 
-        <div v-if="turnaroundBufferViolation" class="p-3 bg-amber-500/10 border border-amber-500/30 rounded-md text-xs text-amber-700 flex items-start gap-2">
-          <AlertTriangle class="w-4 h-4 mt-0.5 text-amber-600 shrink-0" />
+        <div v-if="turnaroundBufferViolation" class="p-3 bg-status-warning-bg border border-status-warning/25 rounded-md text-xs text-status-warning flex items-start gap-2">
+          <AlertTriangle class="w-4 h-4 mt-0.5 text-status-warning shrink-0" />
           <span>{{ turnaroundBufferViolation }}</span>
         </div>
 
@@ -601,7 +601,7 @@ onMounted(async () => {
                 {{ v.plateNumber }} ({{ v.modelName || 'Xe' }} - {{ v.totalSeats }} chỗ)
               </option>
             </select>
-            <p v-if="activeVehicles.length === 0" class="text-[11px] text-destructive mt-1">
+            <p v-if="activeVehicles.length === 0" class="text-[12px] text-destructive mt-1">
               Không có xe nào ở trạng thái sẵn sàng (ACTIVE). Hãy thêm xe hoặc kích hoạt lại xe từ tab Đội xe.
             </p>
           </div>
@@ -666,7 +666,7 @@ onMounted(async () => {
               class="mt-1 text-xs font-mono font-bold"
               :disabled="isCreatingTrip"
             />
-            <p class="text-[11px] text-muted-foreground mt-1">
+            <p class="text-[12px] text-muted-foreground mt-1">
               Giá hiển thị: <strong class="text-foreground">{{ formatPrice(tripForm.basePrice) }}</strong>
             </p>
           </div>
