@@ -508,7 +508,7 @@ onMounted(() => {
     <!-- Header -->
     <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
       <div>
-        <h1 class="text-2xl font-bold tracking-tight text-foreground">Kiểm Duyệt Lệnh Rút Tiền Ví Ký Quỹ Escrow</h1>
+        <h1 class="text-2xl sm:text-[28px] font-extrabold tracking-[-0.03em] text-foreground">Kiểm Duyệt Lệnh Rút Tiền Ví Ký Quỹ Escrow</h1>
         <p class="text-xs text-muted-foreground mt-1">
           Duyệt giải ngân nội bộ (khấu trừ Locked Balance và cập nhật sổ cái) hoặc từ chối để hoàn trả số dư về ví khả dụng của đối tác.
         </p>
@@ -546,11 +546,11 @@ onMounted(() => {
           class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 py-1.5 text-xs"
         >
           <div class="flex items-center gap-2">
-            <Badge variant="outline" class="font-mono text-[11px]">#{{ ctx.withdrawalId }}</Badge>
+            <Badge variant="outline" class="font-mono text-[12px]">#{{ ctx.withdrawalId }}</Badge>
             <span class="font-semibold text-foreground">
               Thao tác: {{ ctx.action === 'APPROVE' ? 'Duyệt Chi' : 'Từ Chối' }}
             </span>
-            <span class="text-muted-foreground text-[11px] tabular-nums">
+            <span class="text-muted-foreground text-[12px] tabular-nums">
               ({{ new Date(ctx.timestamp).toLocaleTimeString('vi-VN') }})
             </span>
           </div>
@@ -594,12 +594,7 @@ onMounted(() => {
               :key="f.value"
               variant="ghost"
               size="sm"
-              :class="[
-                'h-8 text-xs font-medium',
-                selectedFilter === f.value
-                  ? 'bg-primary text-primary-foreground hover:bg-primary/90'
-                  : 'text-muted-foreground hover:text-foreground'
-              ]"
+              :class="[ 'h-8 text-xs font-medium', selectedFilter === f.value ? 'bg-primary text-primary-foreground hover:bg-primary/90' : 'text-muted-foreground hover:text-foreground' ]"
               @click="selectedFilter = f.value; fetchWithdrawals()"
             >
               {{ f.label }}
@@ -651,17 +646,17 @@ onMounted(() => {
 
               <TableCell class="py-3.5 px-4 text-xs">
                 <span class="font-bold text-foreground block">{{ w.operatorName }}</span>
-                <span class="text-[11px] text-muted-foreground tabular-nums">Mã đối tác: #{{ w.operatorId || 'N/A' }}</span>
+                <span class="text-[12px] text-muted-foreground tabular-nums">Mã đối tác: #{{ w.operatorId || 'N/A' }}</span>
               </TableCell>
 
-              <TableCell class="py-3.5 px-4 text-right font-extrabold text-emerald-600 tabular-nums text-xs">
+              <TableCell class="py-3.5 px-4 text-right font-extrabold text-status-success tabular-nums text-xs">
                 {{ Number(w.amount).toLocaleString('vi-VN') }} đ
               </TableCell>
 
               <TableCell class="py-3.5 px-4 text-xs">
                 <div class="space-y-0.5">
                   <span class="font-semibold text-foreground block">{{ w.bankName || 'Ngân hàng đối tác' }}</span>
-                  <div class="flex items-center gap-1.5 text-muted-foreground text-[11px] tabular-nums">
+                  <div class="flex items-center gap-1.5 text-muted-foreground text-[12px] tabular-nums">
                     <span>{{ maskAccountNumber(w.accountNumber, w.id) }}</span>
                     <button
                       type="button"
@@ -691,7 +686,7 @@ onMounted(() => {
                   <Badge
                     v-if="unresolvedOperations.has(String(w.id))"
                     variant="outline"
-                    class="border-destructive/40 text-destructive text-[11px]"
+                    class="border-destructive/40 text-destructive text-[12px]"
                   >
                     <Lock class="w-3 h-3 mr-1 inline" /> Đang khóa an toàn
                   </Badge>
@@ -705,7 +700,7 @@ onMounted(() => {
                       @click="openConfirmDialog(w, 'APPROVE')"
                       :data-testid="`btn-approve-withdraw-${w.id}`"
                       :disabled="processingIds.has(w.id)"
-                      class="h-8 text-xs font-semibold text-emerald-600 border-emerald-500/30 hover:bg-emerald-500/10"
+                      class="h-8 text-xs font-semibold text-status-success border-status-success/25 hover:bg-status-success-bg"
                     >
                       <Loader2 v-if="processingIds.has(w.id)" class="w-3.5 h-3.5 mr-1 animate-spin" />
                       <CheckCircle2 v-else class="w-3.5 h-3.5 mr-1" /> Duyệt Chi
@@ -727,14 +722,14 @@ onMounted(() => {
 
                     <span
                       v-if="!hasPermission('WITHDRAWAL_APPROVE') && !hasPermission('WITHDRAWAL_REJECT')"
-                      class="text-muted-foreground text-[11px]"
+                      class="text-muted-foreground text-[12px]"
                     >
                       Chỉ xem (Thiếu quyền duyệt)
                     </span>
                   </template>
                 </template>
 
-                <span v-else class="text-muted-foreground text-[11px] font-medium">
+                <span v-else class="text-muted-foreground text-[12px] font-medium">
                   Đã đóng lệnh
                 </span>
               </TableCell>
@@ -749,7 +744,7 @@ onMounted(() => {
       <AlertDialogContent class="max-w-md">
         <AlertDialogHeader>
           <AlertDialogTitle class="text-base font-bold flex items-center gap-2">
-            <CheckCircle2 v-if="confirmDialog.action === 'APPROVE'" class="w-5 h-5 text-emerald-600" />
+            <CheckCircle2 v-if="confirmDialog.action === 'APPROVE'" class="w-5 h-5 text-status-success" />
             <XCircle v-else class="w-5 h-5 text-destructive" />
             <span>
               {{ confirmDialog.action === 'APPROVE' ? 'Xác Nhận Phê Duyệt Giải Ngân' : 'Xác Nhận Từ Chối Yêu Cầu Rút Tiền' }}
@@ -777,13 +772,13 @@ onMounted(() => {
           </div>
           <div class="flex justify-between">
             <span class="text-muted-foreground">Số tiền yêu cầu:</span>
-            <span class="font-extrabold text-emerald-600 tabular-nums">
+            <span class="font-extrabold text-status-success tabular-nums">
               {{ Number(confirmDialog.item.amount).toLocaleString('vi-VN') }} đ
             </span>
           </div>
           <div class="flex justify-between">
             <span class="text-muted-foreground">Tài khoản nhận:</span>
-            <span class="font-mono text-[11px] text-foreground">
+            <span class="font-mono text-[12px] text-foreground">
               {{ confirmDialog.item.bankName }} - {{ maskAccountNumber(confirmDialog.item.accountNumber, confirmDialog.item.id) }}
             </span>
           </div>
@@ -815,12 +810,7 @@ onMounted(() => {
             @click.prevent="executeWithdrawalMutation"
             :disabled="confirmDialog.isSubmitting"
             data-testid="btn-confirm-withdrawal-action"
-            :class="[
-              'text-xs font-semibold',
-              confirmDialog.action === 'APPROVE'
-                ? 'bg-primary hover:bg-primary/90 text-primary-foreground'
-                : 'bg-destructive text-destructive-foreground hover:bg-destructive/90'
-            ]"
+            :class="[ 'text-xs font-semibold', confirmDialog.action === 'APPROVE' ? 'bg-primary hover:bg-primary/90 text-primary-foreground' : 'bg-destructive text-destructive-foreground hover:bg-destructive/90' ]"
           >
             <Loader2 v-if="confirmDialog.isSubmitting" class="w-3.5 h-3.5 mr-1.5 animate-spin inline" />
             {{ confirmDialog.action === 'APPROVE' ? 'Xác Nhận Duyệt Chi' : 'Xác Nhận Từ Chối' }}

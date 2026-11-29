@@ -6,6 +6,7 @@ import { useLayoutWidth } from '@/shared/composables/useLayoutWidth'
 import LayoutWidthSwitcher from '@/shared/components/LayoutWidthSwitcher.vue'
 import NotificationCenter from '@/shared/components/NotificationCenter.vue'
 import ThemeCustomizer from '@/shared/components/ThemeCustomizer.vue'
+import BrandMark from '@/shared/components/BrandMark.vue'
 import { Button } from '@/components/ui/button'
 import {
   Sheet,
@@ -78,11 +79,11 @@ const roleBadge = computed(() => {
     return {
       label: isCustom ? `${code} • ${auth.roleName}` : 'ROLE_ADMIN • Super Admin',
       class: isCustom
-        ? 'bg-amber-500/10 text-amber-700 dark:text-amber-400 border-amber-500/30'
-        : 'bg-primary/10 text-primary border-primary/20'
+        ? 'bg-status-warning-bg text-status-warning border-transparent'
+        : 'bg-background text-muted-foreground border-border'
     }
   }
-  return { label: 'ROLE_OPERATOR', class: 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border-emerald-500/30' }
+  return { label: 'ROLE_OPERATOR', class: 'bg-background text-muted-foreground border-border' }
 })
 
 // Navigation Groups (Operator Portal)
@@ -232,6 +233,12 @@ onBeforeUnmount(() => {
   }
 })
 
+function isActive(item) {
+  return route.path === item.to || (!item.exact && route.path.startsWith(item.to) && item.to !== '/operator' && item.to !== '/admin')
+}
+
+const userInitial = computed(() => (auth.user?.username || 'U')[0].toUpperCase())
+
 function handleExitPreview() {
   auth.stopRolePreview()
   router.push('/admin/users-bookings')
@@ -244,47 +251,31 @@ function handleLogout() {
 </script>
 
 <template>
-  <div class="min-h-screen flex bg-background text-foreground transition-colors duration-200">
-    <!-- Desktop Sidebar (256px expanded / 64px collapsed, Claude+ Warm Minimalist Enterprise) -->
-    <!-- B2-REV-01: Hidden on <1024px (mobile & tablet 768px use Sheet drawer); visible on lg+ (>=1024px) -->
+  <div class="min-h-screen flex bg-sidebar text-foreground transition-colors duration-200">
+    <!-- Desktop sidebar (256px expanded / 64px collapsed); hidden below lg, where the Sheet drawer is used -->
     <aside
-      :class="[
-        'bg-card border-r border-border flex flex-col transition-all duration-300 z-40 flex-shrink-0 select-none',
-        isCollapsed ? 'w-16' : 'w-64',
-        'hidden lg:flex'
-      ]"
+      :class="[ 'bg-sidebar border-r border-sidebar-border flex flex-col transition-[width] duration-300 z-40 flex-shrink-0 select-none sticky top-0 h-screen', isCollapsed ? 'w-16' : 'w-64', 'hidden lg:flex' ]"
     >
-      <!-- Top Brand Logo — always visible in both expanded/collapsed states -->
       <div
-        :class="[
-          'h-16 flex items-center border-b border-border flex-shrink-0',
-          isCollapsed ? 'justify-center px-0' : 'px-4 justify-between'
-        ]"
+        :class="[ 'h-16 flex items-center flex-shrink-0', isCollapsed ? 'justify-center px-0' : 'px-4 justify-between' ]"
       >
-        <!-- Logo mark: always visible, centered when collapsed -->
         <router-link
           to="/"
-          :class="[
-            'flex items-center gap-3 font-bold overflow-hidden min-w-0',
-            isCollapsed ? 'justify-center' : ''
-          ]"
+          :class="['flex items-center gap-2.5 overflow-hidden min-w-0', isCollapsed ? 'justify-center' : '']"
           :title="isCollapsed ? 'VeloBus' : undefined"
         >
-          <div class="w-8 h-8 rounded-lg bg-primary flex items-center justify-center font-black text-primary-foreground text-sm flex-shrink-0 shadow-xs">
-            VB
-          </div>
-          <div v-show="!isCollapsed" class="whitespace-nowrap transition-opacity min-w-0">
-            <span class="text-sm font-bold tracking-tight text-foreground">VeloBus</span>
-            <span class="block text-[10px] text-muted-foreground uppercase tracking-wider font-medium">{{ portalTitle }}</span>
+          <BrandMark :size="30" />
+          <div v-show="!isCollapsed" class="whitespace-nowrap min-w-0 leading-tight">
+            <span class="block text-[15px] font-extrabold tracking-[-0.02em] text-foreground">VeloBus</span>
+            <span class="block text-[12px] text-muted-foreground font-medium">{{ portalTitle }}</span>
           </div>
         </router-link>
 
-        <!-- Collapse trigger — only visible when expanded; in header area when collapsed -->
         <button
           v-show="!isCollapsed"
           type="button"
           @click="isCollapsed = !isCollapsed"
-          class="text-muted-foreground hover:text-foreground p-1.5 rounded-md hover:bg-muted/60 transition-colors flex-shrink-0"
+          class="text-muted-foreground hover:text-foreground p-1.5 rounded-md hover:bg-background transition-colors flex-shrink-0"
           title="Thu gọn menu (64px)"
           aria-label="Thu gọn menu"
         >
@@ -292,39 +283,45 @@ function handleLogout() {
         </button>
       </div>
 
-      <!-- Navigation Menu Groups -->
-      <nav class="p-3 space-y-4 flex-1 overflow-y-auto">
-        <div v-for="group in navGroups" :key="group.title" class="space-y-1.5">
+      <nav aria-label="Menu quản trị" :class="['flex-1 overflow-y-auto space-y-5 py-3', isCollapsed ? 'px-2.5' : 'px-3']">
+        <div v-for="group in navGroups" :key="group.title" class="space-y-0.5">
           <div
             v-show="!isCollapsed"
-            class="px-3 py-1 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground/80 flex items-center justify-between"
+            class="px-3 pb-1.5 text-[12px] font-semibold uppercase tracking-[0.08em] text-muted-foreground/80"
           >
-            <span>{{ group.title }}</span>
+            {{ group.title }}
           </div>
 
           <router-link
             v-for="item in group.items"
             :key="item.to"
             :to="item.to"
-            :class="[
-              'flex items-center gap-3 px-3 py-2.5 rounded-lg text-xs font-medium transition-all group',
-              route.path === item.to || (!item.exact && route.path.startsWith(item.to) && item.to !== '/operator' && item.to !== '/admin')
-                ? 'sidebar-nav-active shadow-xs font-semibold'
-                : 'text-muted-foreground hover:bg-muted/60 hover:text-foreground'
-            ]"
+            :class="[ 'flex items-center gap-3 rounded-[10px] text-sm font-medium transition-colors duration-150', isCollapsed ? 'h-10 w-10 justify-center mx-auto' : 'h-10 px-3', isActive(item) ? 'sidebar-nav-active font-semibold' : 'text-sidebar-foreground hover:bg-background/70 hover:text-foreground' ]"
             :title="isCollapsed ? item.label : ''"
           >
             <component :is="item.icon" class="w-[18px] h-[18px] flex-shrink-0" />
-            <span v-show="!isCollapsed" class="whitespace-nowrap">{{ item.label }}</span>
+            <span v-show="!isCollapsed" class="truncate">{{ item.label }}</span>
           </router-link>
         </div>
       </nav>
 
-      <!-- Bottom User & Exit Panel -->
-      <div class="p-3 border-t border-border space-y-1 flex-shrink-0">
+      <div class="p-3 space-y-2 flex-shrink-0">
+        <div
+          v-show="!isCollapsed"
+          class="flex items-center gap-2.5 rounded-xl border border-sidebar-border bg-background p-2.5"
+        >
+          <span class="w-9 h-9 rounded-full bg-foreground text-background flex items-center justify-center font-bold text-[13px] flex-shrink-0">
+            {{ userInitial }}
+          </span>
+          <div class="min-w-0">
+            <p class="text-[13px] font-semibold text-foreground truncate">{{ auth.user?.username || 'VeloBus User' }}</p>
+            <p class="text-[12px] text-muted-foreground truncate">{{ auth.roleName || (isAdmin ? 'Quản trị viên' : 'Nhà xe') }}</p>
+          </div>
+        </div>
         <router-link
           to="/"
-          class="flex items-center gap-2.5 px-3 py-2 text-xs text-muted-foreground hover:text-foreground transition-colors rounded-lg hover:bg-muted/60"
+          :class="[ 'flex items-center gap-2.5 h-9 text-[13px] text-muted-foreground hover:text-foreground transition-colors rounded-[10px] hover:bg-background/70', isCollapsed ? 'justify-center w-10 mx-auto' : 'px-3' ]"
+          :title="isCollapsed ? 'Trang chủ đặt vé' : undefined"
         >
           <ArrowLeft class="w-4 h-4 flex-shrink-0" />
           <span v-show="!isCollapsed" class="whitespace-nowrap">Trang chủ đặt vé</span>
@@ -332,16 +329,15 @@ function handleLogout() {
       </div>
     </aside>
 
-    <!-- Right Side: Header (64px) & Main Content -->
     <div class="flex-1 flex flex-col min-w-0">
       <!-- Role Preview Active Banner (PA-05) -->
       <div
         v-if="isAdmin && auth.previewRole"
         data-testid="role-preview-banner"
-        class="bg-amber-500/15 border-b border-amber-500/30 text-amber-900 dark:text-amber-200 px-4 sm:px-6 py-2.5 flex flex-wrap items-center justify-between gap-3 text-xs font-semibold shadow-xs z-40"
+        class="bg-status-warning-bg text-status-warning px-4 sm:px-6 py-2.5 flex flex-wrap items-center justify-between gap-3 text-xs font-semibold z-40 border-b border-border"
       >
-        <div class="flex items-center gap-2">
-          <span class="px-2 py-0.5 rounded bg-amber-500/20 text-amber-800 dark:text-amber-300 text-[11px] font-bold uppercase tracking-wider flex items-center gap-1.5">
+        <div class="flex flex-wrap items-center gap-2">
+          <span class="px-2 py-0.5 rounded-full bg-background/70 text-[12px] font-bold uppercase tracking-wider flex items-center gap-1.5">
             <Zap class="w-3.5 h-3.5" />
             Chế Độ Xem Thử Role
           </span>
@@ -355,52 +351,46 @@ function handleLogout() {
           type="button"
           data-testid="exit-role-preview-btn"
           @click="handleExitPreview"
-          class="px-3 py-1 rounded-md bg-foreground text-background hover:bg-foreground/90 text-xs font-bold transition-colors cursor-pointer flex items-center gap-1.5"
+          class="h-8 px-3 rounded-[10px] bg-foreground text-background hover:bg-foreground/90 text-xs font-bold transition-colors cursor-pointer flex items-center gap-1.5"
         >
           <X class="w-3.5 h-3.5" />
           <span>Thoát Xem Thử (Về Super Admin)</span>
         </button>
       </div>
 
-      <!-- Fixed Header (64px height, Claude+ Sticky Navigation with Backdrop Blur) -->
-      <header class="h-16 bg-background/95 backdrop-blur-md border-b border-border px-4 sm:px-6 flex items-center justify-between sticky top-0 z-30 shadow-xs flex-shrink-0">
-        <!-- Left: Sidebar Expand trigger (desktop collapsed) + Mobile Menu + Breadcrumbs -->
+      <header class="h-16 bg-sidebar/85 backdrop-blur-xl px-4 sm:px-6 lg:px-8 flex items-center justify-between gap-3 sticky top-0 z-30 flex-shrink-0 border-b border-sidebar-border">
         <div class="flex items-center gap-2 sm:gap-3 min-w-0">
-          <!-- Desktop: expand sidebar trigger (only shown when collapsed on lg+) -->
           <button
             v-if="isCollapsed"
             type="button"
             @click="isCollapsed = false"
-            class="hidden lg:flex text-muted-foreground hover:text-foreground p-1.5 rounded-md hover:bg-muted/60 transition-colors h-9 w-9 items-center justify-center flex-shrink-0"
+            class="hidden lg:flex text-muted-foreground hover:text-foreground rounded-[10px] hover:bg-background transition-colors h-9 w-9 items-center justify-center flex-shrink-0"
             title="Mở rộng menu (256px)"
             aria-label="Mở rộng menu"
           >
             <ChevronRight class="w-4 h-4" />
           </button>
 
-          <!-- Mobile/Tablet Drawer Trigger (< lg) -->
           <Sheet v-model:open="isMobileOpen">
             <SheetTrigger as-child>
-              <Button variant="ghost" size="sm" class="lg:hidden p-1.5 h-9 w-9 flex-shrink-0">
+              <Button variant="ghost" size="sm" class="lg:hidden h-9 w-9 p-0 flex-shrink-0">
                 <Menu class="h-5 w-5" />
                 <span class="sr-only">Mở menu điều hướng</span>
               </Button>
             </SheetTrigger>
-            <SheetContent side="left" class="w-72 p-0 flex flex-col bg-card">
-              <SheetHeader class="h-16 px-5 border-b border-border flex flex-row items-center justify-between">
+            <SheetContent side="left" class="w-72 p-0 flex flex-col bg-sidebar">
+              <SheetHeader class="h-16 px-5 flex flex-row items-center text-left space-y-0">
                 <div class="flex items-center gap-2.5">
-                  <div class="w-8 h-8 rounded-lg bg-primary flex items-center justify-center font-black text-primary-foreground text-sm">
-                    VB
-                  </div>
-                  <div>
-                    <SheetTitle class="text-sm font-bold text-foreground">VeloBus</SheetTitle>
-                    <p class="text-[10px] text-muted-foreground uppercase">{{ portalTitle }}</p>
+                  <BrandMark :size="30" />
+                  <div class="leading-tight">
+                    <SheetTitle class="text-[15px] font-extrabold tracking-tight text-foreground">VeloBus</SheetTitle>
+                    <p class="text-[12px] text-muted-foreground">{{ portalTitle }}</p>
                   </div>
                 </div>
               </SheetHeader>
-              <nav class="p-4 space-y-4 flex-1 overflow-y-auto">
-                <div v-for="group in navGroups" :key="group.title" class="space-y-1.5">
-                  <p class="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground/70 px-2">
+              <nav aria-label="Menu quản trị di động" class="px-3 py-2 space-y-5 flex-1 overflow-y-auto">
+                <div v-for="group in navGroups" :key="group.title" class="space-y-0.5">
+                  <p class="text-[12px] font-semibold uppercase tracking-[0.08em] text-muted-foreground/80 px-3 pb-1.5">
                     {{ group.title }}
                   </p>
                   <router-link
@@ -408,23 +398,18 @@ function handleLogout() {
                     :key="item.to"
                     :to="item.to"
                     @click="isMobileOpen = false"
-                    :class="[
-                      'flex items-center gap-3 px-3 py-2.5 rounded-lg text-xs font-medium transition-colors',
-                      route.path === item.to || (!item.exact && route.path.startsWith(item.to) && item.to !== '/operator' && item.to !== '/admin')
-                        ? 'sidebar-nav-active font-semibold'
-                        : 'text-muted-foreground hover:bg-muted/60 hover:text-foreground'
-                    ]"
+                    :class="[ 'flex items-center gap-3 h-11 px-3 rounded-[10px] text-sm font-medium transition-colors', isActive(item) ? 'sidebar-nav-active font-semibold' : 'text-sidebar-foreground hover:bg-background/70 hover:text-foreground' ]"
                   >
                     <component :is="item.icon" class="w-[18px] h-[18px] flex-shrink-0" />
                     <span>{{ item.label }}</span>
                   </router-link>
                 </div>
               </nav>
-              <div class="p-4 border-t border-border">
+              <div class="p-3 border-t border-sidebar-border">
                 <router-link
                   to="/"
                   @click="isMobileOpen = false"
-                  class="flex items-center gap-2 px-3 py-2 text-xs text-muted-foreground hover:text-foreground rounded-lg hover:bg-muted/60"
+                  class="flex items-center gap-2.5 h-10 px-3 text-sm text-muted-foreground hover:text-foreground rounded-[10px] hover:bg-background/70"
                 >
                   <ArrowLeft class="w-4 h-4" />
                   <span>Quay về trang chủ đặt vé</span>
@@ -433,16 +418,18 @@ function handleLogout() {
             </SheetContent>
           </Sheet>
 
-          <!-- Breadcrumb navigation (Desktop) -->
-          <nav class="hidden md:flex items-center gap-1.5 text-xs text-muted-foreground min-w-0">
-            <span class="font-semibold text-foreground truncate max-w-[110px] xl:max-w-[150px]">{{ portalTitle }}</span>
-            <ChevronRight class="w-3.5 h-3.5 text-muted-foreground/50 flex-shrink-0" />
-            <span class="font-medium text-foreground/80 truncate max-w-[120px] xl:max-w-[180px]">{{ currentRouteTitle }}</span>
+          <router-link to="/" class="lg:hidden flex items-center" aria-label="VeloBus — Trang chủ">
+            <BrandMark :size="28" />
+          </router-link>
+
+          <nav aria-label="Breadcrumb" class="hidden md:flex items-center gap-1.5 text-sm text-muted-foreground min-w-0">
+            <span class="hidden xl:inline font-medium truncate max-w-[170px]">{{ portalTitle }}</span>
+            <ChevronRight class="hidden xl:block w-3.5 h-3.5 text-muted-foreground/50 flex-shrink-0" />
+            <span class="font-semibold text-foreground truncate max-w-[160px] xl:max-w-[240px]">{{ currentRouteTitle }}</span>
           </nav>
 
-          <!-- Portal Badge (Controlled Truncation B2-REV-01) -->
           <span
-            class="text-[10px] sm:text-[11px] px-2.5 py-0.5 rounded-full font-semibold border truncate max-w-[120px] sm:max-w-[180px] md:max-w-[240px] flex-shrink-0"
+            class="hidden sm:inline-block text-[12px] px-2.5 py-1 rounded-full font-semibold border truncate max-w-[180px] md:max-w-[240px] flex-shrink-0 leading-none"
             :class="roleBadge.class"
             :title="roleBadge.label"
           >
@@ -450,21 +437,17 @@ function handleLogout() {
           </span>
         </div>
 
-        <!-- Right: Actions, Layout Width Switcher & User Profile -->
-        <div class="flex items-center gap-1.5 sm:gap-2.5 flex-shrink-0">
-          <!-- Width Layout Mode Switcher (Hẹp / Chuẩn / Rộng) - Hidden on smaller screens to prevent header overflow -->
+        <div class="flex items-center gap-1.5 sm:gap-2 flex-shrink-0">
           <div class="hidden xl:block">
             <LayoutWidthSwitcher />
           </div>
 
-          <!-- Notification Center -->
           <NotificationCenter />
 
-          <!-- Theme Customizer Trigger Button -->
           <Button
             variant="ghost"
             size="sm"
-            class="h-9 w-9 p-0 text-muted-foreground hover:text-foreground"
+            class="h-9 w-9 p-0 text-muted-foreground hover:text-foreground hover:bg-background"
             data-testid="theme-customizer-trigger"
             @click="isThemeCustomizerOpen = true"
             title="Tùy biến giao diện (Theme Customizer)"
@@ -473,39 +456,38 @@ function handleLogout() {
             <span class="sr-only">Tùy biến giao diện</span>
           </Button>
 
-          <!-- User Profile Dropdown Menu -->
           <DropdownMenu>
             <DropdownMenuTrigger as-child>
-              <Button variant="ghost" size="sm" class="flex items-center gap-2 pl-2 pr-2 h-9 border border-border/60">
-                <div class="w-6 h-6 rounded-full bg-primary/10 text-primary flex items-center justify-center font-bold text-xs">
-                  {{ (auth.user?.username || 'U')[0].toUpperCase() }}
-                </div>
-                <span class="text-xs font-semibold text-foreground hidden sm:inline-block max-w-[120px] truncate">
+              <Button variant="outline" size="sm" class="h-9 gap-2 pl-1 pr-2.5 rounded-full">
+                <span class="w-7 h-7 rounded-full bg-foreground text-background flex items-center justify-center font-bold text-xs">
+                  {{ userInitial }}
+                </span>
+                <span class="text-[13px] font-semibold text-foreground hidden sm:inline-block max-w-[120px] truncate">
                   {{ auth.user?.username || 'VeloBus User' }}
                 </span>
               </Button>
             </DropdownMenuTrigger>
-            <DropdownMenuContent align="end" class="w-56">
-              <div class="px-3 py-2">
-                <p class="text-xs font-semibold text-foreground">{{ auth.user?.username || 'VeloBus User' }}</p>
-                <p class="text-[11px] text-muted-foreground truncate">{{ auth.roleName || auth.user?.email || 'user@velobus.vn' }}</p>
+            <DropdownMenuContent align="end" class="w-60">
+              <div class="px-2.5 py-2">
+                <p class="text-sm font-semibold text-foreground">{{ auth.user?.username || 'VeloBus User' }}</p>
+                <p class="text-xs text-muted-foreground truncate">{{ auth.roleName || auth.user?.email || 'user@velobus.vn' }}</p>
               </div>
               <DropdownMenuSeparator />
               <DropdownMenuItem as-child>
-                <router-link :to="isAdmin ? '/profile' : '/operator/profile'" class="flex items-center gap-2 cursor-pointer">
-                  <User class="w-4 h-4" />
+                <router-link :to="isAdmin ? '/profile' : '/operator/profile'">
+                  <User class="w-4 h-4 text-muted-foreground" />
                   <span>{{ isAdmin ? 'Hồ sơ tài khoản' : 'Hồ sơ nhà xe' }}</span>
                 </router-link>
               </DropdownMenuItem>
               <DropdownMenuItem as-child>
-                <router-link to="/" class="flex items-center gap-2 cursor-pointer">
-                  <Bus class="w-4 h-4" />
+                <router-link to="/">
+                  <Bus class="w-4 h-4 text-muted-foreground" />
                   <span>Trang đặt vé khách hàng</span>
                 </router-link>
               </DropdownMenuItem>
               <DropdownMenuSeparator />
-              <DropdownMenuItem class="text-destructive focus:bg-destructive/10 cursor-pointer" @click="handleLogout">
-                <LogOut class="w-4 h-4 mr-2" />
+              <DropdownMenuItem class="text-destructive focus:bg-destructive/10 focus:text-destructive" @click="handleLogout">
+                <LogOut class="w-4 h-4" />
                 <span>Đăng xuất</span>
               </DropdownMenuItem>
             </DropdownMenuContent>
@@ -513,15 +495,13 @@ function handleLogout() {
         </div>
       </header>
 
-      <!-- Main Content Canvas with dynamic width mode (Desktop 24px / Mobile 16px padding) -->
-      <main class="flex-1 bg-background p-4 md:p-6 overflow-y-auto">
+      <main class="flex-1 px-4 py-6 md:px-6 lg:px-8 lg:py-8 overflow-y-auto">
         <div :class="containerClass">
           <router-view />
         </div>
       </main>
     </div>
 
-    <!-- Runtime Theme Customizer Modal/Drawer -->
     <ThemeCustomizer v-model="isThemeCustomizerOpen" :show-floating-trigger="false" />
   </div>
 </template>

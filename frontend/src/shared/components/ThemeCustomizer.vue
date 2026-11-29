@@ -218,7 +218,7 @@ function handleReset() {
           <div class="space-y-2">
             <div class="flex items-center justify-between">
               <label class="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Chế độ hiển thị</label>
-              <Badge variant="outline" class="text-[10px]">
+              <Badge variant="outline" class="text-[11px]">
                 Đang dùng: {{ resolvedMode === 'dark' ? 'Tối' : 'Sáng' }}
               </Badge>
             </div>
@@ -305,7 +305,7 @@ function handleReset() {
               <div class="flex items-center gap-1.5">
                 <ShieldCheck v-if="contrastVsWhite >= 4.5 || contrastVsDark >= 4.5" class="h-3.5 w-3.5 text-emerald-600 shrink-0" />
                 <AlertTriangle v-else class="h-3.5 w-3.5 text-amber-600 shrink-0" />
-                <span class="text-[11px] text-muted-foreground">
+                <span class="text-[12px] text-muted-foreground">
                   Text tự động thích ứng:
                   <strong class="font-mono text-foreground">{{ effectiveTextColor === '#FFFFFF' ? 'Trắng (#FFFFFF)' : 'Than đậm (#141413)' }}</strong>
                   đảm bảo tương phản đạt chuẩn AA.
@@ -364,7 +364,7 @@ function handleReset() {
                 </div>
                 <div>
                   <div class="font-medium text-foreground">{{ den.label }}</div>
-                  <div class="text-[11px] text-muted-foreground">{{ den.desc }}</div>
+                  <div class="text-[12px] text-muted-foreground">{{ den.desc }}</div>
                 </div>
               </button>
             </div>

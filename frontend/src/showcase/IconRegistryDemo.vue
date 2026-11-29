@@ -109,7 +109,7 @@ const filteredIcons = computed(() => {
           :key="cat"
           type="button"
           @click="selectedCategory = cat"
-          class="px-2.5 py-1 rounded-md text-[11px] font-semibold border transition-all whitespace-nowrap cursor-pointer"
+          class="px-2.5 py-1 rounded-md text-[12px] font-semibold border transition-all whitespace-nowrap cursor-pointer"
           :class="selectedCategory === cat ? 'bg-primary text-primary-foreground border-primary' : 'bg-card text-muted-foreground border-border hover:bg-muted'"
         >
           {{ cat }}
@@ -131,7 +131,7 @@ const filteredIcons = computed(() => {
           <div class="font-mono text-xs font-bold text-foreground truncate" :title="icon.name">
             {{ icon.name }}
           </div>
-          <div class="text-[10px] text-muted-foreground line-clamp-1" :title="icon.usage">
+          <div class="text-[11px] text-muted-foreground line-clamp-1" :title="icon.usage">
             {{ icon.usage }}
           </div>
         </div>

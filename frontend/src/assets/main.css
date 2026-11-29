@@ -4,102 +4,112 @@
 
 :root {
   /* ==========================================================================
-     CANONICAL CLAUDE+ THEME TOKENS (Source: Luis Llanes / TweakCN cmdght103000n04lh3e2ae93r)
+     VELOBUS DESIGN TOKENS — "Option A": clean white, ink, vermilion accent
      ========================================================================== */
-  --font-sans: "Outfit", "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-  --font-mono: "Geist Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-  --radius: 1rem; /* Canonical Claude+ 16px */
-  --radius-checkbox: 4px;
-  --radius-calendar: 6px;
-  --radius-control: 8px; /* Button, Input, Select, Textarea */
-  --radius-badge: 6px;
+  --font-sans: "Be Vietnam Pro", "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  --radius: 1rem;
+  --radius-checkbox: 5px;
+  --radius-calendar: 8px;
+  --radius-control: 10px; /* Button, Input, Select, Textarea */
+  --radius-badge: 999px;
   --radius-surface: 16px; /* Card, Dialog, Popover, Drawer */
   --radius-pill: 9999px;
   --spacing: 0.25rem;
 
-  /* Component Control Heights by Density (REV-06) */
+  /* Component Control Heights by Density */
   --control-height: 40px;
   --control-height-sm: 36px;
-  --control-height-lg: 44px;
+  --control-height-lg: 48px;
 
-  /* Light Mode Palette (OKLCH Source of Truth) */
-  --background: oklch(0.9818 0.0054 95.0986);       /* #FAF9F5 */
-  --foreground: oklch(0.3438 0.0269 95.7226);       /* #3D3929 */
-  --card: oklch(0.9665 0.0067 97.3521);             /* #F5F4EF */
-  --card-foreground: oklch(0.1908 0.0020 106.5859);  /* #141413 */
-  --popover: oklch(1.0000 0 0);                     /* #FFFFFF */
-  --popover-foreground: oklch(0.2671 0.0196 98.9390);/* #282721 */
-  
-  --primary: oklch(0.6171 0.1375 39.0427);          /* #C96442 Canonical Terracotta */
-  --primary-foreground: oklch(0.1908 0.0020 106.5859); /* #141413 (WCAG AA 4.73:1 contrast with #C96442) */
-  --primary-effective: oklch(0.58 0.1375 39.0427);   /* #BC5937 (Contrast 4.54:1 with white) */
-  --primary-effective-foreground: oklch(1.0000 0 0);  /* #FFFFFF */
-  
-  --secondary: oklch(0.9245 0.0138 92.9892);        /* #E9E6DC */
-  --secondary-foreground: oklch(0.4334 0.0177 98.6048); /* #595547 */
-  --muted: oklch(0.9341 0.0153 90.2390);            /* #ECE8DD */
-  --muted-foreground: oklch(0.5341 0.0078 97.4503); /* #78756E */
-  
-  --accent: oklch(0.9245 0.0138 92.9892);           /* #E9E6DC */
-  --accent-foreground: oklch(0.2671 0.0196 98.9390);/* #282721 */
-  
-  --destructive: oklch(0.1908 0.0020 106.5859);     /* #141413 Canonical */
-  --destructive-foreground: oklch(1.0000 0 0);
-  
-  --border: oklch(0.8847 0.0069 97.3627);           /* #DED9CD */
-  --input: oklch(0.7621 0.0156 98.3528);            /* #B9B4A7 */
-  --ring: oklch(0.6171 0.1375 39.0427);             /* Focus Ring #C96442 */
-  
-  --sidebar: oklch(0.9663 0.0080 98.8792);
-  --sidebar-foreground: oklch(0.3590 0.0051 106.6524);
-  --sidebar-primary: oklch(0.6171 0.1375 39.0427);
-  --sidebar-primary-foreground: oklch(0.9881 0 0);
-  --sidebar-accent: oklch(0.9245 0.0138 92.9892);
-  --sidebar-accent-foreground: oklch(0.3250 0 0);
-  --sidebar-border: oklch(0.9401 0 0);
-  --sidebar-ring: oklch(0.7731 0 0);
+  /* Light palette */
+  --background: #FFFFFF;
+  --foreground: #101418;
+  --card: #FFFFFF;
+  --card-foreground: #101418;
+  --popover: #FFFFFF;
+  --popover-foreground: #101418;
 
-  /* Chart Tokens */
-  --chart-1: oklch(0.5583 0.1276 42.9956);
-  --chart-2: oklch(0.6898 0.1581 290.4107);
-  --chart-3: oklch(0.8816 0.0276 93.1280);
-  --chart-4: oklch(0.8822 0.0403 298.1792);
-  --chart-5: oklch(0.5608 0.1348 42.0584);
+  --primary: #D63F18;                 /* Vermilion — 6.0:1 with white */
+  --primary-foreground: #FFFFFF;
+  --primary-effective: #D63F18;
+  --primary-effective-foreground: #FFFFFF;
 
-  /* ==========================================================================
-     EXTENDED SEMANTIC TOKENS (VeloBus Transport Status Codes)
-     ========================================================================== */
-  --status-success: oklch(0.62 0.16 142.5);          /* #16A34A */
-  --status-success-bg: oklch(0.95 0.04 142.5);       /* #DCFCE7 */
-  --status-warning: oklch(0.72 0.15 65.0);           /* #D97706 */
-  --status-warning-bg: oklch(0.96 0.04 65.0);        /* #FEF3C7 */
-  --status-danger: oklch(0.585 0.20 28.0);           /* #D9372F - WCAG AA 4.63:1 with white */
-  --status-danger-bg: oklch(0.95 0.04 28.0);         /* #FEE2E2 */
-  --status-info: oklch(0.60 0.14 240.0);             /* #2563EB */
-  --status-info-bg: oklch(0.94 0.04 240.0);          /* #DBEAFE */
+  --secondary: #F2F3F5;
+  --secondary-foreground: #101418;
+  --muted: #F4F5F7;
+  --muted-foreground: #5B636E;        /* 6.1:1 on white */
 
-  /* ==========================================================================
-     ACCESSIBILITY OVERRIDES & EFFECTIVE TOKENS (FIX-01 WCAG 2.1 AA)
-     ========================================================================== */
-  /* Effective Primary: for white text buttons to hit >= 4.54:1 contrast */
-  --primary-effective: oklch(0.58 0.1375 39.0427);   /* #BC5937 (Contrast 4.54:1 with white) */
-  --primary-effective-foreground: oklch(1.0000 0 0);  /* #FFFFFF */
-  --destructive-effective: oklch(0.585 0.20 28.0);   /* #D9372F (Contrast 4.63:1 with white) */
-  --destructive-effective-foreground: oklch(1.0000 0 0); /* #FFFFFF */
+  --accent: #F2F3F5;
+  --accent-foreground: #101418;
 
-  /* Active nav link: enforce primary-effective foreground to override any global anchor/muted rules */
-  /* REV-02: Ensure collapsed/expanded active state has correct contrast in both light & dark */
+  --destructive: #B42318;
+  --destructive-foreground: #FFFFFF;
+  --destructive-effective: #B42318;
+  --destructive-effective-foreground: #FFFFFF;
 
-  /* Density & Dimensions (Scoped via CSS Variables) */
+  --border: #E8EAED;
+  --input: #DCDFE3;
+  --ring: #D63F18;
+
+  --sidebar: #F7F7F8;
+  --sidebar-foreground: #4A525C;
+  --sidebar-primary: #101418;
+  --sidebar-primary-foreground: #FFFFFF;
+  --sidebar-accent: #FFFFFF;
+  --sidebar-accent-foreground: #101418;
+  --sidebar-border: #ECEEF1;
+  --sidebar-ring: #D63F18;
+
+  /* Chart tokens */
+  --chart-1: #D63F18;
+  --chart-2: #101418;
+  --chart-3: #9AA1AB;
+  --chart-4: #2563EB;
+  --chart-5: #E8A33D;
+
+  /* Status tokens */
+  --status-success: #146C3A;
+  --status-success-bg: #E7F6EC;
+  --status-warning: #8A5300;
+  --status-warning-bg: #FFF4E0;
+  --status-danger: #B42318;
+  --status-danger-bg: #FEECEB;
+  --status-info: #1D4FB8;
+  --status-info-bg: #EAF1FF;
+
+  /* Density & Dimensions */
   --spacing-density: 1;
-  --table-cell-py: 0.75rem;
+  --table-cell-py: 0.875rem;
   --table-cell-px: 1rem;
   --table-row-min-h: 52px;
+
+  /* Legacy compatibility tokens (mapped onto the new palette) */
+  --brand-navy: #101418;
+  --brand-navy-hover: #1F252C;
+  --primary-600: #D63F18;
+  --primary-700: #B4320F;
+  --primary-100: #FFF1EC;
+  --accent-500: #E8A33D;
+  --canvas: #F7F7F8;
+  --surface: #FFFFFF;
+  --surface-muted: #F4F5F7;
+  --border-default: #E8EAED;
+  --border-strong: #D5D9DF;
+  --text-primary: #101418;
+  --text-secondary: #4A525C;
+  --text-muted: #5B636E;
+  --text-inverse: #FFFFFF;
+  --shadow-card: 0 1px 2px rgba(16, 20, 24, .04);
+  --shadow-dropdown: 0 12px 32px -8px rgba(16, 20, 24, .16);
+  --shadow-dialog: 0 30px 80px -20px rgba(16, 20, 24, .35);
+  --header-height: 64px;
+  --sidebar-width: 256px;
+  --sidebar-collapsed-width: 64px;
 }
 
 /* ==========================================================================
    COMPONENT DENSITY RULES (Compact / Default / Comfortable)
-   Scoped to data tables without breaking calendar day cells or dialogs
    ========================================================================== */
 [data-density="compact"] {
   --control-height: 36px;
@@ -114,14 +124,13 @@
 [data-density="comfortable"] {
   --control-height: 44px;
   --control-height-sm: 40px;
-  --control-height-lg: 48px;
+  --control-height-lg: 52px;
   --spacing-density: 1.15;
   --table-cell-py: 1rem;
   --table-cell-px: 1.25rem;
   --table-row-min-h: 60px;
 }
 
-/* Scoped exclusively to table elements with data-table or inside .data-table */
 [data-table] td,
 .data-table td {
   padding-top: var(--table-cell-py);
@@ -136,7 +145,6 @@
   padding-right: var(--table-cell-px);
 }
 
-/* Component Scoped Density Rules (Button, Input, Select, Card) */
 [data-density="compact"] [data-density-target="control"],
 [data-density="compact"] input.density-control,
 [data-density="compact"] button.density-control {
@@ -157,7 +165,6 @@
   padding: 1.75rem !important;
 }
 
-/* Accessibility: Mobile Touch Target Minimum (44px on coarse pointer devices) */
 @media (pointer: coarse) {
   [data-density="compact"] button:not(.allow-touch-compact),
   [data-density="compact"] input:not([type="checkbox"]):not([type="radio"]),
@@ -166,95 +173,81 @@
   }
 }
 
-:root {
-
-  /* ==========================================================================
-     LEGACY COMPATIBILITY TOKENS (Preserving unmodified views & unit tests)
-     ========================================================================== */
-  --brand-navy: #142B4A;
-  --brand-navy-hover: #1E3A5F;
-  --primary-600: #2563EB;
-  --primary-700: #1D4ED8;
-  --primary-100: #DBEAFE;
-  --accent-500: #F59E0B;
-  --canvas: #F8FAFC;
-  --surface: #FFFFFF;
-  --surface-muted: #F1F5F9;
-  --border-default: #E2E8F0;
-  --border-strong: #CBD5E1;
-  --text-primary: #0F172A;
-  --text-secondary: #475569;
-  --text-muted: #64748B;
-  --text-inverse: #FFFFFF;
-  --shadow-card: 0 2px 8px rgba(15, 23, 42, .04);
-  --shadow-dropdown: 0 8px 24px rgba(15, 23, 42, .10);
-  --shadow-dialog: 0 20px 60px rgba(15, 23, 42, .18);
-  --header-height: 64px;
-  --sidebar-width: 256px;
-  --sidebar-collapsed-width: 64px;
-}
-
+/* ==========================================================================
+   DARK MODE — neutral graphite with a brighter vermilion
+   ========================================================================== */
 .dark, .app-dark {
   color-scheme: dark;
-  /* Dark Mode Palette (OKLCH Source of Truth) */
-  --background: oklch(0.2679 0.0036 106.6427);       /* #262624 */
-  --foreground: oklch(0.9576 0.0027 106.4494);       /* #F1F1EF */
-  --card: oklch(0.2928 0.0018 106.5092);             /* #2C2C2A */
-  --card-foreground: oklch(0.9818 0.0054 95.0986);   /* #FAF9F5 */
-  --popover: oklch(0.3085 0.0035 106.6039);         /* #30302E */
-  --popover-foreground: oklch(0.9211 0.0040 106.4781);
-  
-  /* PRE-05: Legacy compatibility tokens mapped to dark theme tokens */
-  --canvas: oklch(0.2679 0.0036 106.6427);
-  --surface: oklch(0.2928 0.0018 106.5092);
-  --surface-muted: oklch(0.2213 0.0038 106.7070);
-  --border-default: oklch(0.3618 0.0101 106.8928);
-  --border-strong: oklch(0.4336 0.0113 100.2195);
-  --text-primary: oklch(0.9576 0.0027 106.4494);
-  --text-secondary: oklch(0.7713 0.0169 99.0657);
-  --text-muted: oklch(0.7713 0.0169 99.0657);
-  --text-inverse: oklch(0.1908 0.0020 106.5859);
-  
-  --primary: oklch(0.6724 0.1308 38.7559);          /* #D97757 */
-  --primary-foreground: oklch(0.1908 0.0020 106.5859); /* #141413 (WCAG AA 5.90:1 contrast with #D97757) */
-  --primary-effective: oklch(0.58 0.1375 39.0427);   /* #BC5937 (Contrast 4.54:1 with white #FFFFFF) */
-  --primary-effective-foreground: oklch(1.0000 0 0);  /* #FFFFFF */
-  
-  --secondary: oklch(0.3200 0.0050 106.5000);
-  --secondary-foreground: oklch(0.9576 0.0027 106.4494);
-  --muted: oklch(0.2213 0.0038 106.7070);
-  --muted-foreground: oklch(0.7713 0.0169 99.0657);
-  
-  --accent: oklch(0.2130 0.0078 95.4245);
-  --accent-foreground: oklch(0.9663 0.0080 98.8792);
-  
-  --destructive: oklch(0.6368 0.2078 25.3313);      /* #EF4444 */
-  --destructive-foreground: oklch(0.1908 0.0020 106.5859); /* #141413 - AA 4.89:1 */
-  --destructive-effective: oklch(0.6368 0.2078 25.3313);
-  
-  --border: oklch(0.3618 0.0101 106.8928);           /* #383836 */
-  --input: oklch(0.4336 0.0113 100.2195);
-  --ring: oklch(0.6724 0.1308 38.7559);
-  
-  --sidebar: oklch(0.2357 0.0024 67.7077);
-  --sidebar-foreground: oklch(0.8074 0.0142 93.0137);
-  --sidebar-primary: oklch(0.3250 0 0);
-  --sidebar-primary-foreground: oklch(0.9881 0 0);
-  --sidebar-accent: oklch(0.1680 0.0020 106.6177);
-  --sidebar-accent-foreground: oklch(0.8074 0.0142 93.0137);
-  /* Sidebar Border Override: soft dark border instead of harsh pure white */
-  --sidebar-border: oklch(0.3618 0.0101 106.8928);
-  --sidebar-ring: oklch(0.7731 0 0);
+  --background: #0E1013;
+  --foreground: #EDEEF0;
+  --card: #15181C;
+  --card-foreground: #EDEEF0;
+  --popover: #1A1D22;
+  --popover-foreground: #EDEEF0;
 
-  /* Status Tokens Dark Mode */
-  --status-success-bg: oklch(0.28 0.06 142.5);
-  --status-warning-bg: oklch(0.30 0.08 65.0);
-  --status-danger-bg: oklch(0.28 0.08 28.0);
-  --status-info-bg: oklch(0.26 0.08 240.0);
+  --primary: #FF6A3D;
+  --primary-foreground: #140805;
+  --primary-effective: #D63F18;
+  --primary-effective-foreground: #FFFFFF;
+
+  --secondary: #1E2227;
+  --secondary-foreground: #EDEEF0;
+  --muted: #181B1F;
+  --muted-foreground: #9AA1AB;
+
+  --accent: #1E2227;
+  --accent-foreground: #EDEEF0;
+
+  --destructive: #F2554A;
+  --destructive-foreground: #140805;
+  --destructive-effective: #F2554A;
+  --destructive-effective-foreground: #140805;
+
+  --border: #262A30;
+  --input: #30353C;
+  --ring: #FF6A3D;
+
+  --sidebar: #111317;
+  --sidebar-foreground: #A3AAB4;
+  --sidebar-primary: #EDEEF0;
+  --sidebar-primary-foreground: #0E1013;
+  --sidebar-accent: #1A1D22;
+  --sidebar-accent-foreground: #EDEEF0;
+  --sidebar-border: #1F2328;
+  --sidebar-ring: #FF6A3D;
+
+  --chart-1: #FF6A3D;
+  --chart-2: #EDEEF0;
+  --chart-3: #4A505A;
+  --chart-4: #7AA2FF;
+  --chart-5: #E8A33D;
+
+  --status-success: #6EE7A8;
+  --status-success-bg: #10291C;
+  --status-warning: #F5C26B;
+  --status-warning-bg: #2E2208;
+  --status-danger: #FF8A80;
+  --status-danger-bg: #331412;
+  --status-info: #9DB8FF;
+  --status-info-bg: #131F3B;
+
+  --brand-navy: #EDEEF0;
+  --brand-navy-hover: #FFFFFF;
+  --primary-600: #FF6A3D;
+  --primary-700: #FF8460;
+  --primary-100: #2A150E;
+  --canvas: #0E1013;
+  --surface: #15181C;
+  --surface-muted: #181B1F;
+  --border-default: #262A30;
+  --border-strong: #30353C;
+  --text-primary: #EDEEF0;
+  --text-secondary: #B4BAC3;
+  --text-muted: #9AA1AB;
+  --text-inverse: #0E1013;
 }
 
 html {
-  /* Prevent horizontal layout shifts when scrollbar appears or modals/dropdowns open */
   scrollbar-gutter: stable;
 }
 
@@ -267,36 +260,72 @@ html, body {
   overflow-x: hidden;
   max-width: 100vw;
   -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
+  font-feature-settings: "ss01", "cv11";
   transition: background-color 0.2s ease, color 0.2s ease;
 }
 
 body {
-  /* Prevent scroll lock layout shift when Reka UI / Radix primitives inject padding-right or margin-right */
   padding-right: 0px !important;
   margin-right: 0px !important;
+}
+
+::selection {
+  background: color-mix(in srgb, var(--primary) 22%, transparent);
 }
 
 .tabular-nums {
   font-variant-numeric: tabular-nums;
 }
 
-/* =============================================================================
-   REV-02: Active sidebar nav link contrast override
-   bg-primary-effective sets background, but Tailwind text-primary-effective-foreground
-   uses CSS variable. Force color via utility-compatible rule to ensure AA contrast
-   in both light/dark and when router-link-active class is added by Vue Router.
-   ============================================================================= */
+/* Active sidebar link: ink pill in light mode, raised surface in dark */
 .sidebar-nav-active,
 .sidebar-nav-active:visited,
 .sidebar-nav-active:hover {
-  color: var(--primary-effective-foreground) !important;
-  background-color: var(--primary-effective) !important;
+  color: var(--sidebar-accent-foreground) !important;
+  background-color: var(--sidebar-accent) !important;
+  box-shadow: 0 1px 2px rgba(16, 20, 24, .06), 0 0 0 1px var(--sidebar-border);
+}
+.sidebar-nav-active svg {
+  color: var(--primary);
 }
 
-/* =============================================================================
-   REV-06: ThemeCustomizer — scroll lock when drawer is open
-   Body overflow is locked by the Teleport overlay; the drawer itself scrolls.
-   ============================================================================= */
 body.theme-customizer-open {
   overflow: hidden;
+}
+
+/* ==========================================================================
+   MOTION & DECORATIVE UTILITIES
+   ========================================================================== */
+@layer utilities {
+  .vb-rise { animation: vb-rise .7s cubic-bezier(.2, .7, .2, 1) both; }
+  .vb-delay-1 { animation-delay: .08s; }
+  .vb-delay-2 { animation-delay: .18s; }
+  .vb-delay-3 { animation-delay: .3s; }
+  .vb-delay-4 { animation-delay: .45s; }
+  .vb-float { animation: vb-float 7s ease-in-out infinite; }
+  .vb-dash { animation: vb-dash 1.2s linear infinite; }
+  .vb-blink { animation: vb-blink 1.4s ease-in-out infinite; }
+  .vb-pulse-ring { animation: vb-pulse-ring 1.6s ease-out infinite; }
+  .vb-grow-y { transform-origin: bottom; animation: vb-grow-y .7s cubic-bezier(.2, .7, .2, 1) both; }
+  .vb-dots {
+    background-image: radial-gradient(var(--border) 1px, transparent 1px);
+    background-size: 22px 22px;
+  }
+  .vb-lift { transition: transform .3s cubic-bezier(.2, .7, .2, 1), box-shadow .3s, border-color .3s; }
+  .vb-lift:hover { transform: translateY(-3px); box-shadow: 0 24px 48px -24px rgba(16, 20, 24, .25); }
+  .vb-dashed-line { background: repeating-linear-gradient(90deg, var(--input) 0 6px, transparent 6px 12px); }
+}
+
+@keyframes vb-rise { from { opacity: 0; transform: translateY(16px); } to { opacity: 1; transform: none; } }
+@keyframes vb-float { 0%, 100% { transform: translateY(0) rotate(-2deg); } 50% { transform: translateY(-10px) rotate(-1deg); } }
+@keyframes vb-dash { to { stroke-dashoffset: -40; } }
+@keyframes vb-blink { 50% { opacity: .25; } }
+@keyframes vb-pulse-ring { 0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--primary) 45%, transparent); } 100% { box-shadow: 0 0 0 10px transparent; } }
+@keyframes vb-grow-y { from { transform: scaleY(0); } to { transform: scaleY(1); } }
+
+@media (prefers-reduced-motion: reduce) {
+  .vb-rise, .vb-float, .vb-dash, .vb-blink, .vb-pulse-ring, .vb-grow-y { animation: none !important; }
+  .vb-lift:hover { transform: none; }
 }

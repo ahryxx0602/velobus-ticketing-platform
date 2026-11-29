@@ -39,7 +39,7 @@ function handleItemClick(noti) {
       <span
         v-if="notiStore.unreadCount > 0"
         data-testid="badge-unread-count"
-        class="absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full bg-destructive text-destructive-foreground font-extrabold text-[10px] flex items-center justify-center ring-2 ring-background tabular-nums"
+        class="absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full bg-destructive text-destructive-foreground font-extrabold text-[11px] flex items-center justify-center ring-2 ring-background tabular-nums"
       >
         {{ notiStore.unreadCount > 9 ? '9+' : notiStore.unreadCount }}
       </span>
@@ -57,7 +57,7 @@ function handleItemClick(noti) {
           <span class="text-sm font-bold text-foreground">Thông Báo</span>
           <span
             v-if="notiStore.unreadCount > 0"
-            class="px-2 py-0.5 rounded-full bg-primary/15 text-primary font-bold text-[10px] tabular-nums"
+            class="px-2 py-0.5 rounded-full bg-primary/15 text-primary font-bold text-[11px] tabular-nums"
           >
             {{ notiStore.unreadCount }} mới
           </span>
@@ -68,7 +68,7 @@ function handleItemClick(noti) {
           type="button"
           @click="notiStore.markAllAsRead"
           data-testid="btn-mark-all-read"
-          class="text-[11px] text-primary hover:underline font-semibold flex items-center gap-1"
+          class="text-[12px] text-primary hover:underline font-semibold flex items-center gap-1"
         >
           <CheckCheck class="w-3.5 h-3.5" />
           <span>Đã đọc tất cả</span>
@@ -76,10 +76,10 @@ function handleItemClick(noti) {
       </div>
 
       <!-- Telegram Link Banner Bar -->
-      <div class="p-3 bg-sky-500/10 border-b border-sky-500/20 flex items-center justify-between text-xs">
+      <div class="p-3 bg-status-info-bg border-b border-status-info/25 flex items-center justify-between text-xs">
         <div class="flex items-center gap-2 text-foreground">
-          <Send class="w-3.5 h-3.5 text-sky-600 dark:text-sky-400 flex-shrink-0" />
-          <span class="text-muted-foreground text-[11px]">
+          <Send class="w-3.5 h-3.5 text-status-info flex-shrink-0" />
+          <span class="text-muted-foreground text-[12px]">
             {{ notiStore.isTelegramLinked ? `Đã nối Telegram (${notiStore.telegramUsername})` : 'Nhận thông báo qua Telegram' }}
           </span>
         </div>
@@ -87,7 +87,7 @@ function handleItemClick(noti) {
           type="button"
           @click="showTelegramModal = true"
           data-testid="btn-open-telegram-modal"
-          class="text-[11px] font-bold text-sky-600 dark:text-sky-400 hover:underline flex-shrink-0"
+          class="text-[12px] font-bold text-status-info hover:underline flex-shrink-0"
         >
           {{ notiStore.isTelegramLinked ? 'Đổi tài khoản' : 'Kết nối ngay' }}
         </button>
@@ -108,9 +108,9 @@ function handleItemClick(noti) {
               <h4 class="text-xs font-bold text-foreground truncate" :class="{ 'text-primary': !item.read }">
                 {{ item.title }}
               </h4>
-              <span class="text-[10px] text-muted-foreground flex-shrink-0">{{ item.createdAt }}</span>
+              <span class="text-[11px] text-muted-foreground flex-shrink-0">{{ item.createdAt }}</span>
             </div>
-            <p class="text-[11px] text-muted-foreground leading-snug line-clamp-2">
+            <p class="text-[12px] text-muted-foreground leading-snug line-clamp-2">
               {{ item.message }}
             </p>
           </div>

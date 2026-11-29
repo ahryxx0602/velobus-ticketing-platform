@@ -54,11 +54,7 @@ defineExpose({ start, finish, fail })
     >
       <div
         class="h-full transition-all duration-200 ease-out"
-        :class="[
-          status === 'error'
-            ? 'bg-destructive shadow-[0_0_8px_rgba(217,55,47,0.8)]'
-            : 'bg-primary shadow-[0_0_8px_rgba(201,100,66,0.8)]'
-        ]"
+        :class="[ status === 'error' ? 'bg-destructive shadow-[0_0_8px_rgba(217,55,47,0.8)]' : 'bg-primary shadow-[0_0_8px_rgba(201,100,66,0.8)]' ]"
         :style="{ width: `${Math.min(progress, 100)}%` }"
       />
     </div>

@@ -155,11 +155,11 @@ async function handleRegisterBanner() {
 function getStatusBadgeClass(status) {
   switch (status) {
     case 'ACTIVE':
-      return 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-300 dark:border-emerald-800'
+      return 'bg-status-success-bg text-status-success border-status-success/25   '
     case 'PENDING_APPROVAL':
-      return 'bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-950/40 dark:text-amber-300 dark:border-amber-800'
+      return 'bg-status-warning-bg text-status-warning border-status-warning/25   '
     case 'REJECTED':
-      return 'bg-rose-50 text-rose-700 border-rose-200 dark:bg-rose-950/40 dark:text-rose-300 dark:border-rose-800'
+      return 'bg-status-danger-bg text-status-danger border-status-danger/25   '
     case 'EXPIRED':
     default:
       return 'bg-muted text-muted-foreground border-border'
@@ -202,7 +202,7 @@ function formatDate(isoStr) {
     <!-- Header -->
     <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
       <div>
-        <h1 class="text-2xl font-bold tracking-tight text-foreground flex items-center gap-2">
+        <h1 class="text-2xl sm:text-[28px] font-extrabold tracking-[-0.03em] text-foreground flex items-center gap-2">
           <ImageIcon class="w-6 h-6 text-primary" />
           <span>Banner & Chiến Dịch Quảng Cáo Sàn</span>
         </h1>
@@ -255,7 +255,7 @@ function formatDate(isoStr) {
           <CardTitle class="text-sm font-semibold text-foreground flex items-center gap-2">
             <span>Danh Sách Banner Của Nhà Xe ({{ banners.length }})</span>
           </CardTitle>
-          <Badge variant="outline" class="text-[11px] font-mono">
+          <Badge variant="outline" class="text-[12px] font-mono">
             Vị trí hiển thị: Toàn sàn
           </Badge>
         </div>
@@ -291,7 +291,7 @@ function formatDate(isoStr) {
                   <div class="flex flex-col items-center justify-center gap-1.5 py-4">
                     <ImageIcon class="w-8 h-8 text-muted-foreground/60" />
                     <p class="font-semibold text-foreground">Chưa có banner quảng cáo nào</p>
-                    <p class="text-[11px]">Bấm nút "Đăng Ký Banner Mới" để tạo chiến dịch quảng cáo đầu tiên.</p>
+                    <p class="text-[12px]">Bấm nút "Đăng Ký Banner Mới" để tạo chiến dịch quảng cáo đầu tiên.</p>
                   </div>
                 </TableCell>
               </TableRow>
@@ -318,7 +318,7 @@ function formatDate(isoStr) {
                   <div class="font-semibold text-xs text-foreground line-clamp-2 max-w-sm">
                     {{ b.title }}
                   </div>
-                  <div v-if="b.rejectionReason" class="text-[11px] text-rose-600 dark:text-rose-400 mt-1 flex items-center gap-1 font-medium">
+                  <div v-if="b.rejectionReason" class="text-[12px] text-status-danger mt-1 flex items-center gap-1 font-medium">
                     <AlertCircle class="w-3.5 h-3.5 shrink-0" />
                     <span>Lý do từ chối: {{ b.rejectionReason }}</span>
                   </div>
@@ -335,7 +335,7 @@ function formatDate(isoStr) {
                     :href="b.targetUrl"
                     target="_blank"
                     rel="noopener noreferrer"
-                    class="inline-flex items-center gap-1 text-[11px] font-mono text-primary hover:underline max-w-[220px] truncate"
+                    class="inline-flex items-center gap-1 text-[12px] font-mono text-primary hover:underline max-w-[220px] truncate"
                   >
                     <span class="truncate">{{ b.targetUrl }}</span>
                     <ExternalLink class="w-3 h-3 shrink-0" />
@@ -350,7 +350,7 @@ function formatDate(isoStr) {
                 <!-- Status Badge -->
                 <TableCell class="py-3 text-center">
                   <span
-                    class="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold border"
+                    class="inline-flex items-center px-2 py-0.5 rounded-full text-[12px] font-semibold border"
                     :class="getStatusBadgeClass(b.status)"
                   >
                     {{ getStatusLabel(b.status) }}
@@ -440,7 +440,7 @@ function formatDate(isoStr) {
                 label="Chọn hoặc kéo thả ảnh tải lên Cloud CDN"
               />
               <div class="pt-1.5">
-                <label for="op-banner-image" class="block text-[11px] text-muted-foreground font-medium">Hoặc dán trực tiếp URL ảnh:</label>
+                <label for="op-banner-image" class="block text-[12px] text-muted-foreground font-medium">Hoặc dán trực tiếp URL ảnh:</label>
                 <Input
                   id="op-banner-image"
                   v-model="bannerForm.imageUrl"

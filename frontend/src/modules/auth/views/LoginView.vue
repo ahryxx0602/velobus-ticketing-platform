@@ -125,9 +125,9 @@ async function onSubmit() {
       <!-- Reason notification alert -->
       <Alert
         v-if="reasonMessage"
-        class="border-amber-500/30 bg-amber-500/10 text-amber-800 dark:text-amber-300 py-2.5 px-3"
+        class="border-status-warning/25 bg-status-warning-bg text-status-warning py-2.5 px-3"
       >
-        <AlertTriangle class="h-4 w-4 text-amber-600 dark:text-amber-400" />
+        <AlertTriangle class="h-4 w-4 text-status-warning" />
         <AlertDescription class="text-xs">
           {{ reasonMessage }}
         </AlertDescription>
@@ -151,7 +151,7 @@ async function onSubmit() {
             :aria-describedby="errors.username ? 'username-error' : undefined"
             :class="errors.username ? 'border-status-danger focus-visible:ring-status-danger' : ''"
           />
-          <p v-if="errors.username" id="username-error" class="text-[11px] text-status-danger font-medium mt-1">
+          <p v-if="errors.username" id="username-error" class="text-[12px] text-status-danger font-medium mt-1">
             {{ errors.username }}
           </p>
         </div>
@@ -171,7 +171,7 @@ async function onSubmit() {
             :aria-describedby="errors.password ? 'password-error' : undefined"
             :class="errors.password ? 'border-status-danger focus-visible:ring-status-danger' : ''"
           />
-          <p v-if="errors.password" id="password-error" class="text-[11px] text-status-danger font-medium mt-1">
+          <p v-if="errors.password" id="password-error" class="text-[12px] text-status-danger font-medium mt-1">
             {{ errors.password }}
           </p>
         </div>
@@ -201,7 +201,7 @@ async function onSubmit() {
 
     <CardFooter class="pt-0 pb-4 text-center justify-center">
       <!-- B2: Demo account info only shown in DEV environment -->
-      <p v-if="isDev" class="text-[11px] text-muted-foreground">
+      <p v-if="isDev" class="text-[12px] text-muted-foreground">
         Tài khoản mẫu: <span class="font-mono font-medium text-foreground">admin</span> (Admin) hoặc <span class="font-mono font-medium text-foreground">operator1</span> (Nhà xe)
       </p>
     </CardFooter>

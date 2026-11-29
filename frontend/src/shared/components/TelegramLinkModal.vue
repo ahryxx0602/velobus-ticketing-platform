@@ -43,7 +43,7 @@ function handleSimulateLink() {
     <div class="bg-card rounded-2xl max-w-sm w-full p-6 shadow-2xl border border-border text-center space-y-4">
       <div class="flex items-center justify-between pb-2 border-b border-border">
         <h3 class="text-sm font-bold text-foreground flex items-center gap-1.5">
-          <Send class="w-4 h-4 text-sky-600 dark:text-sky-400" />
+          <Send class="w-4 h-4 text-status-info" />
           <span>Liên Kết Bot Telegram VeloBus</span>
         </h3>
         <button
@@ -60,7 +60,7 @@ function handleSimulateLink() {
       </p>
 
       <!-- QR Code Container -->
-      <div class="p-3 bg-muted/40 rounded-xl border border-border flex justify-center">
+      <div class="p-3 bg-muted/40 rounded-2xl border border-border flex justify-center">
         <img
           v-if="qrDataUrl"
           :src="qrDataUrl"
@@ -96,7 +96,7 @@ function handleSimulateLink() {
         </Button>
       </div>
 
-      <p class="text-[11px] text-muted-foreground flex items-center justify-center gap-1 italic">
+      <p class="text-[12px] text-muted-foreground flex items-center justify-center gap-1 italic">
         <ShieldCheck class="w-3.5 h-3.5" />
         <span>Mã kết nối an toàn (One-time Token có thời hạn trong 5 phút)</span>
       </p>

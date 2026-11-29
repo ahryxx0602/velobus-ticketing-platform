@@ -529,7 +529,7 @@ onMounted(async () => {
     <!-- Header -->
     <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
       <div>
-        <h1 class="text-2xl font-bold tracking-tight text-foreground">Cấu Hình Toàn Sàn & Danh Mục Tuyến Vận Tải</h1>
+        <h1 class="text-2xl sm:text-[28px] font-extrabold tracking-[-0.03em] text-foreground">Cấu Hình Toàn Sàn & Danh Mục Tuyến Vận Tải</h1>
         <p class="text-xs text-muted-foreground mt-1">
           Quản trị tham số hệ thống toàn cục, danh mục bến xe liên tỉnh và lịch trình tuyến xe.
         </p>
@@ -581,7 +581,7 @@ onMounted(async () => {
               <SettingsIcon class="w-4 h-4 text-primary" />
               <span>Cấu Hình Tham Số Vận Hành Toàn Sàn</span>
             </CardTitle>
-            <p class="text-[11px] text-muted-foreground mt-0.5">
+            <p class="text-[12px] text-muted-foreground mt-0.5">
               Các tham số được lưu trong TBL-SYSTEM-SETTINGS và tiêu thụ theo từng dịch vụ miền chuyên biệt.
             </p>
           </div>
@@ -601,8 +601,8 @@ onMounted(async () => {
 
         <CardContent class="p-6 space-y-4 text-xs">
           <!-- Alert Success -->
-          <Alert v-if="saveSuccessMsg" data-testid="settings-saved-alert" class="bg-emerald-500/10 text-emerald-600 border-emerald-500/30">
-            <CheckCircle2 class="h-4 w-4 text-emerald-600" />
+          <Alert v-if="saveSuccessMsg" data-testid="settings-saved-alert" class="bg-status-success-bg text-status-success border-status-success/25">
+            <CheckCircle2 class="h-4 w-4 text-status-success" />
             <AlertTitle>Thành công</AlertTitle>
             <AlertDescription>{{ saveSuccessMsg }}</AlertDescription>
           </Alert>
@@ -622,7 +622,7 @@ onMounted(async () => {
                 :disabled="!hasPermission('SYSTEM_SETTINGS_MANAGE') || isSavingSettings"
                 class="h-9 text-xs"
               />
-              <p class="text-[11px] text-muted-foreground">
+              <p class="text-[12px] text-muted-foreground">
                 Tiêu thụ thực tế: PublicSettingsController đọc để hiển thị thông tin nền tảng trên giao diện.
               </p>
             </div>
@@ -642,7 +642,7 @@ onMounted(async () => {
                 />
                 <span class="absolute right-3 top-2 text-muted-foreground text-xs">%</span>
               </div>
-              <p class="text-[11px] text-muted-foreground">
+              <p class="text-[12px] text-muted-foreground">
                 Tiêu thụ thực tế: PartnerQueryService.getGlobalCommissionRate() áp dụng cho nhà xe không có tỷ lệ riêng.
               </p>
             </div>
@@ -650,7 +650,7 @@ onMounted(async () => {
             <div class="space-y-1.5">
               <label class="block font-semibold text-foreground">
                 Thời Gian Giữ Chỗ Tạm Thời (Phút)
-                <Badge variant="outline" class="ml-1 text-[9px] text-amber-600 border-amber-300">Lưu DB (Static 10m in code)</Badge>
+                <Badge variant="outline" class="ml-1 text-[9px] text-status-warning border-status-warning/25">Lưu DB (Static 10m in code)</Badge>
               </label>
               <div class="relative">
                 <Input
@@ -663,7 +663,7 @@ onMounted(async () => {
                 />
                 <span class="absolute right-3 top-2 text-muted-foreground text-xs">phút</span>
               </div>
-              <p class="text-[11px] text-muted-foreground">
+              <p class="text-[12px] text-muted-foreground">
                 Lưu trữ cấu hình DB. Lưu ý: BookingCommandServiceImpl hiện cố định thời lượng giữ chỗ 10 phút qua hằng số miền.
               </p>
             </div>
@@ -671,7 +671,7 @@ onMounted(async () => {
             <div class="space-y-1.5">
               <label class="block font-semibold text-foreground">
                 Khoảng Đệm Quay Đầu Tuyến (Phút)
-                <Badge variant="outline" class="ml-1 text-[9px] text-amber-600 border-amber-300">Lưu DB (Static 30m in code)</Badge>
+                <Badge variant="outline" class="ml-1 text-[9px] text-status-warning border-status-warning/25">Lưu DB (Static 30m in code)</Badge>
               </label>
               <div class="relative">
                 <Input
@@ -684,7 +684,7 @@ onMounted(async () => {
                 />
                 <span class="absolute right-3 top-2 text-muted-foreground text-xs">phút</span>
               </div>
-              <p class="text-[11px] text-muted-foreground">
+              <p class="text-[12px] text-muted-foreground">
                 Lưu trữ cấu hình DB. Lưu ý: PartnerCommandServiceImpl hiện cố định thời gian quay đầu 30 phút khi lập lịch.
               </p>
             </div>
@@ -702,7 +702,7 @@ onMounted(async () => {
                 />
                 <span class="absolute right-3 top-2 text-muted-foreground text-xs">giờ</span>
               </div>
-              <p class="text-[11px] text-muted-foreground">
+              <p class="text-[12px] text-muted-foreground">
                 Tiêu thụ thực tế: Tham số quyết toán ví Escrow giải tỏa khiếu nại trước khi hoàn trả số dư khả dụng.
               </p>
             </div>
@@ -798,7 +798,7 @@ onMounted(async () => {
                 <div>
                   <CardTitle class="text-sm font-bold text-foreground flex items-center gap-2">
                     <span>Danh Mục Bến Xe Liên Tỉnh ({{ stations.length }})</span>
-                    <Badge v-if="filteredStations.length !== stations.length" variant="secondary" class="text-[10px]">
+                    <Badge v-if="filteredStations.length !== stations.length" variant="secondary" class="text-[11px]">
                       Khớp {{ filteredStations.length }}
                     </Badge>
                   </CardTitle>
@@ -1012,7 +1012,7 @@ onMounted(async () => {
               <Route class="w-4 h-4 text-primary" />
               <span>Tạo Chuyến Xe Toàn Sàn (CreateTripCommand)</span>
             </CardTitle>
-            <p class="text-[11px] text-muted-foreground mt-0.5">
+            <p class="text-[12px] text-muted-foreground mt-0.5">
               Khởi tạo chuyến xe mới với dữ liệu bến và sơ đồ ghế xác thực từ cơ sở dữ liệu.
             </p>
           </CardHeader>
@@ -1132,7 +1132,7 @@ onMounted(async () => {
               </span>
               <div class="grid grid-cols-3 gap-2">
                 <div class="space-y-1">
-                  <label class="block text-[11px] text-muted-foreground">Tổng Hàng (1-60)</label>
+                  <label class="block text-[12px] text-muted-foreground">Tổng Hàng (1-60)</label>
                   <Input
                     v-model.number="tripForm.totalRows"
                     type="number"
@@ -1143,7 +1143,7 @@ onMounted(async () => {
                   />
                 </div>
                 <div class="space-y-1">
-                  <label class="block text-[11px] text-muted-foreground">Ghế/Hàng (1-10)</label>
+                  <label class="block text-[12px] text-muted-foreground">Ghế/Hàng (1-10)</label>
                   <Input
                     v-model.number="tripForm.seatsPerRow"
                     type="number"
@@ -1154,7 +1154,7 @@ onMounted(async () => {
                   />
                 </div>
                 <div class="space-y-1">
-                  <label class="block text-[11px] text-muted-foreground">Hàng VIP</label>
+                  <label class="block text-[12px] text-muted-foreground">Hàng VIP</label>
                   <Input
                     v-model.number="tripForm.vipRows"
                     type="number"
@@ -1192,11 +1192,11 @@ onMounted(async () => {
                 <div>
                   <CardTitle class="text-sm font-bold text-foreground flex items-center gap-2">
                     <span>Danh Mục Tuyến & Chuyến Vận Hành ({{ trips.length }})</span>
-                    <Badge v-if="filteredTrips.length !== trips.length" variant="secondary" class="text-[10px]">
+                    <Badge v-if="filteredTrips.length !== trips.length" variant="secondary" class="text-[11px]">
                       Khớp {{ filteredTrips.length }}
                     </Badge>
                   </CardTitle>
-                  <p class="text-[11px] text-muted-foreground mt-0.5">
+                  <p class="text-[12px] text-muted-foreground mt-0.5">
                     Quản lý danh sách lịch trình, giờ xuất bến và kiểm soát trạng thái vận hành.
                   </p>
                 </div>
@@ -1305,11 +1305,11 @@ onMounted(async () => {
                         variant="ghost"
                         size="sm"
                         @click="confirmCancelTrip(t)"
-                        class="h-7 px-2 text-xs text-amber-600 hover:bg-amber-50"
+                        class="h-7 px-2 text-xs text-status-warning hover:bg-amber-50"
                       >
                         <Ban class="w-3 h-3 mr-1" /> Hủy
                       </Button>
-                      <Badge v-else-if="t.status === 'CANCELLED'" variant="outline" class="text-[10px] text-muted-foreground">
+                      <Badge v-else-if="t.status === 'CANCELLED'" variant="outline" class="text-[11px] text-muted-foreground">
                         Đã Hủy
                       </Badge>
                     </TableCell>
@@ -1415,7 +1415,7 @@ onMounted(async () => {
     <AlertDialog :open="!!tripToCancel" @update:open="(val) => { if (!val) tripToCancel = null }">
       <AlertDialogContent>
         <AlertDialogHeader>
-          <AlertDialogTitle class="flex items-center gap-2 text-amber-600">
+          <AlertDialogTitle class="flex items-center gap-2 text-status-warning">
             <AlertTriangle class="w-5 h-5" />
             Xác Nhận Hủy Lịch Trình Chuyến Xe
           </AlertDialogTitle>
@@ -1432,7 +1432,7 @@ onMounted(async () => {
           <AlertDialogCancel :disabled="isSubmittingTrip">Không Hủy</AlertDialogCancel>
           <AlertDialogAction
             :disabled="isSubmittingTrip"
-            class="bg-amber-600 text-white hover:bg-amber-700 text-xs"
+            class="bg-foreground text-background hover:bg-foreground/90 text-xs"
             @click="executeCancelTrip"
           >
             <Loader2 v-if="isSubmittingTrip" class="w-3.5 h-3.5 mr-1.5 animate-spin" />
@@ -1454,7 +1454,7 @@ onMounted(async () => {
             <p>
               Các thay đổi sẽ được ghi nhận vào cơ sở dữ liệu hệ thống (TBL-SYSTEM-SETTINGS) và có hiệu lực tức thì đối với các dịch vụ miền đang tiêu thụ tham số này:
             </p>
-            <ul class="list-disc list-inside space-y-1 text-foreground font-mono text-[11px]">
+            <ul class="list-disc list-inside space-y-1 text-foreground font-mono text-[12px]">
               <li>Tên sàn: {{ systemSettings.platformName }}</li>
               <li>Hoa hồng mặc định: {{ systemSettings.defaultCommissionRate }}%</li>
               <li>Giữ chỗ DB: {{ systemSettings.seatHoldTtlMinutes }} phút (Static 10m trong Booking)</li>

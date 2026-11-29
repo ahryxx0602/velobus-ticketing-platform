@@ -3,16 +3,17 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>VeloBus — Sàn Đặt Vé Xe Khách Liên Tỉnh & Quản Trị Đội Xe</title>
+    <title>VeloBus — Đặt vé xe khách liên tỉnh</title>
+    <meta name="theme-color" content="#FFFFFF">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Geist+Mono:wght@400;500;600;700&family=Inter:wght@400;500;600;700&family=Outfit:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
     <!-- Chống chớp nháy giao diện FOUC & Đồng bộ theme khởi tạo (UI-09) -->
     <script>
       (function() {
         try {
-          var raw = localStorage.getItem('velobus_theme_config_v2');
-          var mode = 'system';
+          var raw = localStorage.getItem('velobus_theme_config_v3');
+          var mode = 'light';
           var radius = '1rem';
           var primaryColor = null;
           if (raw) {

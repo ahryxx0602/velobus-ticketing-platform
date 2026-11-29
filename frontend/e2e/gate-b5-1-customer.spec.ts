@@ -193,8 +193,9 @@ test.describe('VeloBus Gate B5.1 Corrected — Customer Discovery & Mobility UX'
     await page.goto('/')
     await page.waitForLoadState('networkidle')
 
-    // Verify Warm Minimalist Hero & Shared TripSearchForm
-    await expect(page.locator('h1')).toContainText('Đặt Vé Xe Khách Liên Tỉnh')
+    // Verify landing hero & shared TripSearchForm
+    await expect(page.locator('h1')).toContainText('Chọn đúng ghế')
+    await expect(page.getByText('Đặt Vé Xe Khách Liên Tỉnh')).toBeVisible()
     await expect(page.locator('[data-testid="trip-search-form"]')).toBeVisible()
     await expect(page.locator('[data-testid="departure-city-select"]')).toBeVisible()
     await expect(page.locator('[data-testid="arrival-city-select"]')).toBeVisible()

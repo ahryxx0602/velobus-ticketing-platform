@@ -2,10 +2,7 @@
   <div class="space-y-2">
     <div
       class="border-2 border-dashed rounded-xl p-4 text-center transition cursor-pointer bg-card"
-      :class="[
-        uploading ? 'border-primary/60 bg-muted/20 cursor-wait' : 'border-border hover:border-primary',
-        previewFailed ? 'border-destructive/60' : ''
-      ]"
+      :class="[ uploading ? 'border-primary/60 bg-muted/20 cursor-wait' : 'border-border hover:border-primary', previewFailed ? 'border-destructive/60' : '' ]"
       @click="handleContainerClick"
     >
       <input
@@ -38,7 +35,7 @@
         </div>
 
         <!-- Honest Status Badge: Distinguish actual cloud upload vs externally entered URL -->
-        <p v-if="isCloudUploaded" class="text-xs text-emerald-600 dark:text-emerald-400 font-medium flex items-center justify-center gap-1">
+        <p v-if="isCloudUploaded" class="text-xs text-status-success font-medium flex items-center justify-center gap-1">
           <CheckCircle2 class="w-3.5 h-3.5 shrink-0" />
           <span>Tệp ảnh hợp lệ đã tải lên Cloud CDN • Nhấn để thay đổi</span>
         </p>
@@ -52,7 +49,7 @@
       <div v-else-if="modelValue && previewFailed" class="py-3 space-y-1 text-destructive">
         <AlertTriangle class="w-7 h-7 mx-auto text-destructive" />
         <p class="text-xs font-semibold">Không thể hiển thị hình ảnh</p>
-        <p class="text-[11px] text-muted-foreground">URL không tồn tại, sai định dạng hoặc bị chặn truy cập. Nhấn để chọn tệp khác.</p>
+        <p class="text-[12px] text-muted-foreground">URL không tồn tại, sai định dạng hoặc bị chặn truy cập. Nhấn để chọn tệp khác.</p>
       </div>
 
       <!-- State 4: Empty Initial State -->

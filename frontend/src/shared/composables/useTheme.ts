@@ -12,18 +12,19 @@ export interface ThemeConfig {
 }
 
 export const THEME_COLOR_PRESETS = [
-  { name: 'Claude+ Terracotta', value: '#C96442', oklch: '0.6171 0.1375 39.0427' },
+  { name: 'VeloBus Vermilion', value: '#D63F18', oklch: '0.592 0.196 36.4' },
+  { name: 'Ink', value: '#101418', oklch: '0.192 0.009 248' },
   { name: 'Ocean Blue', value: '#2563EB', oklch: '0.546 0.245 262.881' },
   { name: 'Forest Green', value: '#16A34A', oklch: '0.627 0.194 149.214' },
   { name: 'Royal Violet', value: '#7C3AED', oklch: '0.541 0.281 293.009' },
   { name: 'Sunset Orange', value: '#EA580C', oklch: '0.646 0.222 41.116' }
 ]
 
-export const STORAGE_KEY = 'velobus_theme_config_v2'
+export const STORAGE_KEY = 'velobus_theme_config_v3'
 
 export const DEFAULT_THEME: ThemeConfig = {
-  mode: 'system',
-  primaryColor: '#C96442',
+  mode: 'light',
+  primaryColor: '#D63F18',
   radius: '1rem',
   density: 'default'
 }
@@ -176,10 +177,10 @@ function applyTheme(cfg: ThemeConfig) {
   const px = cfg.radius.includes('rem') ? numRadius * 16 : numRadius
   root.style.setProperty('--radius', cfg.radius)
   root.style.setProperty('--radius-surface', `${px}px`)
-  root.style.setProperty('--radius-control', `${Math.round(px * 0.5)}px`)
-  root.style.setProperty('--radius-checkbox', '4px')
-  root.style.setProperty('--radius-calendar', '6px')
-  root.style.setProperty('--radius-badge', `${Math.min(6, Math.round(px * 0.375))}px`)
+  root.style.setProperty('--radius-control', `${Math.round(px * 0.625)}px`)
+  root.style.setProperty('--radius-checkbox', '5px')
+  root.style.setProperty('--radius-calendar', '8px')
+  root.style.setProperty('--radius-badge', '999px')
 
   // 3. Density
   root.setAttribute('data-density', cfg.density)

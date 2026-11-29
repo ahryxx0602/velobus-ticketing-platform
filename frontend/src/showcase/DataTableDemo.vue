@@ -188,7 +188,7 @@ const columns: ColumnDef<any, BookingRecord, any>[] = [
       h('div', { class: 'min-w-[150px]' }, [
         h('div', { class: 'font-semibold text-foreground' }, row.original.customer),
         columnVisibility.value.phone !== false
-          ? h('div', { class: 'text-[11px] font-mono text-muted-foreground' }, row.original.phone)
+          ? h('div', { class: 'text-[12px] font-mono text-muted-foreground' }, row.original.phone)
           : null
       ])
   },
@@ -218,7 +218,7 @@ const columns: ColumnDef<any, BookingRecord, any>[] = [
         row.original.seats.map((seat: string) =>
           h(
             Badge,
-            { variant: 'secondary', class: 'font-mono text-[10px] py-0 px-1.5 h-4.5 font-bold' },
+            { variant: 'secondary', class: 'font-mono text-[11px] py-0 px-1.5 h-4.5 font-bold' },
             () => seat
           )
         )
@@ -342,7 +342,7 @@ const columns: ColumnDef<any, BookingRecord, any>[] = [
         </Button>
 
         <!-- Density Selector: Tối ưu nhỏ gọn, hiển thị rõ độ cao 44/52/60px -->
-        <div class="inline-flex items-center rounded-md border border-input p-0.5 bg-muted/40 text-[11px]">
+        <div class="inline-flex items-center rounded-md border border-input p-0.5 bg-muted/40 text-[12px]">
           <button
             type="button"
             class="px-2 py-1 rounded transition-colors font-medium cursor-pointer"

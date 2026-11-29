@@ -8,7 +8,7 @@ defineProps<{
 </script>
 
 <template>
-  <h3 :class="cn('text-base font-semibold leading-none tracking-tight text-foreground', $props.class)">
+  <h3 :class="cn('text-base font-semibold leading-tight tracking-[-0.01em] text-foreground', $props.class)">
     <slot />
   </h3>
 </template>

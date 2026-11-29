@@ -19,10 +19,7 @@ withDefaults(
 
 <template>
   <div
-    :class="[
-      'flex items-center gap-3',
-      centered ? 'justify-center p-8 w-full' : 'inline-flex'
-    ]"
+    :class="[ 'flex items-center gap-3', centered ? 'justify-center p-8 w-full' : 'inline-flex' ]"
     role="status"
     :aria-label="message || 'Đang tải...'"
   >
