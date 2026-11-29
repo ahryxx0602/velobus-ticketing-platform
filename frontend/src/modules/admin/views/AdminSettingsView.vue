@@ -51,7 +51,7 @@ import { adminApi } from '@/modules/admin/api'
 
 const { hasPermission } = useAdminPermissions()
 
-const activeSection = ref('system')
+const activeSection = ref('all')
 
 // =========================================================================
 // 1. MASTER STATIONS CATALOG (TBL-STATIONS)

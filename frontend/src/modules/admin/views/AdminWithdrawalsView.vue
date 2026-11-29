@@ -1,5 +1,5 @@
 <script setup>
-import { ref, computed, onMounted } from 'vue'
+import { ref, computed, watch, onMounted } from 'vue'
 import { toast } from 'vue-sonner'
 import {
   Wallet,
@@ -15,9 +15,14 @@ import {
   Building2,
   Calendar,
   Lock,
-  FileText
+  FileText,
+  Search,
+  ChevronLeft,
+  ChevronRight,
+  X
 } from 'lucide-vue-next'
 import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
 import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
 import {
@@ -242,9 +247,45 @@ function normalizeWithdrawalItem(item) {
   }
 }
 
+// =========================================================================
+// SEARCH, FILTER & PAGINATION
+// =========================================================================
+const searchQuery = ref('')
+const currentPage = ref(1)
+const pageSize = ref(10)
+
 const filteredWithdrawals = computed(() => {
-  if (selectedFilter.value === 'ALL') return withdrawals.value
-  return withdrawals.value.filter(w => w.status === selectedFilter.value)
+  let list = withdrawals.value
+  if (selectedFilter.value !== 'ALL') {
+    list = list.filter(w => w.status === selectedFilter.value)
+  }
+  if (searchQuery.value.trim()) {
+    const q = searchQuery.value.trim().toLowerCase()
+    list = list.filter(w => {
+      const id = String(w.id || '').toLowerCase()
+      const opName = (w.operatorName || '').toLowerCase()
+      const opId = String(w.operatorId || '').toLowerCase()
+      const bank = (w.bankName || '').toLowerCase()
+      const accNo = (w.accountNumber || '').toLowerCase()
+      const accHolder = (w.accountHolderName || '').toLowerCase()
+      const amt = String(w.amount || '').toLowerCase()
+      return id.includes(q) || opName.includes(q) || opId.includes(q) || bank.includes(q) || accNo.includes(q) || accHolder.includes(q) || amt.includes(q)
+    })
+  }
+  return list
+})
+
+watch([searchQuery, selectedFilter, pageSize], () => {
+  currentPage.value = 1
+})
+
+const totalPages = computed(() => {
+  return Math.max(1, Math.ceil(filteredWithdrawals.value.length / pageSize.value))
+})
+
+const paginatedWithdrawals = computed(() => {
+  const start = (currentPage.value - 1) * pageSize.value
+  return filteredWithdrawals.value.slice(start, start + pageSize.value)
 })
 
 function maskAccountNumber(accNo, id) {
@@ -508,7 +549,12 @@ onMounted(() => {
     <!-- Header -->
     <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
       <div>
-        <h1 class="text-2xl font-bold tracking-tight text-foreground">Kiểm Duyệt Lệnh Rút Tiền Ví Ký Quỹ Escrow</h1>
+        <h1 class="text-2xl font-bold tracking-tight text-foreground flex items-center gap-2">
+          <span>Kiểm Duyệt Lệnh Rút Tiền Ví Ký Quỹ Escrow</span>
+          <Badge variant="outline" class="text-xs font-bold tabular-nums">
+            {{ filteredWithdrawals.length }}
+          </Badge>
+        </h1>
         <p class="text-xs text-muted-foreground mt-1">
           Duyệt giải ngân nội bộ (khấu trừ Locked Balance và cập nhật sổ cái) hoặc từ chối để hoàn trả số dư về ví khả dụng của đối tác.
         </p>
@@ -582,12 +628,32 @@ onMounted(() => {
       </AlertDescription>
     </Alert>
 
-    <!-- Filter Toolbar -->
-    <Card class="border-border">
-      <CardContent class="p-4 flex items-center justify-between">
-        <div class="flex items-center gap-2">
+    <!-- Filter Toolbar & Search -->
+    <Card class="border-border shadow-xs">
+      <CardContent class="p-3 sm:p-4 flex flex-col md:flex-row md:items-center justify-between gap-3">
+        <!-- Search Input -->
+        <div class="relative flex-1 max-w-sm">
+          <Search class="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
+          <Input
+            v-model="searchQuery"
+            placeholder="Tìm theo mã lệnh, nhà xe, tài khoản, số tiền..."
+            class="pl-9 pr-8 h-9 text-xs"
+          />
+          <button
+            v-if="searchQuery"
+            type="button"
+            @click="searchQuery = ''"
+            class="absolute right-2.5 top-2.5 text-muted-foreground hover:text-foreground"
+            title="Xóa tìm kiếm"
+          >
+            <X class="h-4 w-4" />
+          </button>
+        </div>
+
+        <!-- Filter Status Buttons -->
+        <div class="flex items-center gap-2 flex-wrap">
           <Filter class="w-4 h-4 text-muted-foreground" />
-          <span class="text-xs font-semibold text-muted-foreground">Lọc theo:</span>
+          <span class="text-xs font-semibold text-muted-foreground">Trạng thái:</span>
           <div class="flex flex-wrap gap-1">
             <Button
               v-for="f in WITHDRAWAL_FILTERS"
@@ -641,7 +707,7 @@ onMounted(() => {
           </TableHeader>
           <TableBody>
             <TableRow
-              v-for="w in filteredWithdrawals"
+              v-for="w in paginatedWithdrawals"
               :key="w.id"
               class="hover:bg-muted/30 transition-colors"
             >
@@ -741,6 +807,50 @@ onMounted(() => {
             </TableRow>
           </TableBody>
         </Table>
+      </div>
+
+      <!-- Pagination Footer -->
+      <div
+        v-if="filteredWithdrawals.length > 0"
+        class="px-4 py-3 border-t border-border flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-muted-foreground bg-muted/20"
+      >
+        <div class="flex items-center gap-2">
+          <span>Hiển thị</span>
+          <select
+            v-model.number="pageSize"
+            class="h-8 px-2 rounded-md border border-input bg-background text-xs text-foreground focus:outline-none focus:ring-1 focus:ring-ring"
+          >
+            <option :value="5">5</option>
+            <option :value="10">10</option>
+            <option :value="20">20</option>
+            <option :value="50">50</option>
+          </select>
+          <span>/ trang (Tổng {{ filteredWithdrawals.length }} lệnh)</span>
+        </div>
+
+        <div class="flex items-center gap-1.5">
+          <span class="mr-2">Trang {{ currentPage }} / {{ totalPages }}</span>
+          <Button
+            variant="outline"
+            size="sm"
+            :disabled="currentPage <= 1"
+            @click="currentPage--"
+            class="h-8 w-8 p-0"
+            title="Trang trước"
+          >
+            <ChevronLeft class="h-4 w-4" />
+          </Button>
+          <Button
+            variant="outline"
+            size="sm"
+            :disabled="currentPage >= totalPages"
+            @click="currentPage++"
+            class="h-8 w-8 p-0"
+            title="Trang sau"
+          >
+            <ChevronRight class="h-4 w-4" />
+          </Button>
+        </div>
       </div>
     </Card>
 

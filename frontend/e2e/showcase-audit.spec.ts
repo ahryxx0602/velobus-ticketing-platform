@@ -7,6 +7,13 @@ const __dirname = path.dirname(__filename)
 const screenshotDir = path.resolve(__dirname, '../../docs/frontend-v2/screenshots-gate-a-final')
 
 test.describe('Showcase UI Fidelity & Interactive Audit (REV-01 through REV-08)', () => {
+  test.beforeEach(async ({ page }) => {
+    await page.addInitScript(() => {
+      localStorage.removeItem('velobus_theme_config_v2')
+      localStorage.removeItem('velobus_theme_config')
+    })
+  })
+
   test('Audit 01: Desktop Showcase Hub Overview & Semantic Geometry Verification', async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 900 })
     await page.goto('/showcase')

@@ -272,7 +272,12 @@ export function resolveLegacyAdminRedirect(
       return '/admin/bookings'
     }
 
-    // Thứ tự ưu tiên cũ: users -> roles -> bookings
+    // Nếu người dùng có đủ cả 3 quyền (hoặc Super Admin) và không chỉ định tab, cho phép truy cập màn hình gộp cũ AdminUsersBookingsView
+    if ((isSuperAdmin || (hasPermissionFn('USER_VIEW') && hasPermissionFn('ROLE_MANAGE_CRUD') && hasPermissionFn('BOOKING_VIEW'))) && !query.tab) {
+      return null
+    }
+
+    // Thứ tự ưu tiên cũ cho người dùng có một phần quyền: users -> roles -> bookings
     if (isSuperAdmin || hasPermissionFn('USER_VIEW')) return '/admin/users'
     if (hasPermissionFn('ROLE_MANAGE_CRUD')) return '/admin/roles'
     if (hasPermissionFn('BOOKING_VIEW')) return '/admin/bookings'

@@ -475,6 +475,22 @@ describe('Admin Backoffice Views & Platform Governance Tests (Phase FE-03)', () 
 
       expect(adminApi.approveWithdrawal).toHaveBeenCalledWith('WDR-20261123-01', expect.any(String))
     })
+
+    it('supports searching and paginates withdrawal requests', async () => {
+      const wrapper = mount(AdminWithdrawalsView, { global: { plugins: [pinia], stubs: dialogStubs } })
+      await flushPromises()
+
+      const searchInput = wrapper.find('input[placeholder*="Tìm theo mã lệnh"]')
+      expect(searchInput.exists()).toBe(true)
+
+      await searchInput.setValue('WDR-20261123-01')
+      await flushPromises()
+      expect(wrapper.text()).toContain('WDR-20261123-01')
+
+      expect(wrapper.text()).toContain('Trang 1 /')
+      const pageSizeSelect = wrapper.find('select')
+      expect(pageSizeSelect.exists()).toBe(true)
+    })
   })
 
   describe('AdminUsersBookingsView.vue - RBAC Self-Lock Guard & Admin Forced Refund', () => {

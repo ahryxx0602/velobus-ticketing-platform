@@ -174,15 +174,37 @@ async function setupSyntheticMocks(page: any) {
         code: 'OK',
         data: [
           {
-            id: 1,
+            id: 'WDR-20261128-001',
             operatorId: 10,
             operatorName: 'Phương Trang FUTA Bus Lines',
             bankName: 'Vietcombank',
-            bankAccountNumber: '0071001234567',
-            bankAccountHolder: 'CONG TY CP XE KHACH PHUONG TRANG',
+            accountNumber: '0071001234567',
+            accountHolderName: 'CONG TY CP XE KHACH PHUONG TRANG',
             amount: 50000000,
             status: 'PENDING',
-            createdAt: '2026-11-28T09:30:00'
+            createdAt: '2026-11-28 09:30:00'
+          },
+          {
+            id: 'WDR-20261128-002',
+            operatorId: 11,
+            operatorName: 'Thành Bưởi Limousine',
+            bankName: 'Techcombank',
+            accountNumber: '1903456789001',
+            accountHolderName: 'CONG TY TNHH THANH BUOI',
+            amount: 35000000,
+            status: 'PENDING',
+            createdAt: '2026-11-28 10:15:00'
+          },
+          {
+            id: 'WDR-20261127-010',
+            operatorId: 12,
+            operatorName: 'Hoàng Long Asia Bus',
+            bankName: 'BIDV',
+            accountNumber: '1241000123456',
+            accountHolderName: 'CONG TY CP HOANG LONG',
+            amount: 25000000,
+            status: 'APPROVED',
+            createdAt: '2026-11-27 15:45:00'
           }
         ]
       })

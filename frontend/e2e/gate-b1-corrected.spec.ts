@@ -8,6 +8,29 @@ const __dirname = path.dirname(__filename)
 const screenshotDir = path.resolve(__dirname, '../../docs/frontend-v2/screenshots-gate-b1-corrected')
 
 test.describe('Gate B1 Corrected: B1-REV-01~06 Targeted Fix Verification', () => {
+  test.beforeEach(async ({ page }) => {
+    await page.route('**/api/v1/admin/payments/reports**', async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          success: true,
+          code: 'OK',
+          data: {
+            grossRevenue: 1450800000,
+            netRevenue: 142500000,
+            totalTransactions: 3842,
+            successCount: 3842,
+            failedCount: 0,
+            refundedCount: 0,
+            pendingCount: 0,
+            reconciliationCount: 1
+          }
+        })
+      })
+    })
+  })
+
   // B1-REV-01: Collapsed sidebar — logo not clipped, trigger in header
   test('B1C-01: Sidebar collapsed — logo visible, expand trigger in header', async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 900 })
@@ -27,7 +50,7 @@ test.describe('Gate B1 Corrected: B1-REV-01~06 Targeted Fix Verification', () =>
     expect(sidebarWidth).toBe(64)
 
     // Logo VB box must still be visible (not clipped)
-    const logoVisible = await page.locator('aside a > div').first().isVisible()
+    const logoVisible = await page.locator('aside a div:has-text("VB")').first().isVisible()
     expect(logoVisible).toBe(true)
 
     // Expand trigger must now be in header
