@@ -2,6 +2,7 @@ import { defineStore } from 'pinia'
 import { ref, computed } from 'vue'
 import { authApi } from './api'
 import { setHttpClientPreviewRole } from '@/shared/api/httpClient'
+import { findFirstAuthorizedAdminRoute } from '@/modules/admin/config/admin-navigation'
 
 /**
  * Danh mục chuẩn 7 Modules & 26 API Permissions của hệ thống Quản trị (/admin)
@@ -310,21 +311,13 @@ export const useAuthStore = defineStore('auth', () => {
 
   /**
    * PC-07: Tìm trang /admin/* đầu tiên mà nhân sự hệ thống có quyền xem.
+   * Sử dụng central navigation policy từ admin-navigation.ts.
    * Nếu Custom Role không có bất kỳ quyền xem nào -> trả về '/403' để tránh vòng lặp redirect vô tận.
    */
   function getHomeRoute(): string {
     if (isAdmin.value) {
       if (isSuperAdmin.value) return '/admin'
-      const adminRouteCandidates = [
-        { path: '/admin', perms: ['PAYMENT_REPORT_VIEW', 'PAYMENT_LIST_VIEW'] },
-        { path: '/admin/operators', perms: ['OPERATOR_VIEW'] },
-        { path: '/admin/withdrawals', perms: ['WITHDRAWAL_VIEW'] },
-        { path: '/admin/banners', perms: ['BANNER_VIEW'] },
-        { path: '/admin/users-bookings', perms: ['USER_VIEW', 'ROLE_MANAGE_CRUD', 'BOOKING_VIEW'] },
-        { path: '/admin/settings', perms: ['STATION_VIEW', 'TRIP_MANAGE_CRUD', 'SYSTEM_SETTINGS_MANAGE'] }
-      ]
-      const matched = adminRouteCandidates.find(r => hasAnyPermission(r.perms))
-      return matched ? matched.path : '/403'
+      return findFirstAuthorizedAdminRoute((p) => hasPermission(p), isSuperAdmin.value)
     }
     if (isOperator.value) return '/operator'
     return '/'
