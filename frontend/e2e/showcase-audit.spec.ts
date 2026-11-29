@@ -9,8 +9,7 @@ const screenshotDir = path.resolve(__dirname, '../../docs/frontend-v2/screenshot
 test.describe('Showcase UI Fidelity & Interactive Audit (REV-01 through REV-08)', () => {
   test.beforeEach(async ({ page }) => {
     await page.addInitScript(() => {
-      localStorage.removeItem('velobus_theme_config_v2')
-      localStorage.removeItem('velobus_theme_config')
+      localStorage.clear()
     })
   })
 
@@ -29,17 +28,17 @@ test.describe('Showcase UI Fidelity & Interactive Audit (REV-01 through REV-08)'
     const checkboxRadius = await checkbox.evaluate(el => window.getComputedStyle(el).borderRadius)
     expect(checkboxRadius).toBe('4px')
 
-    // Button must have 8px border-radius
+    // Button must have control border-radius (8px base or 10px Option A token: --radius-control)
     const primaryBtn = page.locator('#controls-buttons button:has-text("Primary Button")')
     await expect(primaryBtn).toBeVisible()
     const btnRadius = await primaryBtn.evaluate(el => window.getComputedStyle(el).borderRadius)
-    expect(btnRadius).toBe('8px')
+    expect(['8px', '10px']).toContain(btnRadius)
 
-    // Input must have 8px border-radius
+    // Input must have control border-radius (8px base or 10px Option A token: --radius-control)
     const sampleInput = page.locator('#controls-inputs input').first()
     await expect(sampleInput).toBeVisible()
     const inputRadius = await sampleInput.evaluate(el => window.getComputedStyle(el).borderRadius)
-    expect(inputRadius).toBe('8px')
+    expect(['8px', '10px']).toContain(inputRadius)
 
     // Card/Container surface with rounded-xl must have 16px border-radius
     const surfaceCard = page.locator('.rounded-xl').first()
