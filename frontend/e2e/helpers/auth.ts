@@ -44,13 +44,20 @@ export async function loginAsRole(page, role, username) {
           customRole: role,
           roleName: role === 'ROLE_ADMIN' ? 'Quản trị viên tối cao' : role === 'ROLE_OPERATOR' ? 'Đối tác nhà xe' : 'Hành khách',
           permissions: role === 'ROLE_ADMIN' ? [
+            // Module 1: MOD_DASHBOARD
             'PAYMENT_REPORT_VIEW', 'PAYMENT_LIST_VIEW', 'PAYMENT_RECONCILE_RESOLVE',
+            // Module 2: MOD_OPERATORS
             'OPERATOR_VIEW', 'OPERATOR_CREATE_UPDATE', 'OPERATOR_APPROVE_REJECT', 'OPERATOR_SUSPEND', 'OPERATOR_COMMISSION_MANAGE',
+            // Module 3: MOD_WITHDRAWALS
             'WITHDRAWAL_VIEW', 'WITHDRAWAL_APPROVE', 'WITHDRAWAL_REJECT',
+            // Module 4: MOD_BANNERS
             'BANNER_VIEW', 'BANNER_CREATE_DELETE', 'BANNER_APPROVE_REJECT',
-            'USER_VIEW', 'USER_CREATE_UPDATE', 'USER_ROLE_CHANGE', 'USER_STATUS_CHANGE', 'USER_PASSWORD_RESET', 'BOOKING_LOOKUP', 'BOOKING_REFUND',
-            'ROLE_VIEW', 'ROLE_CREATE_UPDATE', 'ROLE_DELETE',
-            'TRIP_SYSTEM_VIEW', 'SYSTEM_CONFIG_MANAGE'
+            // Module 5: MOD_IAM
+            'USER_VIEW', 'USER_CREATE_UPDATE_DELETE', 'USER_STATUS_LOCK', 'USER_PASSWORD_RESET', 'USER_ROLE_ASSIGN', 'ROLE_MANAGE_CRUD',
+            // Module 6: MOD_BOOKINGS
+            'BOOKING_VIEW', 'BOOKING_FORCE_REFUND',
+            // Module 7: MOD_SETTINGS
+            'STATION_VIEW', 'STATION_CREATE_UPDATE_DELETE', 'TRIP_MANAGE_CRUD', 'SYSTEM_SETTINGS_MANAGE'
           ] : []
         }
       })

@@ -268,8 +268,8 @@ test.describe('E2E: Hành Trình Khách Hàng (Customer Journey)', () => {
     await page.goto('/trips/101/seats')
     
     // Kiểm tra Tabs 2 tầng
-    await expect(page.locator('text=Tầng Dưới')).toBeVisible()
-    await expect(page.locator('text=Tầng Trên')).toBeVisible()
+    await expect(page.locator('[data-testid="deck-tab-lower"]')).toBeVisible()
+    await expect(page.locator('[data-testid="deck-tab-upper"]')).toBeVisible()
 
     // Chọn ghế A01
     const seatA01 = page.locator('[data-testid="seat-A01"]')

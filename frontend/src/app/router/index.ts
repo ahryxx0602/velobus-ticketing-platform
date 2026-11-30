@@ -1,5 +1,6 @@
 import { createRouter, createWebHistory } from 'vue-router'
 import { useAuthStore } from '@/modules/auth/store'
+import { resolveLegacyAdminRedirect } from '@/modules/admin/config/admin-navigation'
 import CustomerLayout from '@/app/layouts/CustomerLayout.vue'
 import OperatorLayout from '@/app/layouts/OperatorLayout.vue'
 import AdminLayout from '@/app/layouts/AdminLayout.vue'
@@ -108,7 +109,37 @@ const routes = [
         meta: {
           requiresAuth: true,
           roles: ['ROLE_ADMIN'],
-          requiredPermissions: ['PAYMENT_REPORT_VIEW', 'PAYMENT_LIST_VIEW'],
+          requiredPermissions: ['PAYMENT_REPORT_VIEW'],
+        },
+      },
+      {
+        path: 'bookings',
+        name: 'admin-bookings',
+        component: () => import('@/modules/admin/views/AdminBookingsView.vue'),
+        meta: {
+          requiresAuth: true,
+          roles: ['ROLE_ADMIN'],
+          requiredPermissions: ['BOOKING_VIEW'],
+        },
+      },
+      {
+        path: 'trips',
+        name: 'admin-trips',
+        component: () => import('@/modules/admin/views/AdminTripsView.vue'),
+        meta: {
+          requiresAuth: true,
+          roles: ['ROLE_ADMIN'],
+          requiredPermissions: ['TRIP_MANAGE_CRUD'],
+        },
+      },
+      {
+        path: 'stations',
+        name: 'admin-stations',
+        component: () => import('@/modules/admin/views/AdminStationsView.vue'),
+        meta: {
+          requiresAuth: true,
+          roles: ['ROLE_ADMIN'],
+          requiredPermissions: ['STATION_VIEW'],
         },
       },
       {
@@ -119,6 +150,16 @@ const routes = [
           requiresAuth: true,
           roles: ['ROLE_ADMIN'],
           requiredPermissions: ['OPERATOR_VIEW'],
+        },
+      },
+      {
+        path: 'payments',
+        name: 'admin-payments',
+        component: () => import('@/modules/admin/views/AdminPaymentsView.vue'),
+        meta: {
+          requiresAuth: true,
+          roles: ['ROLE_ADMIN'],
+          requiredPermissions: ['PAYMENT_LIST_VIEW'],
         },
       },
       {
@@ -142,13 +183,23 @@ const routes = [
         },
       },
       {
-        path: 'users-bookings',
-        name: 'admin-users-bookings',
-        component: () => import('@/modules/admin/views/AdminUsersBookingsView.vue'),
+        path: 'users',
+        name: 'admin-users',
+        component: () => import('@/modules/admin/views/AdminUsersView.vue'),
         meta: {
           requiresAuth: true,
           roles: ['ROLE_ADMIN'],
-          requiredPermissions: ['USER_VIEW', 'ROLE_MANAGE_CRUD', 'BOOKING_VIEW'],
+          requiredPermissions: ['USER_VIEW'],
+        },
+      },
+      {
+        path: 'roles',
+        name: 'admin-roles',
+        component: () => import('@/modules/admin/views/AdminRolesView.vue'),
+        meta: {
+          requiresAuth: true,
+          roles: ['ROLE_ADMIN'],
+          requiredPermissions: ['ROLE_MANAGE_CRUD'],
         },
       },
       {
@@ -158,7 +209,18 @@ const routes = [
         meta: {
           requiresAuth: true,
           roles: ['ROLE_ADMIN'],
-          requiredPermissions: ['STATION_VIEW', 'TRIP_MANAGE_CRUD', 'SYSTEM_SETTINGS_MANAGE'],
+          requiredPermissions: ['SYSTEM_SETTINGS_MANAGE'],
+        },
+      },
+      // Legacy route compatibility
+      {
+        path: 'users-bookings',
+        name: 'admin-users-bookings',
+        component: () => import('@/modules/admin/views/AdminUsersBookingsView.vue'),
+        meta: {
+          requiresAuth: true,
+          roles: ['ROLE_ADMIN'],
+          requiredPermissions: ['USER_VIEW', 'ROLE_MANAGE_CRUD', 'BOOKING_VIEW'],
         },
       },
     ],
@@ -247,6 +309,22 @@ router.beforeEach((to, from) => {
         name: 'forbidden',
         replace: true,
       }
+    }
+  }
+
+  // 6B. Điều hướng tương thích ngược (Legacy Route & Query Compatibility) cho Portal Admin
+  if (auth.isAuthenticated && auth.isAdmin) {
+    const legacyRedirect = resolveLegacyAdminRedirect(
+      to.path,
+      to.query,
+      (p) => auth.hasPermission(p),
+      auth.isSuperAdmin
+    )
+    if (legacyRedirect) {
+      if (legacyRedirect === '/403') {
+        return { name: 'forbidden', replace: true }
+      }
+      return legacyRedirect
     }
   }
 

@@ -4,10 +4,16 @@ import { createPinia, setActivePinia } from 'pinia'
 import { useAuthStore } from '@/modules/auth/store'
 import { useAdminPermissions } from '../composables/useAdminPermissions'
 import AdminDashboardView from '../views/AdminDashboardView.vue'
+import AdminPaymentsView from '../views/AdminPaymentsView.vue'
 import AdminOperatorsView from '../views/AdminOperatorsView.vue'
 import AdminWithdrawalsView from '../views/AdminWithdrawalsView.vue'
 import AdminBannersView from '../views/AdminBannersView.vue'
 import AdminUsersBookingsView from '../views/AdminUsersBookingsView.vue'
+import AdminUsersView from '../views/AdminUsersView.vue'
+import AdminRolesView from '../views/AdminRolesView.vue'
+import AdminBookingsView from '../views/AdminBookingsView.vue'
+import AdminStationsView from '../views/AdminStationsView.vue'
+import AdminTripsView from '../views/AdminTripsView.vue'
 import AdminSettingsView from '../views/AdminSettingsView.vue'
 import { adminApi } from '@/modules/admin/api'
 
@@ -365,34 +371,30 @@ describe('Admin Backoffice Views & Platform Governance Tests (Phase FE-03)', () 
     })
   })
 
-  describe('AdminDashboardView.vue - KPI & Reconciliation', () => {
-    it('renders 4 system KPI cards and resolves reconciliation discrepancy', async () => {
-      const wrapper = mount(AdminDashboardView, { global: { plugins: [pinia] } })
+  describe('AdminDashboardView.vue & AdminPaymentsView.vue - KPI & Reconciliation', () => {
+    it('renders 4 system KPI cards in AdminDashboardView and resolves reconciliation discrepancy in AdminPaymentsView', async () => {
+      const dashboardWrapper = mount(AdminDashboardView, { global: { plugins: [pinia] } })
       await flushPromises()
 
-      expect(wrapper.find('[data-testid="kpi-gmv"]').text()).toContain('1.450.800.000')
-      expect(wrapper.find('[data-testid="kpi-commission"]').text()).toContain('142.500.000')
-      expect(wrapper.text()).toContain('1 cảnh báo cần xử lý')
+      expect(dashboardWrapper.find('[data-testid="kpi-gmv"]').text()).toContain('1.450.800.000')
+      expect(dashboardWrapper.find('[data-testid="kpi-commission"]').text()).toContain('142.500.000')
+      expect(dashboardWrapper.find('[data-testid="kpi-bookings"]').text()).toContain('3.842')
+      expect(dashboardWrapper.find('[data-testid="kpi-operators"]').text()).toContain('1')
 
-      const resolveBtn = wrapper.find('[data-testid="btn-resolve-alert"]')
+      // Reconciliation on separated AdminPaymentsView
+      const paymentsWrapper = mount(AdminPaymentsView, { global: { plugins: [pinia] } })
+      await flushPromises()
+
+      expect(paymentsWrapper.text()).toContain('1 cảnh báo cần xử lý')
+
+      const resolveBtn = paymentsWrapper.find('[data-testid="btn-resolve-alert"]')
       expect(resolveBtn.exists()).toBe(true)
       await resolveBtn.trigger('click')
       await flushPromises()
 
       // Confirm mutation dialog
-      const confirmAction = wrapper.findComponent({ name: 'AlertDialogAction' })
+      const confirmAction = paymentsWrapper.findComponent({ name: 'AlertDialogAction' })
       if (confirmAction.exists()) {
-        // Mock report update to 0 alerts
-        vi.spyOn(adminApi, 'getPaymentReport').mockResolvedValueOnce({
-          success: true,
-          data: {
-            grossRevenue: 1450800000,
-            netRevenue: 142500000,
-            totalTransactions: 3842,
-            reconciliationCount: 0,
-            reconciliationTransactions: []
-          }
-        })
         vi.spyOn(adminApi, 'getPayments').mockResolvedValueOnce({
           success: true,
           data: {
@@ -409,7 +411,7 @@ describe('Admin Backoffice Views & Platform Governance Tests (Phase FE-03)', () 
         await flushPromises()
       }
 
-      expect(wrapper.text()).toContain('0 cảnh báo cần xử lý')
+      expect(paymentsWrapper.text()).toContain('0 cảnh báo cần xử lý')
     })
   })
 
@@ -472,6 +474,22 @@ describe('Admin Backoffice Views & Platform Governance Tests (Phase FE-03)', () 
       await flushPromises()
 
       expect(adminApi.approveWithdrawal).toHaveBeenCalledWith('WDR-20261123-01', expect.any(String))
+    })
+
+    it('supports searching and paginates withdrawal requests', async () => {
+      const wrapper = mount(AdminWithdrawalsView, { global: { plugins: [pinia], stubs: dialogStubs } })
+      await flushPromises()
+
+      const searchInput = wrapper.find('input[placeholder*="Tìm theo mã lệnh"]')
+      expect(searchInput.exists()).toBe(true)
+
+      await searchInput.setValue('WDR-20261123-01')
+      await flushPromises()
+      expect(wrapper.text()).toContain('WDR-20261123-01')
+
+      expect(wrapper.text()).toContain('Trang 1 /')
+      const pageSizeSelect = wrapper.find('select')
+      expect(pageSizeSelect.exists()).toBe(true)
     })
   })
 

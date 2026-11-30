@@ -42,8 +42,10 @@ import {
   User,
   Zap,
   X,
-  Paintbrush
+  Paintbrush,
+  ExternalLink
 } from 'lucide-vue-next'
+import { getAuthorizedAdminNavGroups, getAdminRouteTitle } from '@/modules/admin/config/admin-navigation'
 
 const props = defineProps({
   portalType: {
@@ -124,72 +126,11 @@ const operatorNavGroups = [
   }
 ]
 
-// Navigation Groups (Admin Platform Governance)
-const adminNavGroups = [
-  {
-    title: 'Giám sát & Tài chính',
-    items: [
-      {
-        label: 'Tổng quan & Đối soát',
-        to: '/admin',
-        exact: true,
-        permissions: ['PAYMENT_REPORT_VIEW', 'PAYMENT_LIST_VIEW'],
-        icon: LayoutDashboard
-      },
-      {
-        label: 'Duyệt Rút tiền Escrow',
-        to: '/admin/withdrawals',
-        exact: false,
-        permissions: ['WITHDRAWAL_VIEW'],
-        icon: Receipt
-      }
-    ]
-  },
-  {
-    title: 'Đối tác & Hệ thống',
-    items: [
-      {
-        label: 'Duyệt Nhà xe & Hoa hồng',
-        to: '/admin/operators',
-        exact: false,
-        permissions: ['OPERATOR_VIEW'],
-        icon: Building2
-      },
-      {
-        label: 'Kiểm duyệt Banner',
-        to: '/admin/banners',
-        exact: false,
-        permissions: ['BANNER_VIEW'],
-        icon: ImageIcon
-      },
-      {
-        label: 'User, Role & Hoàn vé Admin',
-        to: '/admin/users-bookings',
-        exact: false,
-        permissions: ['USER_VIEW', 'ROLE_MANAGE_CRUD', 'BOOKING_VIEW'],
-        icon: Users
-      },
-      {
-        label: 'Bến xe, Chuyến & Cấu hình',
-        to: '/admin/settings',
-        exact: false,
-        permissions: ['STATION_VIEW', 'TRIP_MANAGE_CRUD', 'SYSTEM_SETTINGS_MANAGE'],
-        icon: Settings
-      }
-    ]
-  }
-]
-
 const navGroups = computed(() => {
   if (!isAdmin.value) return operatorNavGroups
   // FE-SEC-001: Fail-Closed sidebar menu when unauthenticated
   if (!auth.isAuthenticated) return []
-  return adminNavGroups
-    .map(group => ({
-      title: group.title,
-      items: group.items.filter(item => auth.hasAnyPermission(item.permissions))
-    }))
-    .filter(group => group.items.length > 0)
+  return getAuthorizedAdminNavGroups((code) => auth.hasPermission(code), auth.isSuperAdmin)
 })
 
 const menuItems = computed(() => {
@@ -197,6 +138,9 @@ const menuItems = computed(() => {
 })
 
 const currentRouteTitle = computed(() => {
+  if (isAdmin.value) {
+    return getAdminRouteTitle(route.name)
+  }
   const all = menuItems.value
   const match = all.find(item => item.exact ? route.path === item.to : route.path.startsWith(item.to))
   return match?.label || 'Bảng điều khiển'
@@ -241,7 +185,7 @@ const userInitial = computed(() => (auth.user?.username || 'U')[0].toUpperCase()
 
 function handleExitPreview() {
   auth.stopRolePreview()
-  router.push('/admin/users-bookings')
+  router.push('/admin')
 }
 
 function handleLogout() {
@@ -296,7 +240,7 @@ function handleLogout() {
             v-for="item in group.items"
             :key="item.to"
             :to="item.to"
-            :class="[ 'flex items-center gap-3 rounded-[10px] text-sm font-medium transition-colors duration-150', isCollapsed ? 'h-10 w-10 justify-center mx-auto' : 'h-10 px-3', isActive(item) ? 'sidebar-nav-active font-semibold' : 'text-sidebar-foreground hover:bg-background/70 hover:text-foreground' ]"
+            :class="[ 'flex items-center gap-3 rounded-[10px] text-sm font-medium transition-colors duration-150', isCollapsed ? 'h-10 w-10 justify-center mx-auto' : 'h-10 px-3', isActive(item) ? 'sidebar-nav-active font-semibold shadow-xs' : 'text-sidebar-foreground hover:bg-background/70 hover:text-foreground' ]"
             :title="isCollapsed ? item.label : ''"
           >
             <component :is="item.icon" class="w-[18px] h-[18px] flex-shrink-0" />
@@ -323,7 +267,7 @@ function handleLogout() {
           :class="[ 'flex items-center gap-2.5 h-9 text-[13px] text-muted-foreground hover:text-foreground transition-colors rounded-[10px] hover:bg-background/70', isCollapsed ? 'justify-center w-10 mx-auto' : 'px-3' ]"
           :title="isCollapsed ? 'Trang chủ đặt vé' : undefined"
         >
-          <ArrowLeft class="w-4 h-4 flex-shrink-0" />
+          <ExternalLink class="w-4 h-4 flex-shrink-0" />
           <span v-show="!isCollapsed" class="whitespace-nowrap">Trang chủ đặt vé</span>
         </router-link>
       </div>
@@ -411,8 +355,8 @@ function handleLogout() {
                   @click="isMobileOpen = false"
                   class="flex items-center gap-2.5 h-10 px-3 text-sm text-muted-foreground hover:text-foreground rounded-[10px] hover:bg-background/70"
                 >
-                  <ArrowLeft class="w-4 h-4" />
-                  <span>Quay về trang chủ đặt vé</span>
+                  <ExternalLink class="w-4 h-4" />
+                  <span>Trang chủ đặt vé</span>
                 </router-link>
               </div>
             </SheetContent>
