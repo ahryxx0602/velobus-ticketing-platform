@@ -20,11 +20,15 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -280,5 +284,29 @@ class AdminRoleServiceImplTest {
         assertThatThrownBy(() -> adminRoleService.createRole(escalateReq, "iam_operator"))
                 .isInstanceOf(ForbiddenException.class)
                 .extracting("code").isEqualTo("PRIVILEGE_ESCALATION_DETECTED");
+    }
+
+    @Test
+    @DisplayName("BE-MED-02: getAllRoles uses a single GROUP BY countUsersGroupedByRoleCode query instead of N+1 countByRoleCode")
+    void getAllRoles_ShouldUseSingleGroupedCountQuery() {
+        SystemRole adminRole = SystemRole.builder().id(1L).code("ROLE_ADMIN").name("Admin").systemDefault(true).build();
+        SystemRole customerRole = SystemRole.builder().id(2L).code("ROLE_CUSTOMER").name("Customer").systemDefault(true).build();
+        SystemRole customRole = SystemRole.builder().id(3L).code("ROLE_CSKH").name("CSKH").systemDefault(false).build();
+
+        when(systemRoleRepository.findAll()).thenReturn(List.of(adminRole, customerRole, customRole));
+        when(userRepository.countUsersGroupedByRoleCode()).thenReturn(Map.of(
+                "ROLE_ADMIN", 2L,
+                "ROLE_CUSTOMER", 150L
+        ));
+
+        List<SystemRoleResponse> responses = adminRoleService.getAllRoles();
+
+        assertThat(responses).hasSize(3);
+        assertThat(responses.get(0).getUserCount()).isEqualTo(2L);
+        assertThat(responses.get(1).getUserCount()).isEqualTo(150L);
+        assertThat(responses.get(2).getUserCount()).isEqualTo(0L);
+
+        verify(userRepository, times(1)).countUsersGroupedByRoleCode();
+        verify(userRepository, never()).countByRoleCode(anyString());
     }
 }

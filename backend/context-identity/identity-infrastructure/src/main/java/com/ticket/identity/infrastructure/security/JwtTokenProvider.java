@@ -18,7 +18,11 @@ public class JwtTokenProvider {
     private String jwtSecret;
 
     @Value("${app.jwt.expiration-ms:86400000}")
-    private long jwtExpirationMs;
+    private long jwtExpirationMs = 86400000L;
+
+    public long getExpirationMs() {
+        return jwtExpirationMs;
+    }
 
     private SecretKey getSigningKey() {
         return Keys.hmacShaKeyFor(jwtSecret.getBytes(StandardCharsets.UTF_8));

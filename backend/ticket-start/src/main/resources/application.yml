@@ -1,6 +1,7 @@
 server:
   port: 8080
   shutdown: graceful
+  forward-headers-strategy: framework
 
 spring:
   config:
@@ -36,6 +37,13 @@ spring:
           writetimeout: 5000
 
 app:
+  security:
+    rate-limit:
+      enabled: ${APP_RATE_LIMIT_ENABLED:true}
+      window-seconds: ${APP_RATE_LIMIT_WINDOW_SECONDS:60}
+      login-max-requests: ${APP_RATE_LIMIT_LOGIN_MAX:15}
+      register-max-requests: ${APP_RATE_LIMIT_REGISTER_MAX:10}
+      upload-max-requests: ${APP_RATE_LIMIT_UPLOAD_MAX:20}
   seed:
     demo-users-enabled: ${APP_SEED_DEMO_USERS_ENABLED:false}
   bootstrap:
@@ -56,6 +64,7 @@ app:
   notification:
     fcm:
       enabled: ${FIREBASE_ENABLED:false}
+      credentials-base64: ${FIREBASE_CREDENTIALS_BASE64:}
       credentials-path: ${FIREBASE_CREDENTIALS_PATH:classpath:firebase-dummy.json}
       project-id: ${FIREBASE_PROJECT_ID:vue-http-demo-241ab}
       storage-bucket: ${FIREBASE_STORAGE_BUCKET:vue-http-demo-241ab.firebasestorage.app}

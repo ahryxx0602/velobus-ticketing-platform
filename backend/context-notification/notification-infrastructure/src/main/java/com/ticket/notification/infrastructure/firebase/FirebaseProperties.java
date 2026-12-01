@@ -11,6 +11,7 @@ import org.springframework.context.annotation.Configuration;
 @ConfigurationProperties(prefix = "app.notification.fcm")
 public class FirebaseProperties {
     private boolean enabled = false;
+    private String credentialsBase64;
     private String credentialsPath;
     private String projectId = "vue-http-demo-241ab";
     private String storageBucket = "vue-http-demo-241ab.firebasestorage.app";

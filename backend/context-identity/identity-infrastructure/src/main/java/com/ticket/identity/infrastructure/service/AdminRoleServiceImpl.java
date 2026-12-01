@@ -18,6 +18,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 @Slf4j
@@ -54,8 +55,18 @@ public class AdminRoleServiceImpl implements AdminRoleManagementUseCase {
     @Override
     @Transactional(readOnly = true)
     public List<SystemRoleResponse> getAllRoles() {
-        return systemRoleRepository.findAll().stream()
-                .map(this::toResponse)
+        List<SystemRole> roles = systemRoleRepository.findAll();
+        if (roles.isEmpty()) {
+            return List.of();
+        }
+        // BE-MED-02: Single GROUP BY query to avoid N+1 userRepository.countByRoleCode calls per role
+        Map<String, Long> userCountsByRole = userRepository.countUsersGroupedByRoleCode();
+        return roles.stream()
+                .map(role -> {
+                    String normalizedCode = role.getCode() != null ? role.getCode().trim().toUpperCase() : "";
+                    long count = userCountsByRole != null ? userCountsByRole.getOrDefault(normalizedCode, 0L) : 0L;
+                    return toResponse(role, count);
+                })
                 .toList();
     }
 
@@ -219,6 +230,10 @@ public class AdminRoleServiceImpl implements AdminRoleManagementUseCase {
 
     private SystemRoleResponse toResponse(SystemRole role) {
         long userCount = userRepository.countByRoleCode(role.getCode());
+        return toResponse(role, userCount);
+    }
+
+    private SystemRoleResponse toResponse(SystemRole role, long userCount) {
         return SystemRoleResponse.builder()
                 .id(role.getId())
                 .code(role.getCode())

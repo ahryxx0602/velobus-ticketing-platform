@@ -7,6 +7,7 @@ import com.ticket.booking.application.dto.RefundResponse;
 import com.ticket.booking.domain.model.Booking;
 import com.ticket.booking.domain.model.BookingItem;
 import com.ticket.booking.domain.model.BookingStatus;
+import com.ticket.booking.domain.port.BookingSettingPort;
 import com.ticket.booking.domain.port.CatalogTripPort;
 import com.ticket.booking.domain.port.IdentityUserPort;
 import com.ticket.booking.domain.port.PaymentRefundPort;
@@ -635,5 +636,39 @@ class BookingCommandServiceImplTest {
         assertThat(response.getBookingReference()).isEqualTo("VB-CONFIRMED");
         assertThat(response.getStatus()).isEqualTo(BookingStatus.CONFIRMED);
         verify(bookingRepository, never()).save(any());
+    }
+
+    @Test
+    void holdSeats_whenBookingSettingPortProvidesCustomTtl_shouldApplyDynamicHoldDuration() {
+        BookingSettingPort customSettingPort = () -> 15;
+        BookingCommandServiceImpl dynamicService = new BookingCommandServiceImpl(
+                bookingRepository, seatLockRepository, catalogTripPort, identityUserPort,
+                paymentRefundPort, transactionTemplate, eventPublisher, customSettingPort
+        );
+
+        HoldSeatCommand cmd = new HoldSeatCommand();
+        cmd.setTripId(1L);
+        cmd.setSeatNumbers(List.of("01A"));
+
+        when(seatLockRepository.acquireLocks(eq(1L), eq(List.of("01A")), anyString(), eq(Duration.ofMinutes(15))))
+                .thenReturn(true);
+        when(identityUserPort.findByUsername("customer1"))
+                .thenReturn(Optional.of(new IdentityUserPort.AuthenticatedUserInfo(2L, false)));
+        when(catalogTripPort.findTripWithSeats(1L)).thenReturn(Optional.of(new CatalogTripPort.TripSnapshot(
+                1L, true, Map.of("01A", new CatalogTripPort.TripSeatInfo(101L, "01A", BigDecimal.valueOf(500000)))
+        )));
+        when(bookingRepository.findActiveBookedSeatNumbers(eq(1L), any(LocalDateTime.class))).thenReturn(Set.of());
+        when(bookingRepository.save(any(Booking.class))).thenAnswer(inv -> {
+            Booking b = inv.getArgument(0);
+            b.setId(201L);
+            return b;
+        });
+
+        LocalDateTime before = LocalDateTime.now();
+        BookingResponse response = dynamicService.execute(cmd, "customer1");
+        LocalDateTime after = LocalDateTime.now();
+
+        verify(seatLockRepository).acquireLocks(eq(1L), eq(List.of("01A")), anyString(), eq(Duration.ofMinutes(15)));
+        assertThat(response.getExpiresAt()).isBetween(before.plusMinutes(15).minusSeconds(2), after.plusMinutes(15).plusSeconds(2));
     }
 }

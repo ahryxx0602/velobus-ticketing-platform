@@ -6,6 +6,7 @@ import com.ticket.partner.application.usecase.PartnerQueryService;
 import com.ticket.partner.domain.port.PartnerIdentityPort;
 import com.ticket.shared.dto.ApiResponse;
 import com.ticket.shared.exception.ForbiddenException;
+import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
@@ -52,7 +53,7 @@ public class PartnerController {
     @PreAuthorize("hasAnyRole('CUSTOMER', 'OPERATOR')")
     public ResponseEntity<ApiResponse<OperatorResponse>> register(
             Principal principal,
-            @RequestBody RegisterOperatorCommand cmd
+            @Valid @RequestBody RegisterOperatorCommand cmd
     ) {
         Long userId = getUserId(principal);
         OperatorResponse response = commandService.registerOperator(userId, cmd);
@@ -71,7 +72,7 @@ public class PartnerController {
     @PreAuthorize("hasRole('OPERATOR')")
     public ResponseEntity<ApiResponse<OperatorResponse>> updateMyProfile(
             Principal principal,
-            @RequestBody UpdateOperatorProfileCommand cmd
+            @Valid @RequestBody UpdateOperatorProfileCommand cmd
     ) {
         Long userId = getUserId(principal);
         OperatorResponse response = commandService.updateOperatorProfile(userId, cmd);
@@ -91,7 +92,7 @@ public class PartnerController {
     @PreAuthorize("hasRole('OPERATOR')")
     public ResponseEntity<ApiResponse<VehicleResponse>> createVehicle(
             Principal principal,
-            @RequestBody VehicleCommand cmd
+            @Valid @RequestBody VehicleCommand cmd
     ) {
         Long userId = getUserId(principal);
         VehicleResponse response = commandService.createVehicle(userId, cmd);
@@ -103,7 +104,7 @@ public class PartnerController {
     public ResponseEntity<ApiResponse<VehicleResponse>> updateVehicle(
             Principal principal,
             @PathVariable Long vehicleId,
-            @RequestBody VehicleCommand cmd
+            @Valid @RequestBody VehicleCommand cmd
     ) {
         Long userId = getUserId(principal);
         VehicleResponse response = commandService.updateVehicle(userId, vehicleId, cmd);
@@ -145,7 +146,7 @@ public class PartnerController {
     @PreAuthorize("hasRole('OPERATOR')")
     public ResponseEntity<ApiResponse<DriverResponse>> createDriver(
             Principal principal,
-            @RequestBody DriverCommand cmd
+            @Valid @RequestBody DriverCommand cmd
     ) {
         Long userId = getUserId(principal);
         DriverResponse response = commandService.createDriver(userId, cmd);
@@ -157,7 +158,7 @@ public class PartnerController {
     public ResponseEntity<ApiResponse<DriverResponse>> updateDriver(
             Principal principal,
             @PathVariable Long driverId,
-            @RequestBody DriverCommand cmd
+            @Valid @RequestBody DriverCommand cmd
     ) {
         Long userId = getUserId(principal);
         DriverResponse response = commandService.updateDriver(userId, driverId, cmd);
@@ -185,7 +186,7 @@ public class PartnerController {
     @PreAuthorize("hasRole('OPERATOR')")
     public ResponseEntity<ApiResponse<WithdrawalResponse>> requestWithdrawal(
             Principal principal,
-            @RequestBody WithdrawalCommand cmd
+            @Valid @RequestBody WithdrawalCommand cmd
     ) {
         Long userId = getUserId(principal);
         WithdrawalResponse response = commandService.requestWithdrawal(userId, cmd);
@@ -213,7 +214,7 @@ public class PartnerController {
     @PreAuthorize("hasRole('OPERATOR')")
     public ResponseEntity<ApiResponse<BannerResponse>> registerBanner(
             Principal principal,
-            @RequestBody BannerCommand cmd
+            @Valid @RequestBody BannerCommand cmd
     ) {
         Long userId = getUserId(principal);
         BannerResponse response = commandService.registerBanner(userId, cmd);
@@ -239,7 +240,7 @@ public class PartnerController {
     @PreAuthorize("hasRole('OPERATOR')")
     public ResponseEntity<ApiResponse<PartnerTripResponse>> createTrip(
             Principal principal,
-            @RequestBody CreatePartnerTripCommand cmd
+            @Valid @RequestBody CreatePartnerTripCommand cmd
     ) {
         Long userId = getUserId(principal);
         PartnerTripResponse response = commandService.createTrip(userId, cmd);

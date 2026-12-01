@@ -8,9 +8,11 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.annotation.Configuration;
 
+import java.io.ByteArrayInputStream;
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.InputStream;
+import java.util.Base64;
 
 @Slf4j
 @Configuration
@@ -26,8 +28,26 @@ public class FirebaseConfig {
             return;
         }
 
+        // BE-CRIT-03: Prefer Base64-encoded service account JSON from environment variable over plaintext disk file
+        String credentialsBase64 = resolveCredentialsBase64();
+        if (credentialsBase64 != null && !credentialsBase64.isBlank()) {
+            try {
+                byte[] decoded = decodeCredentialsBase64(credentialsBase64);
+                try (InputStream serviceAccount = new ByteArrayInputStream(decoded)) {
+                    initializeFirebaseApp(serviceAccount, "FIREBASE_CREDENTIALS_BASE64 env");
+                }
+                return;
+            } catch (IllegalArgumentException ex) {
+                log.error("[FIREBASE CONFIG ERROR] Invalid Base64 format in FIREBASE_CREDENTIALS_BASE64. Falling back to mock mode.");
+                return;
+            } catch (Exception ex) {
+                log.error("[FIREBASE CONFIG ERROR] Failed to initialize FirebaseApp from FIREBASE_CREDENTIALS_BASE64", ex);
+                return;
+            }
+        }
+
         if (properties.getCredentialsPath() == null || properties.getCredentialsPath().trim().isEmpty()) {
-            log.warn("[FIREBASE CONFIG] FCM enabled but credentialsPath is empty. Fallback to mock mode.");
+            log.warn("[FIREBASE CONFIG] FCM enabled but neither FIREBASE_CREDENTIALS_BASE64 nor credentialsPath is configured. Fallback to mock mode.");
             return;
         }
 
@@ -52,24 +72,44 @@ public class FirebaseConfig {
             }
         }
 
+        if (!credFile.isFile()) {
+            log.warn("[FIREBASE CONFIG] FCM credential path is not a regular file: {}. Fallback to mock mode.", credFile.getAbsolutePath());
+            return;
+        }
+
         try (InputStream serviceAccount = new FileInputStream(credFile)) {
-            FirebaseOptions.Builder builder = FirebaseOptions.builder()
-                    .setCredentials(GoogleCredentials.fromStream(serviceAccount))
-                    .setProjectId(properties.getProjectId());
-
-            if (properties.getStorageBucket() != null && !properties.getStorageBucket().trim().isEmpty()) {
-                builder.setStorageBucket(properties.getStorageBucket());
-            }
-
-            FirebaseOptions options = builder.build();
-
-            if (FirebaseApp.getApps().isEmpty()) {
-                FirebaseApp.initializeApp(options);
-                log.info("[FIREBASE CONFIG] FirebaseApp initialized successfully with project: {} and bucket: {}",
-                        properties.getProjectId(), properties.getStorageBucket());
-            }
+            initializeFirebaseApp(serviceAccount, "credential file");
         } catch (Exception ex) {
             log.error("[FIREBASE CONFIG ERROR] Failed to initialize FirebaseApp", ex);
+        }
+    }
+
+    static byte[] decodeCredentialsBase64(String credentialsBase64) {
+        return Base64.getMimeDecoder().decode(credentialsBase64.trim());
+    }
+
+    private String resolveCredentialsBase64() {
+        if (properties.getCredentialsBase64() != null && !properties.getCredentialsBase64().isBlank()) {
+            return properties.getCredentialsBase64();
+        }
+        return System.getenv("FIREBASE_CREDENTIALS_BASE64");
+    }
+
+    private void initializeFirebaseApp(InputStream serviceAccount, String source) throws Exception {
+        FirebaseOptions.Builder builder = FirebaseOptions.builder()
+                .setCredentials(GoogleCredentials.fromStream(serviceAccount))
+                .setProjectId(properties.getProjectId());
+
+        if (properties.getStorageBucket() != null && !properties.getStorageBucket().trim().isEmpty()) {
+            builder.setStorageBucket(properties.getStorageBucket());
+        }
+
+        FirebaseOptions options = builder.build();
+
+        if (FirebaseApp.getApps().isEmpty()) {
+            FirebaseApp.initializeApp(options);
+            log.info("[FIREBASE CONFIG] FirebaseApp initialized successfully from {} with project: {} and bucket: {}",
+                    source, properties.getProjectId(), properties.getStorageBucket());
         }
     }
 }

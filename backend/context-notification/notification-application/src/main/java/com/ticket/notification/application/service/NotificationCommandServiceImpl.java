@@ -18,6 +18,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.math.BigDecimal;
 import java.time.Duration;
 import java.time.LocalDateTime;
 import java.util.*;
@@ -280,6 +281,16 @@ public class NotificationCommandServiceImpl implements
         if (targetEmail != null && !targetEmail.trim().isEmpty()) {
             String emailIdempotency = "email:pay:" + event.bookingReference();
             if (notificationRepository.findByIdempotencyKey(emailIdempotency).isEmpty()) {
+                Map<String, String> emailMeta = new LinkedHashMap<>();
+                if (event.bookingReference() != null) emailMeta.put("bookingReference", event.bookingReference());
+                if (event.passengerName() != null) emailMeta.put("passengerName", event.passengerName());
+                if (event.totalAmount() != null) emailMeta.put("totalAmount", event.totalAmount().toPlainString());
+                if (event.seatNumbers() != null && !event.seatNumbers().isEmpty()) {
+                    emailMeta.put("seatNumbers", String.join(", ", event.seatNumbers()));
+                }
+                if (event.customerPhone() != null) emailMeta.put("customerPhone", event.customerPhone());
+                if (event.tripId() != null) emailMeta.put("tripId", String.valueOf(event.tripId()));
+
                 Notification noti = Notification.builder()
                         .userId(event.userId())
                         .recipient(targetEmail)
@@ -288,25 +299,23 @@ public class NotificationCommandServiceImpl implements
                         .status(NotificationStatus.PENDING)
                         .subject("Vé Điện Tử - Đặt vé thành công #" + event.bookingReference())
                         .content("Vé điện tử của bạn đã được xác nhận thanh toán.")
+                        .metadataJson(serializeMetadata(emailMeta))
                         .idempotencyKey(emailIdempotency)
                         .build();
-                notificationRepository.save(noti);
+                Notification savedNoti = notificationRepository.save(noti);
+                if (savedNoti != null) {
+                    noti = savedNoti;
+                }
 
                 try {
-                    Map<String, Object> model = new HashMap<>();
-                    model.put("bookingReference", event.bookingReference());
-                    model.put("passengerName", event.passengerName());
-                    model.put("totalAmount", event.totalAmount());
-                    model.put("seatNumbers", String.join(", ", event.seatNumbers()));
-                    model.put("customerPhone", event.customerPhone());
-                    model.put("tripId", event.tripId());
-
-                    // Lấy snapshot thông tin chuyến
-                    notificationCatalogPort.getTripDetails(event.tripId()).ifPresent(t -> {
-                        model.put("departureStation", t.departureStationName());
-                        model.put("arrivalStation", t.arrivalStationName());
-                        model.put("departureTime", t.departureTime());
-                    });
+                    Map<String, Object> model = buildETicketTemplateModel(
+                            event.bookingReference(),
+                            event.passengerName(),
+                            event.totalAmount(),
+                            event.seatNumbers() != null ? String.join(", ", event.seatNumbers()) : "",
+                            event.customerPhone(),
+                            event.tripId()
+                    );
 
                     emailSenderPort.sendETicketEmail(targetEmail, noti.getSubject(), model, event.bookingReference());
                     noti.markSent(LocalDateTime.now());
@@ -326,6 +335,14 @@ public class NotificationCommandServiceImpl implements
                 List<String> fcmTokens = tokens.stream().map(UserDeviceToken::getFcmToken).toList();
                 String fcmIdempotency = "fcm:pay:" + event.bookingReference();
                 if (notificationRepository.findByIdempotencyKey(fcmIdempotency).isEmpty()) {
+                    String fcmTitle = "Thanh toán vé thành công! 🎫";
+                    String fcmBody = "Đơn vé #" + event.bookingReference() + " đã thanh toán thành công. Chúc bạn có chuyến đi vui vẻ!";
+                    Map<String, String> fcmMeta = new LinkedHashMap<>();
+                    if (event.bookingReference() != null) fcmMeta.put("bookingReference", event.bookingReference());
+                    fcmMeta.put("type", "PAYMENT_SUCCESS");
+                    fcmMeta.put("title", fcmTitle);
+                    fcmMeta.put("body", fcmBody);
+
                     Notification fcmNoti = Notification.builder()
                             .userId(event.userId())
                             .recipient(String.join(",", fcmTokens))
@@ -334,9 +351,13 @@ public class NotificationCommandServiceImpl implements
                             .status(NotificationStatus.PENDING)
                             .subject("Thanh toán thành công!")
                             .content("Vé #" + event.bookingReference() + " của bạn đã được xác nhận.")
+                            .metadataJson(serializeMetadata(fcmMeta))
                             .idempotencyKey(fcmIdempotency)
                             .build();
-                    notificationRepository.save(fcmNoti);
+                    Notification savedFcmNoti = notificationRepository.save(fcmNoti);
+                    if (savedFcmNoti != null) {
+                        fcmNoti = savedFcmNoti;
+                    }
 
                     try {
                         Map<String, String> data = Map.of(
@@ -345,12 +366,12 @@ public class NotificationCommandServiceImpl implements
                         );
                         List<String> invalidTokens = pushNotificationPort.sendMulticast(
                                 fcmTokens,
-                                "Thanh toán vé thành công! 🎫",
-                                "Đơn vé #" + event.bookingReference() + " đã thanh toán thành công. Chúc bạn có chuyến đi vui vẻ!",
+                                fcmTitle,
+                                fcmBody,
                                 data
                         );
 
-                        if (!invalidTokens.isEmpty()) {
+                        if (invalidTokens != null && !invalidTokens.isEmpty()) {
                             log.info("[FCM CLEANUP] Removing {} invalid tokens", invalidTokens.size());
                             userDeviceTokenRepository.deleteByFcmTokens(invalidTokens);
                         }
@@ -422,19 +443,315 @@ public class NotificationCommandServiceImpl implements
         log.info("[RETRY NOTIFICATIONS] Found {} failed notifications to retry", failedList.size());
         int retried = 0;
         for (Notification n : failedList) {
-            // Đơn giản hóa: nếu là EMAIL thì thử gửi lại
             if (n.getChannel() == NotificationChannel.EMAIL && n.getRecipient() != null) {
                 try {
-                    emailSenderPort.sendHtmlEmail(n.getRecipient(), n.getSubject(), n.getContent());
+                    // BE-MED-04: Reconstruct full HTML E-Ticket + HMAC-SHA256 QR on PAYMENT_SUCCESS retry
+                    if (n.getType() == NotificationType.PAYMENT_SUCCESS) {
+                        retryPaymentSuccessEmail(n);
+                    } else {
+                        emailSenderPort.sendHtmlEmail(n.getRecipient(), n.getSubject(), n.getContent());
+                    }
                     n.markSent(LocalDateTime.now());
                     notificationRepository.save(n);
                     retried++;
                 } catch (Exception ex) {
+                    log.error("[RETRY EMAIL ERROR] Failed to retry email notification id={}", n.getId(), ex);
+                    n.markFailed(ex.getMessage(), LocalDateTime.now());
+                    notificationRepository.save(n);
+                }
+            } else if (n.getChannel() == NotificationChannel.FCM_PUSH) {
+                try {
+                    // BE-MED-04: Support retrying failed FCM push notifications
+                    if (retryFcmPushNotification(n)) {
+                        n.markSent(LocalDateTime.now());
+                        notificationRepository.save(n);
+                        retried++;
+                    } else {
+                        n.markFailed("No active FCM device tokens available for retry", LocalDateTime.now());
+                        notificationRepository.save(n);
+                    }
+                } catch (Exception ex) {
+                    log.error("[RETRY FCM ERROR] Failed to retry FCM notification id={}", n.getId(), ex);
                     n.markFailed(ex.getMessage(), LocalDateTime.now());
                     notificationRepository.save(n);
                 }
             }
         }
         return retried;
+    }
+
+    private void retryPaymentSuccessEmail(Notification n) {
+        Map<String, String> meta = parseMetadata(n.getMetadataJson());
+        String bookingRef = resolveBookingReference(meta, n.getIdempotencyKey(), "email:pay:", n.getSubject());
+        if (bookingRef == null || bookingRef.isBlank()) {
+            log.warn("[RETRY EMAIL] Cannot resolve bookingReference for PAYMENT_SUCCESS notification id={}, falling back to plain HTML", n.getId());
+            emailSenderPort.sendHtmlEmail(n.getRecipient(), n.getSubject(), n.getContent());
+            return;
+        }
+
+        String passengerName = meta.get("passengerName");
+        BigDecimal totalAmount = parseBigDecimal(meta.get("totalAmount"));
+        String seatNumbers = meta.get("seatNumbers");
+        String customerPhone = meta.get("customerPhone");
+        Long tripId = parseLong(meta.get("tripId"));
+
+        // Enrich missing fields from authoritative booking snapshot (handles legacy FAILED rows without metadataJson)
+        if (tripId == null || totalAmount == null || seatNumbers == null || seatNumbers.isBlank() || customerPhone == null) {
+            Optional<NotificationBookingPort.BookingDetailsSnapshot> bookingOpt = notificationBookingPort.getBookingDetails(bookingRef);
+            if (bookingOpt.isPresent()) {
+                NotificationBookingPort.BookingDetailsSnapshot b = bookingOpt.get();
+                if (tripId == null) tripId = b.tripId();
+                if (totalAmount == null) totalAmount = b.totalAmount();
+                if ((seatNumbers == null || seatNumbers.isBlank()) && b.seatNumbers() != null) {
+                    seatNumbers = String.join(", ", b.seatNumbers());
+                }
+                if (customerPhone == null) customerPhone = b.customerPhone();
+            }
+        }
+
+        if ((passengerName == null || passengerName.isBlank()) && n.getUserId() != null) {
+            passengerName = notificationIdentityPort.getUserProfile(n.getUserId())
+                    .map(NotificationIdentityPort.UserProfileSnapshot::fullName)
+                    .filter(name -> !name.isBlank())
+                    .orElse(null);
+        }
+        if (passengerName == null || passengerName.isBlank()) {
+            passengerName = "Khách hàng";
+        }
+
+        Map<String, Object> model = buildETicketTemplateModel(
+                bookingRef,
+                passengerName,
+                totalAmount,
+                seatNumbers != null ? seatNumbers : "",
+                customerPhone,
+                tripId
+        );
+
+        String subject = (n.getSubject() != null && !n.getSubject().isBlank())
+                ? n.getSubject()
+                : "Vé Điện Tử - Đặt vé thành công #" + bookingRef;
+        emailSenderPort.sendETicketEmail(n.getRecipient(), subject, model, bookingRef);
+    }
+
+    private boolean retryFcmPushNotification(Notification n) {
+        List<String> fcmTokens = Collections.emptyList();
+        if (n.getUserId() != null) {
+            List<UserDeviceToken> activeTokens = userDeviceTokenRepository.findByUserId(n.getUserId());
+            if (activeTokens != null && !activeTokens.isEmpty()) {
+                fcmTokens = activeTokens.stream()
+                        .map(UserDeviceToken::getFcmToken)
+                        .filter(t -> t != null && !t.isBlank())
+                        .toList();
+            }
+        }
+        if (fcmTokens.isEmpty() && n.getRecipient() != null && !n.getRecipient().isBlank()) {
+            fcmTokens = Arrays.stream(n.getRecipient().split(","))
+                    .map(String::trim)
+                    .filter(t -> !t.isEmpty())
+                    .toList();
+        }
+        if (fcmTokens.isEmpty()) {
+            return false;
+        }
+
+        Map<String, String> meta = parseMetadata(n.getMetadataJson());
+        String bookingRef = resolveBookingReference(meta, n.getIdempotencyKey(), "fcm:pay:", n.getContent());
+        String typeStr = meta.getOrDefault("type", n.getType() != null ? n.getType().name() : "SYSTEM_ALERT");
+        String title = meta.get("title");
+        if (title == null || title.isBlank()) {
+            title = (n.getSubject() != null && !n.getSubject().isBlank()) ? n.getSubject() : "Thông báo VeloBus";
+        }
+        String body = meta.get("body");
+        if (body == null || body.isBlank()) {
+            body = n.getContent() != null ? n.getContent() : "";
+        }
+
+        Map<String, String> data = new LinkedHashMap<>();
+        data.put("type", typeStr);
+        if (bookingRef != null && !bookingRef.isBlank()) {
+            data.put("bookingReference", bookingRef);
+        }
+
+        List<String> invalidTokens = pushNotificationPort.sendMulticast(fcmTokens, title, body, data);
+        if (invalidTokens != null && !invalidTokens.isEmpty()) {
+            log.info("[FCM RETRY CLEANUP] Removing {} invalid tokens", invalidTokens.size());
+            userDeviceTokenRepository.deleteByFcmTokens(invalidTokens);
+        }
+        return true;
+    }
+
+    private Map<String, Object> buildETicketTemplateModel(String bookingReference,
+                                                          String passengerName,
+                                                          BigDecimal totalAmount,
+                                                          String seatNumbers,
+                                                          String customerPhone,
+                                                          Long tripId) {
+        Map<String, Object> model = new HashMap<>();
+        model.put("bookingReference", bookingReference);
+        model.put("passengerName", passengerName);
+        model.put("totalAmount", totalAmount);
+        model.put("seatNumbers", seatNumbers);
+        model.put("customerPhone", customerPhone);
+        model.put("tripId", tripId);
+
+        if (tripId != null) {
+            notificationCatalogPort.getTripDetails(tripId).ifPresent(t -> {
+                model.put("departureStation", t.departureStationName());
+                model.put("arrivalStation", t.arrivalStationName());
+                model.put("departureTime", t.departureTime());
+            });
+        }
+        return model;
+    }
+
+    private String resolveBookingReference(Map<String, String> meta,
+                                           String idempotencyKey,
+                                           String keyPrefix,
+                                           String fallbackText) {
+        String fromMeta = meta.get("bookingReference");
+        if (fromMeta != null && !fromMeta.isBlank()) {
+            return fromMeta.trim();
+        }
+        if (idempotencyKey != null && idempotencyKey.startsWith(keyPrefix)) {
+            String candidate = idempotencyKey.substring(keyPrefix.length()).trim();
+            if (!candidate.isEmpty()) {
+                return candidate;
+            }
+        }
+        if (fallbackText != null) {
+            int hashIdx = fallbackText.lastIndexOf('#');
+            if (hashIdx >= 0 && hashIdx + 1 < fallbackText.length()) {
+                String tail = fallbackText.substring(hashIdx + 1).trim();
+                int spaceIdx = tail.indexOf(' ');
+                String candidate = spaceIdx > 0 ? tail.substring(0, spaceIdx).trim() : tail;
+                if (!candidate.isEmpty()) {
+                    return candidate;
+                }
+            }
+        }
+        return null;
+    }
+
+    private static Long parseLong(String value) {
+        if (value == null || value.isBlank()) return null;
+        try {
+            return Long.parseLong(value.trim());
+        } catch (NumberFormatException ex) {
+            return null;
+        }
+    }
+
+    private static BigDecimal parseBigDecimal(String value) {
+        if (value == null || value.isBlank()) return null;
+        try {
+            return new BigDecimal(value.trim());
+        } catch (NumberFormatException ex) {
+            return null;
+        }
+    }
+
+    private static String serializeMetadata(Map<String, String> values) {
+        if (values == null || values.isEmpty()) {
+            return null;
+        }
+        StringBuilder sb = new StringBuilder("{");
+        boolean first = true;
+        for (Map.Entry<String, String> entry : values.entrySet()) {
+            if (entry.getKey() == null || entry.getValue() == null) {
+                continue;
+            }
+            if (!first) {
+                sb.append(',');
+            }
+            first = false;
+            sb.append('"').append(escapeJson(entry.getKey())).append('"')
+              .append(':')
+              .append('"').append(escapeJson(entry.getValue())).append('"');
+        }
+        sb.append('}');
+        return first ? null : sb.toString();
+    }
+
+    private static String escapeJson(String input) {
+        StringBuilder sb = new StringBuilder(input.length() + 8);
+        for (int i = 0; i < input.length(); i++) {
+            char c = input.charAt(i);
+            switch (c) {
+                case '"' -> sb.append("\\\"");
+                case '\\' -> sb.append("\\\\");
+                case '\n' -> sb.append("\\n");
+                case '\r' -> sb.append("\\r");
+                case '\t' -> sb.append("\\t");
+                default -> sb.append(c);
+            }
+        }
+        return sb.toString();
+    }
+
+    private static Map<String, String> parseMetadata(String json) {
+        if (json == null || json.isBlank()) {
+            return Collections.emptyMap();
+        }
+        Map<String, String> result = new LinkedHashMap<>();
+        int len = json.length();
+        int i = 0;
+        while (i < len && Character.isWhitespace(json.charAt(i))) i++;
+        if (i >= len || json.charAt(i) != '{') {
+            return Collections.emptyMap();
+        }
+        i++;
+        while (i < len) {
+            while (i < len && (Character.isWhitespace(json.charAt(i)) || json.charAt(i) == ',')) i++;
+            if (i >= len || json.charAt(i) == '}') break;
+            if (json.charAt(i) != '"') break;
+            StringBuilder keyBuf = new StringBuilder();
+            i = readJsonString(json, i + 1, keyBuf);
+            if (i < 0) break;
+            while (i < len && Character.isWhitespace(json.charAt(i))) i++;
+            if (i >= len || json.charAt(i) != ':') break;
+            i++;
+            while (i < len && Character.isWhitespace(json.charAt(i))) i++;
+            if (i >= len) break;
+            if (json.charAt(i) == '"') {
+                StringBuilder valBuf = new StringBuilder();
+                i = readJsonString(json, i + 1, valBuf);
+                if (i < 0) break;
+                result.put(keyBuf.toString(), valBuf.toString());
+            } else {
+                int start = i;
+                while (i < len && json.charAt(i) != ',' && json.charAt(i) != '}') i++;
+                String rawVal = json.substring(start, i).trim();
+                if (!"null".equals(rawVal)) {
+                    result.put(keyBuf.toString(), rawVal);
+                }
+            }
+        }
+        return result;
+    }
+
+    private static int readJsonString(String json, int start, StringBuilder out) {
+        int i = start;
+        int len = json.length();
+        while (i < len) {
+            char c = json.charAt(i++);
+            if (c == '\\' && i < len) {
+                char esc = json.charAt(i++);
+                switch (esc) {
+                    case '"' -> out.append('"');
+                    case '\\' -> out.append('\\');
+                    case 'n' -> out.append('\n');
+                    case 'r' -> out.append('\r');
+                    case 't' -> out.append('\t');
+                    case '/' -> out.append('/');
+                    default -> out.append(esc);
+                }
+            } else if (c == '"') {
+                return i;
+            } else {
+                out.append(c);
+            }
+        }
+        return -1;
     }
 }

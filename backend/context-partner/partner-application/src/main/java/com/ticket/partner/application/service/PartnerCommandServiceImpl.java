@@ -5,8 +5,9 @@ import com.ticket.partner.application.usecase.PartnerCommandService;
 import com.ticket.partner.domain.model.*;
 import com.ticket.partner.domain.port.*;
 import com.ticket.shared.exception.BusinessException;
-import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.lang.Nullable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -14,8 +15,9 @@ import java.math.BigDecimal;
 
 @Slf4j
 @Service
-@RequiredArgsConstructor
 public class PartnerCommandServiceImpl implements PartnerCommandService {
+
+    private static final int DEFAULT_TURNAROUND_BUFFER_MINUTES = 30;
 
     private final BusOperatorRepository operatorRepository;
     private final VehicleRepository vehicleRepository;
@@ -25,6 +27,40 @@ public class PartnerCommandServiceImpl implements PartnerCommandService {
     private final WithdrawalRequestRepository withdrawalRepository;
     private final BannerRepository bannerRepository;
     private final PartnerCatalogPort partnerCatalogPort;
+    private final SystemSettingRepository systemSettingRepository;
+
+    @Autowired
+    public PartnerCommandServiceImpl(BusOperatorRepository operatorRepository,
+                                     VehicleRepository vehicleRepository,
+                                     DriverRepository driverRepository,
+                                     OperatorWalletRepository walletRepository,
+                                     WalletTransactionRepository transactionRepository,
+                                     WithdrawalRequestRepository withdrawalRepository,
+                                     BannerRepository bannerRepository,
+                                     PartnerCatalogPort partnerCatalogPort,
+                                     @Nullable SystemSettingRepository systemSettingRepository) {
+        this.operatorRepository = operatorRepository;
+        this.vehicleRepository = vehicleRepository;
+        this.driverRepository = driverRepository;
+        this.walletRepository = walletRepository;
+        this.transactionRepository = transactionRepository;
+        this.withdrawalRepository = withdrawalRepository;
+        this.bannerRepository = bannerRepository;
+        this.partnerCatalogPort = partnerCatalogPort;
+        this.systemSettingRepository = systemSettingRepository;
+    }
+
+    public PartnerCommandServiceImpl(BusOperatorRepository operatorRepository,
+                                     VehicleRepository vehicleRepository,
+                                     DriverRepository driverRepository,
+                                     OperatorWalletRepository walletRepository,
+                                     WalletTransactionRepository transactionRepository,
+                                     WithdrawalRequestRepository withdrawalRepository,
+                                     BannerRepository bannerRepository,
+                                     PartnerCatalogPort partnerCatalogPort) {
+        this(operatorRepository, vehicleRepository, driverRepository, walletRepository,
+                transactionRepository, withdrawalRepository, bannerRepository, partnerCatalogPort, null);
+    }
 
     @Override
     @Transactional
@@ -32,20 +68,36 @@ public class PartnerCommandServiceImpl implements PartnerCommandService {
         if (userId == null) {
             throw new BusinessException("UNAUTHORIZED", "User identity is required");
         }
+        if (cmd == null || cmd.getTaxCode() == null || cmd.getTaxCode().isBlank()) {
+            throw new BusinessException("INVALID_TAX_CODE", "Tax code is required");
+        }
         if (operatorRepository.findByUserId(userId).isPresent()) {
             throw new BusinessException("OPERATOR_ALREADY_EXISTS", "User has already registered as a bus operator");
         }
-        if (operatorRepository.existsByTaxCode(cmd.getTaxCode())) {
-            throw new BusinessException("TAX_CODE_EXISTS", "Tax code is already registered by another operator: " + cmd.getTaxCode());
+        String normalizedTaxCode = cmd.getTaxCode().trim();
+        if (operatorRepository.existsByTaxCode(normalizedTaxCode)) {
+            throw new BusinessException("TAX_CODE_EXISTS", "Tax code is already registered by another operator: " + normalizedTaxCode);
+        }
+        if (cmd.getBrandName() == null || cmd.getBrandName().isBlank()) {
+            throw new BusinessException("INVALID_OPERATOR_DATA", "Brand name is required");
+        }
+        if (cmd.getBusinessName() == null || cmd.getBusinessName().isBlank()) {
+            throw new BusinessException("INVALID_OPERATOR_DATA", "Business name is required");
+        }
+        if (cmd.getContactPhone() == null || cmd.getContactPhone().isBlank()) {
+            throw new BusinessException("INVALID_OPERATOR_DATA", "Contact phone is required");
+        }
+        if (cmd.getContactEmail() == null || cmd.getContactEmail().isBlank()) {
+            throw new BusinessException("INVALID_OPERATOR_DATA", "Contact email is required");
         }
 
         BusOperator operator = BusOperator.builder()
                 .userId(userId)
-                .businessName(cmd.getBusinessName())
-                .brandName(cmd.getBrandName())
-                .taxCode(cmd.getTaxCode())
-                .contactPhone(cmd.getContactPhone())
-                .contactEmail(cmd.getContactEmail())
+                .businessName(cmd.getBusinessName().trim())
+                .brandName(cmd.getBrandName().trim())
+                .taxCode(normalizedTaxCode)
+                .contactPhone(cmd.getContactPhone().trim())
+                .contactEmail(cmd.getContactEmail().trim())
                 .logoUrl(cmd.getLogoUrl())
                 .description(cmd.getDescription())
                 .status(OperatorStatus.PENDING_APPROVAL)
@@ -183,7 +235,8 @@ public class PartnerCommandServiceImpl implements PartnerCommandService {
     @Transactional
     public WithdrawalResponse requestWithdrawal(Long userId, WithdrawalCommand cmd) {
         BusOperator operator = getActiveOperatorByUserId(userId);
-        OperatorWallet wallet = walletRepository.findByOperatorId(operator.getId())
+        // BE-HIGH-01: Acquire pessimistic row lock before mutating available/locked balances
+        OperatorWallet wallet = walletRepository.findByOperatorIdForUpdate(operator.getId())
                 .orElseThrow(() -> new BusinessException("WALLET_NOT_FOUND", "Operator wallet not found"));
 
         // Domain invariant: Kiểm tra số dư và chuyển sang locked_balance (ADR-13)
@@ -243,6 +296,17 @@ public class PartnerCommandServiceImpl implements PartnerCommandService {
     public PartnerTripResponse createTrip(Long userId, CreatePartnerTripCommand cmd) {
         BusOperator operator = getActiveOperatorByUserId(userId);
 
+        if (cmd.getTripCode() == null || cmd.getTripCode().isBlank()) {
+            throw new BusinessException("INVALID_TRIP_CODE", "Trip code cannot be blank");
+        }
+        if (cmd.getDepartureStationId() == null || cmd.getArrivalStationId() == null
+                || cmd.getDepartureStationId().equals(cmd.getArrivalStationId())) {
+            throw new BusinessException("INVALID_TRIP_ROUTE", "Departure and arrival stations must be valid and different");
+        }
+        if (cmd.getBasePrice() == null || cmd.getBasePrice().compareTo(BigDecimal.ZERO) <= 0) {
+            throw new BusinessException("INVALID_BASE_PRICE", "Base price must be greater than zero");
+        }
+
         Vehicle vehicle = vehicleRepository.findByIdAndOperatorId(cmd.getVehicleId(), operator.getId())
                 .orElseThrow(() -> new BusinessException("VEHICLE_NOT_FOUND", "Vehicle not found or does not belong to operator"));
 
@@ -254,35 +318,48 @@ public class PartnerCommandServiceImpl implements PartnerCommandService {
             throw new BusinessException("INVALID_TRIP_TIME", "Arrival time must be strictly after departure time");
         }
 
-        // Chốt chặn chống trùng lịch chạy xe với đệm xoay vòng 30 phút (Turnaround buffer 30m)
+        // BE-MED-03: Chốt chặn chống trùng lịch chạy xe với đệm xoay vòng đọc động từ system_settings (fallback 30 phút)
+        int turnaroundBufferMinutes = resolveTurnaroundBufferMinutes();
         boolean overlap = partnerCatalogPort.checkVehicleScheduleOverlap(
                 vehicle.getId(),
-                cmd.getDepartureTime().minusMinutes(30),
-                cmd.getArrivalTime().plusMinutes(30),
+                cmd.getDepartureTime().minusMinutes(turnaroundBufferMinutes),
+                cmd.getArrivalTime().plusMinutes(turnaroundBufferMinutes),
                 null
         );
         if (overlap) {
-            throw new BusinessException("SCHEDULE_OVERLAP", "Vehicle schedule overlaps with existing trip (30-min turnaround buffer required)");
+            throw new BusinessException(
+                    "SCHEDULE_OVERLAP",
+                    "Vehicle schedule overlaps with existing trip (" + turnaroundBufferMinutes + "-min turnaround buffer required)"
+            );
         }
+
+        String normalizedTripCode = cmd.getTripCode().trim().toUpperCase();
+        int seatRows = (vehicle.getSeatRows() != null && vehicle.getSeatRows() > 0) ? vehicle.getSeatRows() : 10;
+        int seatsPerRow = (vehicle.getSeatsPerRow() != null && vehicle.getSeatsPerRow() > 0) ? vehicle.getSeatsPerRow() : 4;
+        int vipRows = (vehicle.getVipRows() != null && vehicle.getVipRows() >= 0)
+                ? Math.min(vehicle.getVipRows(), seatRows)
+                : 0;
 
         Long tripId = partnerCatalogPort.createPartnerTrip(
                 operator.getId(),
                 vehicle.getId(),
-                cmd.getTripCode(),
+                normalizedTripCode,
                 cmd.getDepartureStationId(),
                 cmd.getArrivalStationId(),
                 cmd.getDepartureTime(),
                 cmd.getArrivalTime(),
                 cmd.getBasePrice(),
-                vehicle.getTotalSeats()
+                seatRows,
+                seatsPerRow,
+                vipRows
         );
 
-        log.info("Operator ID={} successfully created trip ID={}, Code={}, Vehicle={}",
-                operator.getId(), tripId, cmd.getTripCode(), vehicle.getPlateNumber());
+        log.info("Operator ID={} successfully created trip ID={}, Code={}, Vehicle={}, SeatMatrix={}x{} (vipRows={})",
+                operator.getId(), tripId, normalizedTripCode, vehicle.getPlateNumber(), seatRows, seatsPerRow, vipRows);
 
         return PartnerTripResponse.builder()
                 .id(tripId)
-                .tripCode(cmd.getTripCode())
+                .tripCode(normalizedTripCode)
                 .operatorId(operator.getId())
                 .vehicleId(vehicle.getId())
                 .departureStationId(cmd.getDepartureStationId())
@@ -292,6 +369,28 @@ public class PartnerCommandServiceImpl implements PartnerCommandService {
                 .basePrice(cmd.getBasePrice())
                 .status("SCHEDULED")
                 .build();
+    }
+
+    private int resolveTurnaroundBufferMinutes() {
+        if (systemSettingRepository == null) {
+            return DEFAULT_TURNAROUND_BUFFER_MINUTES;
+        }
+        return systemSettingRepository.findByKey(PartnerAdminServiceImpl.SETTING_TURNAROUND_BUFFER_MINUTES)
+                .map(SystemSetting::getSettingValue)
+                .map(val -> {
+                    if (val == null || val.isBlank()) {
+                        return DEFAULT_TURNAROUND_BUFFER_MINUTES;
+                    }
+                    try {
+                        int parsed = Integer.parseInt(val.trim());
+                        return parsed >= 0 ? parsed : DEFAULT_TURNAROUND_BUFFER_MINUTES;
+                    } catch (NumberFormatException ex) {
+                        log.warn("Invalid TURNAROUND_BUFFER_MINUTES setting value '{}', falling back to {} minutes",
+                                val, DEFAULT_TURNAROUND_BUFFER_MINUTES);
+                        return DEFAULT_TURNAROUND_BUFFER_MINUTES;
+                    }
+                })
+                .orElse(DEFAULT_TURNAROUND_BUFFER_MINUTES);
     }
 
     private BusOperator getOperatorByUserId(Long userId) {

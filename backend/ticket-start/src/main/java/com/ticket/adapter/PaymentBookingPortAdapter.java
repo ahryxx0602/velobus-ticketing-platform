@@ -38,12 +38,17 @@ public class PaymentBookingPortAdapter implements PaymentBookingPort {
                 .map(this::toSnapshot);
     }
 
-    private BookingSnapshot toSnapshot(Booking b) {
-        String email = null;
-        if (b.getUserId() != null) {
-            email = userRepository.findById(b.getUserId()).map(User::getEmail).orElse(null);
+    @Override
+    public Optional<String> findCustomerEmailByUserId(Long userId) {
+        if (userId == null) {
+            return Optional.empty();
         }
+        return userRepository.findById(userId).map(User::getEmail);
+    }
 
+    private BookingSnapshot toSnapshot(Booking b) {
+        // BE-MED-02: Do not trigger an extra SELECT on users table for every booking status lookup.
+        // Customer email is lazily fetched via findCustomerEmailByUserId() only when emitting PaymentConfirmedEvent.
         return new BookingSnapshot(
                 b.getId(),
                 b.getBookingReference(),
@@ -53,7 +58,7 @@ public class PaymentBookingPortAdapter implements PaymentBookingPort {
                 b.getExpiresAt(),
                 b.getTripId(),
                 b.getPhone(),
-                email,
+                null,
                 b.getSeatNumbers()
         );
     }

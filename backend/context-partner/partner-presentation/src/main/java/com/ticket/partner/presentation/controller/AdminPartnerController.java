@@ -8,6 +8,7 @@ import com.ticket.partner.domain.model.WithdrawalStatus;
 import com.ticket.partner.domain.port.PartnerIdentityPort;
 import com.ticket.shared.dto.ApiResponse;
 import com.ticket.shared.exception.ForbiddenException;
+import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
@@ -63,7 +64,7 @@ public class AdminPartnerController {
     @PostMapping("/partners/operators")
     public ResponseEntity<ApiResponse<OperatorResponse>> createOperator(
             Principal principal,
-            @RequestBody RegisterOperatorCommand cmd
+            @Valid @RequestBody RegisterOperatorCommand cmd
     ) {
         Long adminId = getAdminId(principal);
         OperatorResponse response = adminService.createOperatorByAdmin(cmd, adminId);
@@ -74,7 +75,7 @@ public class AdminPartnerController {
     public ResponseEntity<ApiResponse<OperatorResponse>> updateOperator(
             Principal principal,
             @PathVariable Long operatorId,
-            @RequestBody RegisterOperatorCommand cmd
+            @Valid @RequestBody RegisterOperatorCommand cmd
     ) {
         Long adminId = getAdminId(principal);
         OperatorResponse response = adminService.updateOperatorByAdmin(operatorId, cmd, adminId);
@@ -128,7 +129,7 @@ public class AdminPartnerController {
     @PutMapping("/partners/operators/{operatorId}/commission")
     public ResponseEntity<ApiResponse<OperatorResponse>> updateCustomCommission(
             @PathVariable Long operatorId,
-            @RequestBody UpdateCommissionCommand cmd
+            @Valid @RequestBody UpdateCommissionCommand cmd
     ) {
         OperatorResponse response = adminService.updateCommissionRate(operatorId, cmd.getCommissionRate());
         return ResponseEntity.ok(ApiResponse.ok(response));
@@ -136,7 +137,7 @@ public class AdminPartnerController {
 
     @PutMapping("/partners/commission/global")
     public ResponseEntity<ApiResponse<String>> updateGlobalCommission(
-            @RequestBody UpdateCommissionCommand cmd
+            @Valid @RequestBody UpdateCommissionCommand cmd
     ) {
         adminService.updateGlobalCommissionRate(cmd.getCommissionRate());
         return ResponseEntity.ok(ApiResponse.ok("Global commission rate updated to " + cmd.getCommissionRate() + "%"));
@@ -227,7 +228,7 @@ public class AdminPartnerController {
     @PostMapping("/partners/banners/platform")
     public ResponseEntity<ApiResponse<BannerResponse>> createPlatformBanner(
             Principal principal,
-            @RequestBody BannerCommand cmd
+            @Valid @RequestBody BannerCommand cmd
     ) {
         Long adminId = getAdminId(principal);
         BannerResponse response = adminService.createPlatformBanner(cmd, adminId);
@@ -238,7 +239,7 @@ public class AdminPartnerController {
     public ResponseEntity<ApiResponse<BannerResponse>> updateBanner(
             Principal principal,
             @PathVariable Long bannerId,
-            @RequestBody BannerCommand cmd
+            @Valid @RequestBody BannerCommand cmd
     ) {
         Long adminId = getAdminId(principal);
         BannerResponse response = adminService.updateBannerByAdmin(bannerId, cmd, adminId);

@@ -20,12 +20,13 @@ import com.ticket.shared.dto.PageResponse;
 import com.ticket.shared.exception.BusinessException;
 import com.ticket.shared.exception.EntityNotFoundException;
 import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
 import java.time.OffsetDateTime;
-import java.time.ZoneOffset;
+import java.time.ZoneId;
 import java.util.Collections;
 import java.util.List;
 import java.util.Set;
@@ -42,6 +43,10 @@ public class BookingQueryServiceImpl implements GetMyBookingsUseCase, GetBooking
     private final BookingTicketQrPort bookingTicketQrPort;
 
     private static final int MAX_PAGE_SIZE = 100;
+    private static final String DEFAULT_TIMEZONE = "Asia/Ho_Chi_Minh";
+
+    @Value("${app.timezone:Asia/Ho_Chi_Minh}")
+    private String appTimezone = DEFAULT_TIMEZONE;
 
     @Override
     public PageResponse<BookingResponse> execute(String authenticatedUsername, int page, int size) {
@@ -145,7 +150,7 @@ public class BookingQueryServiceImpl implements GetMyBookingsUseCase, GetBooking
         if (catalogSeatNumbers.isEmpty()) {
             return SeatAvailabilityResponse.builder()
                     .tripId(tripId)
-                    .serverTime(OffsetDateTime.now(ZoneOffset.ofHours(7)))
+                    .serverTime(OffsetDateTime.now(resolveZoneId()))
                     .seats(Collections.emptyList())
                     .build();
         }
@@ -170,9 +175,19 @@ public class BookingQueryServiceImpl implements GetMyBookingsUseCase, GetBooking
 
         return SeatAvailabilityResponse.builder()
                 .tripId(tripId)
-                .serverTime(OffsetDateTime.now(ZoneOffset.ofHours(7)))
+                .serverTime(OffsetDateTime.now(resolveZoneId()))
                 .seats(items)
                 .build();
+    }
+
+    private ZoneId resolveZoneId() {
+        try {
+            return (appTimezone != null && !appTimezone.isBlank())
+                    ? ZoneId.of(appTimezone.trim())
+                    : ZoneId.of(DEFAULT_TIMEZONE);
+        } catch (Exception ex) {
+            return ZoneId.of(DEFAULT_TIMEZONE);
+        }
     }
 
     private PageResponse<BookingResponse> mapPage(PageResponse<Booking> source) {

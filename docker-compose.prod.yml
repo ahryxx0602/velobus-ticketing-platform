@@ -121,10 +121,8 @@ services:
       - MAIL_FROM=${MAIL_FROM:-}
       - FIREBASE_ENABLED=${FIREBASE_ENABLED:-false}
       - FIREBASE_PROJECT_ID=${FIREBASE_PROJECT_ID:-}
-      - FIREBASE_CREDENTIALS_PATH=/app/firebase-service-account.json
+      - FIREBASE_CREDENTIALS_BASE64=${FIREBASE_CREDENTIALS_BASE64:-}
       - FIREBASE_STORAGE_BUCKET=${FIREBASE_STORAGE_BUCKET:-}
-    volumes:
-      - ./environment/firebase-service-account.json:/app/firebase-service-account.json:ro
     networks:
       - ticket-network
     healthcheck:

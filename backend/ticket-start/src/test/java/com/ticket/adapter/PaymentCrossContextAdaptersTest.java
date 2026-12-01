@@ -21,6 +21,7 @@ import java.util.Optional;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
@@ -59,6 +60,22 @@ class PaymentCrossContextAdaptersTest {
         assertThat(snapshot.get().id()).isEqualTo(101L);
         assertThat(snapshot.get().totalAmount()).isEqualByComparingTo(BigDecimal.valueOf(1500000));
         assertThat(snapshot.get().isHeld()).isTrue();
+        // BE-MED-02: Snapshot lookup must NOT trigger an eager SELECT on users table
+        assertThat(snapshot.get().customerEmail()).isNull();
+        verifyNoInteractions(userRepository);
+    }
+
+    @Test
+    void paymentBookingPortAdapter_findCustomerEmailByUserId_shouldFetchEmailLazily() {
+        User user = User.builder()
+                .id(5L)
+                .email("lazy.customer@velobus.vn")
+                .build();
+        when(userRepository.findById(5L)).thenReturn(Optional.of(user));
+
+        Optional<String> email = bookingPortAdapter.findCustomerEmailByUserId(5L);
+
+        assertThat(email).isPresent().contains("lazy.customer@velobus.vn");
     }
 
     @Test

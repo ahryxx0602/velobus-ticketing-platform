@@ -17,6 +17,14 @@ public interface PaymentBookingPort {
 
     Optional<BookingSnapshot> findBookingById(Long bookingId);
 
+    /**
+     * BE-MED-02: Lazy-fetch customer email only when emitting PaymentConfirmedEvent
+     * instead of querying the users table on every BookingSnapshot read.
+     */
+    default Optional<String> findCustomerEmailByUserId(Long userId) {
+        return Optional.empty();
+    }
+
     record BookingSnapshot(
             Long id,
             String bookingReference,

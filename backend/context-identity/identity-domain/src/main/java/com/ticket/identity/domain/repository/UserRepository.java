@@ -2,7 +2,9 @@ package com.ticket.identity.domain.repository;
 
 import com.ticket.identity.domain.model.User;
 import com.ticket.identity.domain.model.UserStatus;
+import java.util.Collections;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 public interface UserRepository {
@@ -16,4 +18,8 @@ public interface UserRepository {
     List<User> searchUsers(String keyword, String role, UserStatus status, int page, int size);
     long countUsers(String keyword, String role, UserStatus status);
     long countByRoleCode(String roleCode);
+
+    default Map<String, Long> countUsersGroupedByRoleCode() {
+        return Collections.emptyMap();
+    }
 }

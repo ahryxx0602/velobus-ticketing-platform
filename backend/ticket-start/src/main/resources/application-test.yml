@@ -22,6 +22,9 @@ spring:
       enabled: false
 
 app:
+  security:
+    rate-limit:
+      enabled: false
   seed:
     demo-users-enabled: ${APP_SEED_DEMO_USERS_ENABLED:true}
   notification:

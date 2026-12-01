@@ -27,4 +27,24 @@ public interface PartnerQueryService {
     BigDecimal getEffectiveCommissionRate(Long operatorId);
     BigDecimal getGlobalCommissionRate();
     Map<String, String> getAllSystemSettings();
+
+    default String getPlatformName() {
+        return "VeloBus";
+    }
+
+    default String getSupportHotline() {
+        return "1900-6067";
+    }
+
+    default int getSeatHoldTtlMinutes() {
+        return 10;
+    }
+
+    default int getTurnaroundBufferMinutes() {
+        return 30;
+    }
+
+    default int getEscrowSettlementDelayHours() {
+        return 2;
+    }
 }

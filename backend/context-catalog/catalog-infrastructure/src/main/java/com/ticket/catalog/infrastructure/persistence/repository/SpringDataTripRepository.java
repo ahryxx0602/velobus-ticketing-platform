@@ -68,6 +68,9 @@ public interface SpringDataTripRepository extends JpaRepository<TripJpaEntity, L
     @Query("UPDATE TripJpaEntity t SET t.settlementStatus = 'SETTLED' WHERE t.id = :tripId AND t.settlementStatus = 'UNSETTLED'")
     int markTripSettledIfUnsettled(@Param("tripId") Long tripId);
 
+    @Query(value = "SELECT settlement_status FROM trips WHERE id = :tripId FOR UPDATE", nativeQuery = true)
+    Optional<String> findSettlementStatusForUpdate(@Param("tripId") Long tripId);
+
     @Query(value = "SELECT t FROM TripJpaEntity t " +
            "JOIN FETCH t.departureStation " +
            "JOIN FETCH t.arrivalStation " +

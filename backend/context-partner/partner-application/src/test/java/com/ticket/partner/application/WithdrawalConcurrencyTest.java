@@ -76,8 +76,8 @@ class WithdrawalConcurrencyTest {
                 .version(1L)
                 .build();
 
-        when(withdrawalRepository.findById(withdrawalId)).thenReturn(Optional.of(sharedRequest));
-        when(walletRepository.findByOperatorId(operatorId)).thenReturn(Optional.of(sharedWallet));
+        when(withdrawalRepository.findByIdForUpdate(withdrawalId)).thenReturn(Optional.of(sharedRequest));
+        when(walletRepository.findByOperatorIdForUpdate(operatorId)).thenReturn(Optional.of(sharedWallet));
         when(withdrawalRepository.save(any(WithdrawalRequest.class))).thenAnswer(i -> i.getArgument(0));
         when(walletRepository.save(any(OperatorWallet.class))).thenAnswer(i -> i.getArgument(0));
 
@@ -150,8 +150,8 @@ class WithdrawalConcurrencyTest {
                 .version(1L)
                 .build();
 
-        when(withdrawalRepository.findById(withdrawalId)).thenReturn(Optional.of(sharedRequest));
-        when(walletRepository.findByOperatorId(operatorId)).thenReturn(Optional.of(sharedWallet));
+        when(withdrawalRepository.findByIdForUpdate(withdrawalId)).thenReturn(Optional.of(sharedRequest));
+        when(walletRepository.findByOperatorIdForUpdate(operatorId)).thenReturn(Optional.of(sharedWallet));
         when(withdrawalRepository.save(any(WithdrawalRequest.class))).thenAnswer(i -> i.getArgument(0));
         when(walletRepository.save(any(OperatorWallet.class))).thenAnswer(i -> i.getArgument(0));
 
@@ -220,8 +220,8 @@ class WithdrawalConcurrencyTest {
                 .version(1L)
                 .build();
 
-        when(withdrawalRepository.findById(withdrawalId)).thenReturn(Optional.of(sharedRequest));
-        when(walletRepository.findByOperatorId(operatorId)).thenReturn(Optional.of(sharedWallet));
+        when(withdrawalRepository.findByIdForUpdate(withdrawalId)).thenReturn(Optional.of(sharedRequest));
+        when(walletRepository.findByOperatorIdForUpdate(operatorId)).thenReturn(Optional.of(sharedWallet));
         when(withdrawalRepository.save(any(WithdrawalRequest.class))).thenAnswer(i -> i.getArgument(0));
         when(walletRepository.save(any(OperatorWallet.class))).thenAnswer(i -> i.getArgument(0));
 
@@ -290,9 +290,9 @@ class WithdrawalConcurrencyTest {
                 .status(WithdrawalStatus.PENDING)
                 .build();
 
-        when(walletRepository.findByOperatorId(operatorId)).thenReturn(Optional.of(wallet));
-        when(withdrawalRepository.findById(401L)).thenReturn(Optional.of(wdr1));
-        when(withdrawalRepository.findById(402L)).thenReturn(Optional.of(wdr2));
+        when(walletRepository.findByOperatorIdForUpdate(operatorId)).thenReturn(Optional.of(wallet));
+        when(withdrawalRepository.findByIdForUpdate(401L)).thenReturn(Optional.of(wdr1));
+        when(withdrawalRepository.findByIdForUpdate(402L)).thenReturn(Optional.of(wdr2));
         when(withdrawalRepository.save(any(WithdrawalRequest.class))).thenAnswer(i -> i.getArgument(0));
         when(walletRepository.save(any(OperatorWallet.class))).thenAnswer(i -> i.getArgument(0));
 
@@ -331,8 +331,8 @@ class WithdrawalConcurrencyTest {
                 .version(1L)
                 .build();
 
-        when(withdrawalRepository.findById(withdrawalId)).thenReturn(Optional.of(request));
-        when(walletRepository.findByOperatorId(operatorId)).thenReturn(Optional.of(wallet));
+        when(withdrawalRepository.findByIdForUpdate(withdrawalId)).thenReturn(Optional.of(request));
+        when(walletRepository.findByOperatorIdForUpdate(operatorId)).thenReturn(Optional.of(wallet));
         // Simulate concurrent modification triggering JPA optimistic lock failure
         when(walletRepository.save(any(OperatorWallet.class)))
                 .thenThrow(new OptimisticLockingFailureException("Wallet row modified by another transaction"));

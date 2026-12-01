@@ -12,7 +12,10 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Component;
 
+import java.util.Collections;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 @Component
@@ -79,6 +82,26 @@ public class UserRepositoryImpl implements UserRepository {
             return 0;
         }
         return jpaRepository.countByRoleCode(roleCode.trim().toUpperCase());
+    }
+
+    @Override
+    public Map<String, Long> countUsersGroupedByRoleCode() {
+        List<Object[]> rows = jpaRepository.countUsersGroupedByRoleCode();
+        if (rows == null || rows.isEmpty()) {
+            return Collections.emptyMap();
+        }
+        Map<String, Long> counts = new HashMap<>();
+        for (Object[] row : rows) {
+            if (row == null || row.length < 2 || row[0] == null || row[1] == null) {
+                continue;
+            }
+            String roleCode = row[0].toString().trim().toUpperCase();
+            if (!roleCode.isEmpty()) {
+                long count = ((Number) row[1]).longValue();
+                counts.merge(roleCode, count, Long::sum);
+            }
+        }
+        return counts;
     }
 
     private User toDomain(UserJpaEntity entity) {

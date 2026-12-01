@@ -27,6 +27,11 @@ public class OperatorWalletRepositoryImpl implements OperatorWalletRepository {
     }
 
     @Override
+    public Optional<OperatorWallet> findByOperatorIdForUpdate(Long operatorId) {
+        return repository.findByOperatorIdForUpdate(operatorId).map(PartnerEntityMapper::toDomain);
+    }
+
+    @Override
     public OperatorWallet save(OperatorWallet wallet) {
         OperatorWalletJpaEntity entity = PartnerEntityMapper.toEntity(wallet);
         OperatorWalletJpaEntity saved = repository.save(entity);

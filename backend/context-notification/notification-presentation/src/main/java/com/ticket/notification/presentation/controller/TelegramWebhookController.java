@@ -23,7 +23,7 @@ public class TelegramWebhookController {
     private final ProcessTelegramUpdateUseCase processTelegramUpdateUseCase;
 
     @Value("${app.notification.telegram.enabled:false}")
-    private boolean telegramEnabled = true;
+    private boolean telegramEnabled = false;
 
     @Value("${app.notification.telegram.webhook-secret:telegram_webhook_secret_key}")
     private String configuredSecret;

@@ -20,6 +20,11 @@ import java.util.Map;
 public class PartnerAdminServiceImpl implements PartnerAdminService {
 
     public static final String SETTING_COMMISSION_DEFAULT = "COMMISSION_RATE_DEFAULT";
+    public static final String SETTING_PLATFORM_NAME = "PLATFORM_NAME";
+    public static final String SETTING_SUPPORT_HOTLINE = "SUPPORT_HOTLINE";
+    public static final String SETTING_SEAT_HOLD_TTL_MINUTES = "SEAT_HOLD_TTL_MINUTES";
+    public static final String SETTING_TURNAROUND_BUFFER_MINUTES = "TURNAROUND_BUFFER_MINUTES";
+    public static final String SETTING_ESCROW_SETTLEMENT_DELAY_HOURS = "ESCROW_SETTLEMENT_DELAY_HOURS";
 
     private final BusOperatorRepository operatorRepository;
     private final OperatorWalletRepository walletRepository;
@@ -32,16 +37,58 @@ public class PartnerAdminServiceImpl implements PartnerAdminService {
     @Override
     @Transactional
     public OperatorResponse createOperatorByAdmin(RegisterOperatorCommand cmd, Long adminId) {
-        if (cmd.getTaxCode() != null && operatorRepository.existsByTaxCode(cmd.getTaxCode().trim())) {
-            throw new BusinessException("TAX_CODE_EXISTS", "Mã số thuế đối tác đã tồn tại: " + cmd.getTaxCode());
+        if (cmd == null) {
+            throw new BusinessException("INVALID_OPERATOR_DATA", "Operator data is required");
         }
+        String brandName = cmd.getBrandName() != null && !cmd.getBrandName().isBlank()
+                ? cmd.getBrandName().trim()
+                : (cmd.getBusinessName() != null ? cmd.getBusinessName().trim() : null);
+        if (brandName == null || brandName.isBlank()) {
+            throw new BusinessException("INVALID_OPERATOR_DATA", "Tên thương hiệu nhà xe là bắt buộc");
+        }
+        String businessName = cmd.getBusinessName() != null && !cmd.getBusinessName().isBlank()
+                ? cmd.getBusinessName().trim()
+                : brandName;
+        String taxCode = cmd.getTaxCode() != null && !cmd.getTaxCode().isBlank()
+                ? cmd.getTaxCode().trim()
+                : "TAX-" + java.util.UUID.randomUUID().toString().substring(0, 12).toUpperCase();
+
+        if (operatorRepository.existsByTaxCode(taxCode)) {
+            throw new BusinessException("TAX_CODE_EXISTS", "Mã số thuế đối tác đã tồn tại: " + taxCode);
+        }
+
+        String contactPhone = cmd.getContactPhone() != null && !cmd.getContactPhone().isBlank()
+                ? cmd.getContactPhone().trim()
+                : "0900000000";
+        String contactEmail = cmd.getContactEmail() != null && !cmd.getContactEmail().isBlank()
+                ? cmd.getContactEmail().trim()
+                : "partner@velobus.vn";
+
+        // BE-HIGH-02: Link to verified real userId (granting ROLE_OPERATOR) or provision a real ROLE_OPERATOR user
+        Long resolvedUserId;
+        boolean linkExistingUser = cmd.getUserId() != null;
+        if (linkExistingUser) {
+            if (!partnerIdentityPort.existsUserById(cmd.getUserId())) {
+                throw new BusinessException("USER_NOT_FOUND", "Không tìm thấy tài khoản người dùng với ID: " + cmd.getUserId());
+            }
+            if (operatorRepository.findByUserId(cmd.getUserId()).isPresent()) {
+                throw new BusinessException("OPERATOR_ALREADY_EXISTS", "Tài khoản người dùng đã được liên kết với một nhà xe khác");
+            }
+            resolvedUserId = cmd.getUserId();
+        } else {
+            resolvedUserId = partnerIdentityPort.provisionOperatorUser(taxCode, contactEmail, brandName, contactPhone);
+            if (resolvedUserId == null) {
+                throw new BusinessException("OPERATOR_USER_PROVISION_FAILED", "Không thể khởi tạo tài khoản người dùng cho nhà xe");
+            }
+        }
+
         BusOperator operator = BusOperator.builder()
-                .userId(adminId != null ? adminId + System.currentTimeMillis() % 100000 : System.currentTimeMillis() % 100000)
-                .businessName(cmd.getBusinessName() != null ? cmd.getBusinessName().trim() : cmd.getBrandName())
-                .brandName(cmd.getBrandName() != null ? cmd.getBrandName().trim() : cmd.getBusinessName())
-                .taxCode(cmd.getTaxCode() != null ? cmd.getTaxCode().trim() : "TAX-" + System.currentTimeMillis())
-                .contactPhone(cmd.getContactPhone() != null ? cmd.getContactPhone().trim() : "0900000000")
-                .contactEmail(cmd.getContactEmail() != null ? cmd.getContactEmail().trim() : "partner@velobus.vn")
+                .userId(resolvedUserId)
+                .businessName(businessName)
+                .brandName(brandName)
+                .taxCode(taxCode)
+                .contactPhone(contactPhone)
+                .contactEmail(contactEmail)
                 .logoUrl(cmd.getLogoUrl())
                 .description(cmd.getDescription())
                 .status(OperatorStatus.ACTIVE)
@@ -58,7 +105,11 @@ public class PartnerAdminServiceImpl implements PartnerAdminService {
                 .build();
         walletRepository.save(wallet);
 
-        log.info("Admin ID={} created operator ID={} ({})", adminId, saved.getId(), saved.getBrandName());
+        if (linkExistingUser) {
+            partnerIdentityPort.grantOperatorRole(resolvedUserId);
+        }
+
+        log.info("Admin ID={} created operator ID={} ({}) linked to real userId={}", adminId, saved.getId(), saved.getBrandName(), resolvedUserId);
         return PartnerMapper.toResponse(saved);
     }
 
@@ -191,10 +242,11 @@ public class PartnerAdminServiceImpl implements PartnerAdminService {
                 }
             } else {
                 String dbKey = switch (key) {
-                    case "platformName" -> "PLATFORM_NAME";
-                    case "seatHoldTtlMinutes" -> "SEAT_HOLD_TTL_MINUTES";
-                    case "turnaroundBufferMinutes" -> "TURNAROUND_BUFFER_MINUTES";
-                    case "escrowSettlementDelayHours" -> "ESCROW_SETTLEMENT_DELAY_HOURS";
+                    case "platformName" -> SETTING_PLATFORM_NAME;
+                    case "supportHotline" -> SETTING_SUPPORT_HOTLINE;
+                    case "seatHoldTtlMinutes" -> SETTING_SEAT_HOLD_TTL_MINUTES;
+                    case "turnaroundBufferMinutes" -> SETTING_TURNAROUND_BUFFER_MINUTES;
+                    case "escrowSettlementDelayHours" -> SETTING_ESCROW_SETTLEMENT_DELAY_HOURS;
                     default -> key.trim().toUpperCase();
                 };
                 SystemSetting setting = systemSettingRepository.findByKey(dbKey)
@@ -209,12 +261,14 @@ public class PartnerAdminServiceImpl implements PartnerAdminService {
     @Override
     @Transactional
     public WithdrawalResponse approveWithdrawal(Long withdrawalId, Long adminId, String note) {
-        WithdrawalRequest request = withdrawalRepository.findById(withdrawalId)
+        // BE-HIGH-01: Acquire pessimistic locks on both withdrawal request and operator wallet
+        WithdrawalRequest request = withdrawalRepository.findByIdForUpdate(withdrawalId)
                 .orElseThrow(() -> new BusinessException("WITHDRAWAL_NOT_FOUND", "Withdrawal request not found: " + withdrawalId));
 
-        OperatorWallet wallet = walletRepository.findByOperatorId(request.getOperatorId())
+        OperatorWallet wallet = walletRepository.findByOperatorIdForUpdate(request.getOperatorId())
                 .orElseThrow(() -> new BusinessException("WALLET_NOT_FOUND", "Operator wallet not found"));
 
+        BigDecimal balanceBefore = wallet.getAvailableBalance();
         request.approve(adminId, note);
         wallet.debitLocked(request.getAmount());
 
@@ -226,6 +280,7 @@ public class PartnerAdminServiceImpl implements PartnerAdminService {
                 .operatorId(request.getOperatorId())
                 .transactionType(WalletTransactionType.WITHDRAWAL_PAYOUT)
                 .netAmount(request.getAmount().negate())
+                .balanceBefore(balanceBefore)
                 .balanceAfter(wallet.getAvailableBalance())
                 .description("Approved withdrawal #" + request.getId() + ". Note: " + (note != null ? note : "None"))
                 .build();
@@ -238,12 +293,14 @@ public class PartnerAdminServiceImpl implements PartnerAdminService {
     @Override
     @Transactional
     public WithdrawalResponse rejectWithdrawal(Long withdrawalId, Long adminId, String reason) {
-        WithdrawalRequest request = withdrawalRepository.findById(withdrawalId)
+        // BE-HIGH-01: Acquire pessimistic locks on both withdrawal request and operator wallet
+        WithdrawalRequest request = withdrawalRepository.findByIdForUpdate(withdrawalId)
                 .orElseThrow(() -> new BusinessException("WITHDRAWAL_NOT_FOUND", "Withdrawal request not found: " + withdrawalId));
 
-        OperatorWallet wallet = walletRepository.findByOperatorId(request.getOperatorId())
+        OperatorWallet wallet = walletRepository.findByOperatorIdForUpdate(request.getOperatorId())
                 .orElseThrow(() -> new BusinessException("WALLET_NOT_FOUND", "Operator wallet not found"));
 
+        BigDecimal balanceBefore = wallet.getAvailableBalance();
         request.reject(adminId, reason);
         wallet.releaseLocked(request.getAmount());
 
@@ -255,6 +312,7 @@ public class PartnerAdminServiceImpl implements PartnerAdminService {
                 .operatorId(request.getOperatorId())
                 .transactionType(WalletTransactionType.WITHDRAWAL_REFUND)
                 .netAmount(request.getAmount())
+                .balanceBefore(balanceBefore)
                 .balanceAfter(wallet.getAvailableBalance())
                 .description("Rejected withdrawal #" + request.getId() + ". Reason: " + (reason != null ? reason : "None"))
                 .build();

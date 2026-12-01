@@ -58,7 +58,9 @@ CREATE TABLE IF NOT EXISTS trips (
     FOREIGN KEY (departure_station_id) REFERENCES stations(id),
     FOREIGN KEY (arrival_station_id) REFERENCES stations(id),
     INDEX idx_trip_operator (operator_id),
-    INDEX idx_trip_settlement (status, settlement_status, departure_time)
+    INDEX idx_trip_settlement (status, settlement_status, departure_time),
+    INDEX idx_trip_search (status, departure_time, departure_station_id, arrival_station_id),
+    INDEX idx_trip_vehicle_time (vehicle_id, departure_time, arrival_time)
 );
 
 CREATE TABLE IF NOT EXISTS seats (
@@ -249,6 +251,7 @@ CREATE TABLE IF NOT EXISTS wallet_transactions (
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     INDEX idx_wtx_operator (operator_id, created_at),
     INDEX idx_wtx_wallet (wallet_id),
+    INDEX idx_wtx_booking_type (booking_id, transaction_type),
     FOREIGN KEY (wallet_id) REFERENCES operator_wallets(id)
 );
 
