@@ -6,6 +6,9 @@ import com.ticket.notification.application.dto.TelegramInboundUpdateDto;
 import com.ticket.notification.application.service.NotificationCommandServiceImpl;
 import com.ticket.notification.domain.model.DeviceType;
 import com.ticket.notification.domain.model.Notification;
+import com.ticket.notification.domain.model.NotificationChannel;
+import com.ticket.notification.domain.model.NotificationStatus;
+import com.ticket.notification.domain.model.NotificationType;
 import com.ticket.notification.domain.model.TelegramAccountLink;
 import com.ticket.notification.domain.model.UserDeviceToken;
 import com.ticket.notification.domain.port.*;
@@ -231,5 +234,134 @@ class NotificationApplicationTest {
         service.execute(event);
 
         verify(telegramBotPort).sendAlertToAdmins(contains("CẢNH BÁO ĐỐI SOÁT"));
+    }
+
+    @Test
+    @DisplayName("BE-MED-04: Retry FAILED PAYMENT_SUCCESS email invokes sendETicketEmail with full template model & QR instead of plain sendHtmlEmail")
+    void testRetryFailedPaymentSuccessEmail_ShouldInvokeSendETicketEmailWithMetadata() {
+        Notification failedEmail = Notification.builder()
+                .id(50L)
+                .userId(1L)
+                .recipient("customer@example.com")
+                .channel(NotificationChannel.EMAIL)
+                .type(NotificationType.PAYMENT_SUCCESS)
+                .status(NotificationStatus.FAILED)
+                .subject("Vé Điện Tử - Đặt vé thành công #BKG_RETRY_01")
+                .content("Vé điện tử của bạn đã được xác nhận thanh toán.")
+                .metadataJson("{\"bookingReference\":\"BKG_RETRY_01\",\"passengerName\":\"Nguyen Van A\",\"totalAmount\":\"450000\",\"seatNumbers\":\"01A, 01B\",\"customerPhone\":\"0912345678\",\"tripId\":\"88\"}")
+                .idempotencyKey("email:pay:BKG_RETRY_01")
+                .retryCount(1)
+                .build();
+
+        when(notificationRepository.findFailedNotificationsForRetry(eq(3), any(LocalDateTime.class), eq(20)))
+                .thenReturn(List.of(failedEmail));
+        when(notificationCatalogPort.getTripDetails(88L)).thenReturn(Optional.of(
+                new NotificationCatalogPort.TripDetailsSnapshot(
+                        88L, "TRIP-88", "Bến xe Miền Đông", "Bến xe Đà Lạt",
+                        LocalDateTime.of(2026, 12, 20, 7, 30),
+                        LocalDateTime.of(2026, 12, 20, 14, 30),
+                        1L
+                )
+        ));
+
+        int retried = service.execute(3, 20);
+
+        assertEquals(1, retried);
+        assertEquals(NotificationStatus.SENT, failedEmail.getStatus());
+        verify(emailSenderPort).sendETicketEmail(
+                eq("customer@example.com"),
+                eq("Vé Điện Tử - Đặt vé thành công #BKG_RETRY_01"),
+                argThat(model ->
+                        "BKG_RETRY_01".equals(model.get("bookingReference")) &&
+                        "Nguyen Van A".equals(model.get("passengerName")) &&
+                        "01A, 01B".equals(model.get("seatNumbers")) &&
+                        Long.valueOf(88L).equals(model.get("tripId")) &&
+                        "Bến xe Miền Đông".equals(model.get("departureStation")) &&
+                        "Bến xe Đà Lạt".equals(model.get("arrivalStation"))
+                ),
+                eq("BKG_RETRY_01")
+        );
+        verify(emailSenderPort, never()).sendHtmlEmail(anyString(), anyString(), anyString());
+    }
+
+    @Test
+    @DisplayName("BE-MED-04: Retry FAILED PAYMENT_SUCCESS email without metadataJson recovers booking & trip details via NotificationBookingPort")
+    void testRetryFailedPaymentSuccessEmail_LegacyRowWithoutMetadata_ShouldRecoverViaBookingPort() {
+        Notification legacyFailedEmail = Notification.builder()
+                .id(51L)
+                .userId(2L)
+                .recipient("legacy@example.com")
+                .channel(NotificationChannel.EMAIL)
+                .type(NotificationType.PAYMENT_SUCCESS)
+                .status(NotificationStatus.FAILED)
+                .subject("Vé Điện Tử - Đặt vé thành công #BKG_LEGACY_99")
+                .content("Vé điện tử của bạn đã được xác nhận thanh toán.")
+                .metadataJson(null)
+                .idempotencyKey("email:pay:BKG_LEGACY_99")
+                .retryCount(1)
+                .build();
+
+        when(notificationRepository.findFailedNotificationsForRetry(eq(3), any(LocalDateTime.class), eq(20)))
+                .thenReturn(List.of(legacyFailedEmail));
+        when(notificationBookingPort.getBookingDetails("BKG_LEGACY_99")).thenReturn(Optional.of(
+                new NotificationBookingPort.BookingDetailsSnapshot(
+                        99L, "BKG_LEGACY_99", 2L, 77L, "CONFIRMED",
+                        BigDecimal.valueOf(320000), "0988777666", LocalDateTime.now(), List.of("02A")
+                )
+        ));
+        when(notificationIdentityPort.getUserProfile(2L)).thenReturn(Optional.of(
+                new NotificationIdentityPort.UserProfileSnapshot(2L, "cust2", "legacy@example.com", "Tran Thi B", "0988777666", "ROLE_CUSTOMER", false)
+        ));
+        when(notificationCatalogPort.getTripDetails(77L)).thenReturn(Optional.empty());
+
+        int retried = service.execute(3, 20);
+
+        assertEquals(1, retried);
+        verify(emailSenderPort).sendETicketEmail(
+                eq("legacy@example.com"),
+                eq("Vé Điện Tử - Đặt vé thành công #BKG_LEGACY_99"),
+                argThat(model ->
+                        "BKG_LEGACY_99".equals(model.get("bookingReference")) &&
+                        "Tran Thi B".equals(model.get("passengerName")) &&
+                        "02A".equals(model.get("seatNumbers")) &&
+                        Long.valueOf(77L).equals(model.get("tripId"))
+                ),
+                eq("BKG_LEGACY_99")
+        );
+        verify(emailSenderPort, never()).sendHtmlEmail(anyString(), anyString(), anyString());
+    }
+
+    @Test
+    @DisplayName("BE-MED-04: Retry FAILED FCM_PUSH notification dispatches multicast push and cleans up invalid tokens")
+    void testRetryFailedFcmPushNotification_ShouldSendMulticastAndCleanupInvalidTokens() {
+        Notification failedFcm = Notification.builder()
+                .id(52L)
+                .userId(3L)
+                .recipient("old-fcm-tok")
+                .channel(NotificationChannel.FCM_PUSH)
+                .type(NotificationType.PAYMENT_SUCCESS)
+                .status(NotificationStatus.FAILED)
+                .subject("Thanh toán thành công!")
+                .content("Vé #BKG_FCM_01 của bạn đã được xác nhận.")
+                .metadataJson("{\"bookingReference\":\"BKG_FCM_01\",\"type\":\"PAYMENT_SUCCESS\",\"title\":\"Thanh toán vé thành công!\",\"body\":\"Đơn vé #BKG_FCM_01 đã thanh toán.\"}")
+                .idempotencyKey("fcm:pay:BKG_FCM_01")
+                .retryCount(1)
+                .build();
+
+        when(notificationRepository.findFailedNotificationsForRetry(eq(3), any(LocalDateTime.class), eq(20)))
+                .thenReturn(List.of(failedFcm));
+        when(userDeviceTokenRepository.findByUserId(3L)).thenReturn(List.of(
+                UserDeviceToken.builder().userId(3L).fcmToken("active-tok-1").deviceType(DeviceType.WEB).build(),
+                UserDeviceToken.builder().userId(3L).fcmToken("stale-tok-2").deviceType(DeviceType.ANDROID).build()
+        ));
+        when(pushNotificationPort.sendMulticast(eq(List.of("active-tok-1", "stale-tok-2")), eq("Thanh toán vé thành công!"), eq("Đơn vé #BKG_FCM_01 đã thanh toán."), anyMap()))
+                .thenReturn(List.of("stale-tok-2"));
+
+        int retried = service.execute(3, 20);
+
+        assertEquals(1, retried);
+        assertEquals(NotificationStatus.SENT, failedFcm.getStatus());
+        verify(userDeviceTokenRepository).deleteByFcmTokens(List.of("stale-tok-2"));
+        verify(notificationRepository).save(failedFcm);
     }
 }

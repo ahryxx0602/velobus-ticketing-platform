@@ -139,10 +139,13 @@ public class AuthServiceImpl implements LoginUseCase, RegisterUseCase, GetCurren
             }
         }
 
+        long configuredExpiration = tokenProvider.getExpirationMs();
+        long expiresIn = configuredExpiration > 0 ? configuredExpiration : 86400000L;
+
         return AuthResponse.builder()
                 .accessToken(token)
                 .tokenType(issueNewToken ? "Bearer" : null)
-                .expiresIn(issueNewToken ? 86400000L : null)
+                .expiresIn(issueNewToken ? expiresIn : null)
                 .username(user.getUsername())
                 .role(baseRole)
                 .customRole(customRole)

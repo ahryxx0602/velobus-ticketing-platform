@@ -8,6 +8,7 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
+import java.util.List;
 import java.util.Optional;
 
 @Repository
@@ -32,4 +33,7 @@ public interface SpringDataUserRepository extends JpaRepository<UserJpaEntity, L
 
     @Query("SELECT COUNT(u) FROM UserJpaEntity u WHERE u.customRoleCode = :roleCode OR (u.customRoleCode IS NULL AND u.role = :roleCode)")
     long countByRoleCode(@Param("roleCode") String roleCode);
+
+    @Query("SELECT COALESCE(u.customRoleCode, u.role), COUNT(u) FROM UserJpaEntity u GROUP BY COALESCE(u.customRoleCode, u.role)")
+    List<Object[]> countUsersGroupedByRoleCode();
 }

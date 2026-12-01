@@ -178,5 +178,18 @@ class BookingQueryServiceImplTest {
         assertThat(statusBySeat.get("A04")).isEqualTo("SOLD");
         // A05: in both DB confirmed AND Redis -> SOLD (Precedence SOLD > HELD)
         assertThat(statusBySeat.get("A05")).isEqualTo("SOLD");
+        // BE-LOW-01: Default timezone is Asia/Ho_Chi_Minh (+07:00)
+        assertThat(response.getServerTime().getOffset()).isEqualTo(java.time.ZoneOffset.ofHours(7));
+    }
+
+    @Test
+    void getSeatAvailability_whenCustomAppTimezoneConfigured_shouldUseConfiguredZoneOffset() {
+        org.springframework.test.util.ReflectionTestUtils.setField(queryService, "appTimezone", "UTC");
+        CatalogTripPort.TripSnapshot emptySnapshot = new CatalogTripPort.TripSnapshot(101L, true, Collections.emptyMap());
+        when(catalogTripPort.findTripWithSeats(101L)).thenReturn(Optional.of(emptySnapshot));
+
+        SeatAvailabilityResponse response = queryService.execute(101L);
+
+        assertThat(response.getServerTime().getOffset()).isEqualTo(java.time.ZoneOffset.UTC);
     }
 }

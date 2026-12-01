@@ -23,6 +23,11 @@ import java.util.stream.Collectors;
 public class PartnerQueryServiceImpl implements PartnerQueryService {
 
     public static final BigDecimal DEFAULT_GLOBAL_COMMISSION = BigDecimal.valueOf(10.0);
+    public static final String DEFAULT_PLATFORM_NAME = "VeloBus";
+    public static final String DEFAULT_SUPPORT_HOTLINE = "1900-6067";
+    public static final int DEFAULT_SEAT_HOLD_TTL_MINUTES = 10;
+    public static final int DEFAULT_TURNAROUND_BUFFER_MINUTES = 30;
+    public static final int DEFAULT_ESCROW_SETTLEMENT_DELAY_HOURS = 2;
 
     private final BusOperatorRepository operatorRepository;
     private final VehicleRepository vehicleRepository;
@@ -177,17 +182,64 @@ public class PartnerQueryServiceImpl implements PartnerQueryService {
     }
 
     @Override
+    public String getPlatformName() {
+        return systemSettingRepository.findByKey(PartnerAdminServiceImpl.SETTING_PLATFORM_NAME)
+                .map(SystemSetting::getSettingValue)
+                .filter(v -> v != null && !v.isBlank())
+                .map(String::trim)
+                .orElse(DEFAULT_PLATFORM_NAME);
+    }
+
+    @Override
+    public String getSupportHotline() {
+        return systemSettingRepository.findByKey(PartnerAdminServiceImpl.SETTING_SUPPORT_HOTLINE)
+                .map(SystemSetting::getSettingValue)
+                .filter(v -> v != null && !v.isBlank())
+                .map(String::trim)
+                .orElse(DEFAULT_SUPPORT_HOTLINE);
+    }
+
+    @Override
+    public int getSeatHoldTtlMinutes() {
+        return readIntSetting(PartnerAdminServiceImpl.SETTING_SEAT_HOLD_TTL_MINUTES, DEFAULT_SEAT_HOLD_TTL_MINUTES, 1);
+    }
+
+    @Override
+    public int getTurnaroundBufferMinutes() {
+        return readIntSetting(PartnerAdminServiceImpl.SETTING_TURNAROUND_BUFFER_MINUTES, DEFAULT_TURNAROUND_BUFFER_MINUTES, 0);
+    }
+
+    @Override
+    public int getEscrowSettlementDelayHours() {
+        return readIntSetting(PartnerAdminServiceImpl.SETTING_ESCROW_SETTLEMENT_DELAY_HOURS, DEFAULT_ESCROW_SETTLEMENT_DELAY_HOURS, 0);
+    }
+
+    private int readIntSetting(String key, int defaultValue, int minAllowed) {
+        return systemSettingRepository.findByKey(key)
+                .map(SystemSetting::getSettingValue)
+                .map(val -> {
+                    if (val == null || val.isBlank()) {
+                        return defaultValue;
+                    }
+                    try {
+                        int parsed = Integer.parseInt(val.trim());
+                        return parsed >= minAllowed ? parsed : defaultValue;
+                    } catch (NumberFormatException ex) {
+                        return defaultValue;
+                    }
+                })
+                .orElse(defaultValue);
+    }
+
+    @Override
     public Map<String, String> getAllSystemSettings() {
         Map<String, String> settings = new LinkedHashMap<>();
-        settings.put("platformName", systemSettingRepository.findByKey("PLATFORM_NAME")
-                .map(SystemSetting::getSettingValue).orElse("VeloBus - Sàn Vé Xe Khách Cao Cấp"));
+        settings.put("platformName", getPlatformName());
+        settings.put("supportHotline", getSupportHotline());
         settings.put("defaultCommissionRate", getGlobalCommissionRate().toPlainString());
-        settings.put("seatHoldTtlMinutes", systemSettingRepository.findByKey("SEAT_HOLD_TTL_MINUTES")
-                .map(SystemSetting::getSettingValue).orElse("10"));
-        settings.put("turnaroundBufferMinutes", systemSettingRepository.findByKey("TURNAROUND_BUFFER_MINUTES")
-                .map(SystemSetting::getSettingValue).orElse("30"));
-        settings.put("escrowSettlementDelayHours", systemSettingRepository.findByKey("ESCROW_SETTLEMENT_DELAY_HOURS")
-                .map(SystemSetting::getSettingValue).orElse("2"));
+        settings.put("seatHoldTtlMinutes", String.valueOf(getSeatHoldTtlMinutes()));
+        settings.put("turnaroundBufferMinutes", String.valueOf(getTurnaroundBufferMinutes()));
+        settings.put("escrowSettlementDelayHours", String.valueOf(getEscrowSettlementDelayHours()));
         return settings;
     }
 

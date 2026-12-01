@@ -1,13 +1,24 @@
 package com.ticket.adapter;
 
 import com.ticket.booking.infrastructure.persistence.repository.SpringDataBookingRepository;
+import com.ticket.catalog.domain.model.Station;
+import com.ticket.catalog.domain.model.TransportType;
+import com.ticket.catalog.domain.model.Trip;
+import com.ticket.catalog.domain.model.TripStatus;
+import com.ticket.catalog.domain.repository.StationRepository;
+import com.ticket.catalog.domain.repository.TripRepository;
+import com.ticket.catalog.infrastructure.cache.TripRedisCacheService;
 import com.ticket.catalog.infrastructure.persistence.entity.TripJpaEntity;
 import com.ticket.catalog.infrastructure.persistence.repository.SpringDataTripRepository;
 import com.ticket.partner.domain.port.PartnerCatalogPort;
 import com.ticket.partner.domain.port.UnsettledTripDto;
+import com.ticket.shared.exception.BusinessException;
+import com.ticket.shared.exception.EntityNotFoundException;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
@@ -20,6 +31,9 @@ public class PartnerCatalogPortAdapter implements PartnerCatalogPort {
 
     private final SpringDataTripRepository tripRepository;
     private final SpringDataBookingRepository bookingRepository;
+    private final TripRepository domainTripRepository;
+    private final StationRepository stationRepository;
+    private final TripRedisCacheService tripRedisCacheService;
 
     @Override
     public boolean checkVehicleScheduleOverlap(Long vehicleId, LocalDateTime start, LocalDateTime end, Long excludeTripId) {
@@ -36,10 +50,13 @@ public class PartnerCatalogPortAdapter implements PartnerCatalogPort {
     }
 
     @Override
+    @Transactional
     public boolean isTripSettled(Long tripId) {
         if (tripId == null) return false;
-        return tripRepository.findById(tripId)
-                .map(t -> "SETTLED".equalsIgnoreCase(t.getSettlementStatus()))
+        // Current Read (SELECT ... FOR UPDATE) bypasses Hibernate L1 cache and InnoDB REPEATABLE READ snapshot
+        // while serializing cleanly with EscrowSettlementScheduler.markTripSettledIfUnsettled (lock order: OperatorWallet -> trips).
+        return tripRepository.findSettlementStatusForUpdate(tripId)
+                .map("SETTLED"::equalsIgnoreCase)
                 .orElse(false);
     }
 
@@ -74,26 +91,56 @@ public class PartnerCatalogPortAdapter implements PartnerCatalogPort {
 
     @Override
     @Transactional
-    public Long createPartnerTrip(Long operatorId, Long vehicleId, String tripCode, Long departureStationId, Long arrivalStationId, LocalDateTime departureTime, LocalDateTime arrivalTime, BigDecimal basePrice, int totalSeats) {
-        TripJpaEntity entity = new TripJpaEntity();
-        entity.setTripCode(tripCode);
-        entity.setOperatorId(operatorId);
-        entity.setVehicleId(vehicleId);
-        var depStation = new com.ticket.catalog.infrastructure.persistence.entity.StationJpaEntity();
-        depStation.setId(departureStationId);
-        entity.setDepartureStation(depStation);
-        var arrStation = new com.ticket.catalog.infrastructure.persistence.entity.StationJpaEntity();
-        arrStation.setId(arrivalStationId);
-        entity.setArrivalStation(arrStation);
-        entity.setDepartureTime(departureTime);
-        entity.setArrivalTime(arrivalTime);
-        entity.setTransportType(com.ticket.catalog.domain.model.TransportType.BUS);
-        entity.setTotalSeats(totalSeats);
-        entity.setBasePrice(basePrice);
-        entity.setStatus(com.ticket.catalog.domain.model.TripStatus.SCHEDULED);
-        entity.setSettlementStatus("UNSETTLED");
-        TripJpaEntity saved = tripRepository.save(entity);
+    public Long createPartnerTrip(Long operatorId, Long vehicleId, String tripCode,
+                                  Long departureStationId, Long arrivalStationId,
+                                  LocalDateTime departureTime, LocalDateTime arrivalTime,
+                                  BigDecimal basePrice, int seatRows, int seatsPerRow, int vipRows) {
+        if (tripCode == null || tripCode.isBlank()) {
+            throw new BusinessException("INVALID_TRIP_CODE", "Trip code cannot be blank");
+        }
+        String normalizedTripCode = tripCode.trim().toUpperCase();
+        if (domainTripRepository.existsByTripCode(normalizedTripCode)) {
+            throw new BusinessException("TRIP_CODE_EXISTS", "Trip code already exists: " + normalizedTripCode);
+        }
+
+        Station departureStation = stationRepository.findById(departureStationId)
+                .orElseThrow(() -> new EntityNotFoundException("Station", departureStationId));
+        Station arrivalStation = stationRepository.findById(arrivalStationId)
+                .orElseThrow(() -> new EntityNotFoundException("Station", arrivalStationId));
+
+        Trip trip = Trip.builder()
+                .tripCode(normalizedTripCode)
+                .operatorId(operatorId)
+                .vehicleId(vehicleId)
+                .departureStation(departureStation)
+                .arrivalStation(arrivalStation)
+                .departureTime(departureTime)
+                .arrivalTime(arrivalTime)
+                .transportType(TransportType.BUS)
+                .basePrice(basePrice)
+                .status(TripStatus.SCHEDULED)
+                .settlementStatus("UNSETTLED")
+                .build();
+
+        trip.validateScheduleAndRoute();
+        trip.generateSeatMatrix(seatRows, seatsPerRow, vipRows);
+
+        Trip saved = domainTripRepository.save(trip);
+        triggerPostCommitCacheEviction();
         return saved.getId();
+    }
+
+    private void triggerPostCommitCacheEviction() {
+        if (TransactionSynchronizationManager.isSynchronizationActive()) {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCommit() {
+                    tripRedisCacheService.evictAllSearchCaches();
+                }
+            });
+        } else {
+            tripRedisCacheService.evictAllSearchCaches();
+        }
     }
 
     @Override

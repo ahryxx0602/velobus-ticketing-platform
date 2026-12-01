@@ -169,4 +169,33 @@ class PartnerControllerTest {
                 .andExpect(jsonPath("$.data.items[0].tripCode").value("HN-DN-01"))
                 .andExpect(jsonPath("$.data.totalElements").value(1));
     }
+
+    @Test
+    @DisplayName("BE-HIGH-03: POST /api/v1/partners/wallet/withdraw rejects invalid payload with 400 Bad Request")
+    void testRequestWithdrawalValidationRejectsInvalidBody() throws Exception {
+        String invalidJson = """
+                {
+                    "amount": -100,
+                    "bankName": "",
+                    "accountNumber": "",
+                    "accountHolderName": ""
+                }
+                """;
+
+        mockMvc.perform(post("/api/v1/partners/wallet/withdraw")
+                        .principal(mockPrincipal)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(invalidJson))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    @DisplayName("BE-HIGH-03: POST /api/v1/partners/trips rejects missing required fields with 400 Bad Request")
+    void testCreateTripValidationRejectsMissingFields() throws Exception {
+        mockMvc.perform(post("/api/v1/partners/trips")
+                        .principal(mockPrincipal)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"tripCode\":\"\"}"))
+                .andExpect(status().isBadRequest());
+    }
 }

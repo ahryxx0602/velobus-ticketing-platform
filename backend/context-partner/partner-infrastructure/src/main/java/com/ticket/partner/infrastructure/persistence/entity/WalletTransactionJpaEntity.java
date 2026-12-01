@@ -9,7 +9,11 @@ import java.math.BigDecimal;
 import java.time.LocalDateTime;
 
 @Entity
-@Table(name = "wallet_transactions")
+@Table(name = "wallet_transactions", indexes = {
+        @Index(name = "idx_wtx_operator", columnList = "operator_id, created_at"),
+        @Index(name = "idx_wtx_wallet", columnList = "wallet_id"),
+        @Index(name = "idx_wtx_booking_type", columnList = "booking_id, transaction_type")
+})
 @Getter
 @Setter
 @Builder

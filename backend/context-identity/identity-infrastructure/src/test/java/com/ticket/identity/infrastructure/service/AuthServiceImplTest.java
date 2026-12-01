@@ -194,4 +194,21 @@ class AuthServiceImplTest {
         assertThat(profileResp.getCustomRole()).isEqualTo("ROLE_ACCOUNTANT");
         assertThat(profileResp.getPermissions()).containsExactly("PAYMENT_REPORT_VIEW", "WITHDRAWAL_VIEW");
     }
+
+    @Test
+    @DisplayName("BE-LOW-01: login returns configured expiresIn from JwtTokenProvider.getExpirationMs()")
+    void login_ShouldUseConfiguredJwtExpirationMs() {
+        when(userRepository.findByUsername("customer1")).thenReturn(Optional.of(activeUser));
+        when(passwordEncoder.matches("raw_password", "hashed_password")).thenReturn(true);
+        when(tokenProvider.generateToken("customer1", "ROLE_CUSTOMER")).thenReturn("jwt_custom_ttl");
+        when(tokenProvider.getExpirationMs()).thenReturn(3600000L);
+
+        AuthRequest request = new AuthRequest();
+        request.setUsername("customer1");
+        request.setPassword("raw_password");
+
+        AuthResponse response = authService.execute(request);
+
+        assertThat(response.getExpiresIn()).isEqualTo(3600000L);
+    }
 }

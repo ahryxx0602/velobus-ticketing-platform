@@ -274,7 +274,9 @@ public class PaymentServiceImpl implements CreatePaymentUseCase, HandlePaymentCa
             String bkgRef = optBooking.map(PaymentBookingPort.BookingSnapshot::bookingReference).orElse("BKG_" + payment.getBookingId());
             Long userId = optBooking.map(PaymentBookingPort.BookingSnapshot::userId).orElse(null);
             Long tripId = optBooking.map(PaymentBookingPort.BookingSnapshot::tripId).orElse(null);
-            String customerEmail = optBooking.map(PaymentBookingPort.BookingSnapshot::customerEmail).orElse(null);
+            String customerEmail = optBooking.map(PaymentBookingPort.BookingSnapshot::customerEmail)
+                    .filter(email -> !email.isBlank())
+                    .orElseGet(() -> userId != null ? paymentBookingPort.findCustomerEmailByUserId(userId).orElse(null) : null);
             String customerPhone = optBooking.map(PaymentBookingPort.BookingSnapshot::phone).orElse(null);
             List<String> seatNumbers = optBooking.map(PaymentBookingPort.BookingSnapshot::seatNumbers).orElse(List.of());
 

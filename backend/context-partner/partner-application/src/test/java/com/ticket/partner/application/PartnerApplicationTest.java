@@ -7,12 +7,14 @@ import com.ticket.partner.application.service.PartnerCommandServiceImpl;
 import com.ticket.partner.application.service.PartnerQueryServiceImpl;
 import com.ticket.partner.domain.model.*;
 import com.ticket.partner.domain.port.*;
+import com.ticket.shared.event.BookingRefundedEvent;
 import com.ticket.shared.event.PaymentConfirmedEvent;
 import com.ticket.shared.exception.BusinessException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
@@ -61,7 +63,7 @@ class PartnerApplicationTest {
         commandService = new PartnerCommandServiceImpl(
                 operatorRepository, vehicleRepository, driverRepository,
                 walletRepository, transactionRepository, withdrawalRepository, bannerRepository,
-                partnerCatalogPort
+                partnerCatalogPort, systemSettingRepository
         );
         adminService = new PartnerAdminServiceImpl(
                 operatorRepository, walletRepository, transactionRepository,
@@ -158,7 +160,7 @@ class PartnerApplicationTest {
                 .lockedBalance(BigDecimal.ZERO)
                 .debtBalance(BigDecimal.ZERO)
                 .build();
-        when(walletRepository.findByOperatorId(1L)).thenReturn(Optional.of(wallet));
+        when(walletRepository.findByOperatorIdForUpdate(1L)).thenReturn(Optional.of(wallet));
 
         WithdrawalCommand cmd = WithdrawalCommand.builder()
                 .amount(BigDecimal.valueOf(400000))
@@ -299,16 +301,159 @@ class PartnerApplicationTest {
 
         assertThrows(BusinessException.class, () -> commandService.createTrip(10L, cmd));
 
-        // Case 2: No overlap -> Success creates trip
+        // Case 2: No overlap -> Success creates trip passing Vehicle seat matrix (10x4, 2 VIP rows)
         when(partnerCatalogPort.checkVehicleScheduleOverlap(eq(5L), any(), any(), isNull()))
                 .thenReturn(false);
-        when(partnerCatalogPort.createPartnerTrip(eq(1L), eq(5L), eq("FUTA-SGN-DL"), eq(1L), eq(2L), eq(dep), eq(arr), eq(BigDecimal.valueOf(250000)), eq(34)))
+        when(partnerCatalogPort.createPartnerTrip(eq(1L), eq(5L), eq("FUTA-SGN-DL"), eq(1L), eq(2L), eq(dep), eq(arr), eq(BigDecimal.valueOf(250000)), eq(10), eq(4), eq(2)))
                 .thenReturn(999L);
 
         PartnerTripResponse resp = commandService.createTrip(10L, cmd);
         assertNotNull(resp);
         assertEquals(999L, resp.getId());
         assertEquals("FUTA-SGN-DL", resp.getTripCode());
+    }
+
+    @Test
+    @DisplayName("BE-HIGH-03: createTrip rejects blank tripCode, identical stations, and non-positive basePrice")
+    void testCreateTripValidationGuards() {
+        BusOperator op = BusOperator.builder().id(1L).userId(10L).status(OperatorStatus.ACTIVE).build();
+        when(operatorRepository.findByUserId(10L)).thenReturn(Optional.of(op));
+
+        LocalDateTime dep = LocalDateTime.now().plusDays(1);
+        LocalDateTime arr = dep.plusHours(4);
+
+        // Blank tripCode
+        CreatePartnerTripCommand blankCode = CreatePartnerTripCommand.builder()
+                .tripCode("   ").vehicleId(5L).departureStationId(1L).arrivalStationId(2L)
+                .departureTime(dep).arrivalTime(arr).basePrice(BigDecimal.valueOf(200000)).build();
+        BusinessException ex1 = assertThrows(BusinessException.class, () -> commandService.createTrip(10L, blankCode));
+        assertEquals("INVALID_TRIP_CODE", ex1.getCode());
+
+        // Same departure and arrival station
+        CreatePartnerTripCommand sameStation = CreatePartnerTripCommand.builder()
+                .tripCode("TRIP-1").vehicleId(5L).departureStationId(1L).arrivalStationId(1L)
+                .departureTime(dep).arrivalTime(arr).basePrice(BigDecimal.valueOf(200000)).build();
+        BusinessException ex2 = assertThrows(BusinessException.class, () -> commandService.createTrip(10L, sameStation));
+        assertEquals("INVALID_TRIP_ROUTE", ex2.getCode());
+
+        // Non-positive basePrice
+        CreatePartnerTripCommand zeroPrice = CreatePartnerTripCommand.builder()
+                .tripCode("TRIP-1").vehicleId(5L).departureStationId(1L).arrivalStationId(2L)
+                .departureTime(dep).arrivalTime(arr).basePrice(BigDecimal.ZERO).build();
+        BusinessException ex3 = assertThrows(BusinessException.class, () -> commandService.createTrip(10L, zeroPrice));
+        assertEquals("INVALID_BASE_PRICE", ex3.getCode());
+    }
+
+    @Test
+    @DisplayName("BE-CRIT-02: onBookingRefunded enforces idempotency, uses historical commission rate, and logs balanceBefore")
+    void testOnBookingRefundedIdempotencyAndHistoricalCommission() {
+        Long tripId = 200L;
+        Long bookingId = 501L;
+        Long operatorId = 1L;
+
+        when(partnerCatalogPort.findOperatorIdByTripId(tripId)).thenReturn(Optional.of(operatorId));
+        when(partnerCatalogPort.isTripSettled(tripId)).thenReturn(false);
+        when(transactionRepository.existsByBookingIdAndTransactionType(bookingId, WalletTransactionType.REFUND_REVERSAL))
+                .thenReturn(false, true); // 1st call proceeds, 2nd call ignored
+
+        // Original purchase had 10% commission rate even though operator rate may have changed later
+        WalletTransaction originalCredit = WalletTransaction.builder()
+                .bookingId(bookingId)
+                .tripId(tripId)
+                .transactionType(WalletTransactionType.TICKET_ESCROW_CREDIT)
+                .grossAmount(BigDecimal.valueOf(1000000))
+                .commissionRate(BigDecimal.valueOf(10.0))
+                .commissionAmount(BigDecimal.valueOf(100000))
+                .netAmount(BigDecimal.valueOf(900000))
+                .build();
+        when(transactionRepository.findByBookingIdAndTransactionType(bookingId, WalletTransactionType.TICKET_ESCROW_CREDIT))
+                .thenReturn(Optional.of(originalCredit));
+
+        OperatorWallet wallet = OperatorWallet.builder()
+                .id(10L)
+                .operatorId(operatorId)
+                .pendingSettlementBalance(BigDecimal.valueOf(900000))
+                .availableBalance(BigDecimal.valueOf(250000))
+                .debtBalance(BigDecimal.ZERO)
+                .build();
+        when(walletRepository.findByOperatorIdForUpdate(operatorId)).thenReturn(Optional.of(wallet));
+
+        BookingRefundedEvent event = new BookingRefundedEvent(
+                "evt-ref-1", bookingId, "BKG-501", tripId,
+                BigDecimal.valueOf(500000), 50, "Partial refund 50%", Instant.now()
+        );
+
+        // First call: deducts 500,000 - 10% = 450,000 from pendingSettlementBalance
+        paymentEventListener.onBookingRefunded(event);
+        assertEquals(BigDecimal.valueOf(450000), wallet.getPendingSettlementBalance());
+
+        ArgumentCaptor<WalletTransaction> txCaptor = ArgumentCaptor.forClass(WalletTransaction.class);
+        verify(transactionRepository, times(1)).save(txCaptor.capture());
+        WalletTransaction savedTx = txCaptor.getValue();
+        assertEquals(WalletTransactionType.REFUND_REVERSAL, savedTx.getTransactionType());
+        assertEquals(BigDecimal.valueOf(10.0), savedTx.getCommissionRate());
+        assertEquals(BigDecimal.valueOf(-450000), savedTx.getNetAmount());
+        assertEquals(BigDecimal.valueOf(250000), savedTx.getBalanceBefore());
+        assertEquals(BigDecimal.valueOf(250000), savedTx.getBalanceAfter());
+
+        // Second call (duplicate event): ignored completely by idempotency guard
+        paymentEventListener.onBookingRefunded(event);
+        assertEquals(BigDecimal.valueOf(450000), wallet.getPendingSettlementBalance());
+        verify(walletRepository, times(1)).save(wallet);
+        verify(transactionRepository, times(1)).save(any(WalletTransaction.class));
+    }
+
+    @Test
+    @DisplayName("BE-HIGH-02: createOperatorByAdmin links verified userId or provisions real ROLE_OPERATOR user")
+    void testCreateOperatorByAdminUserLinkAndProvisioning() {
+        // Case 1: Explicit userId provided -> verifies user exists and grants ROLE_OPERATOR
+        RegisterOperatorCommand cmdWithUser = RegisterOperatorCommand.builder()
+                .userId(77L)
+                .businessName("Sao Viet Co")
+                .brandName("Sao Viet")
+                .taxCode("0101234567")
+                .contactPhone("0901234567")
+                .contactEmail("saoviet@velobus.vn")
+                .build();
+        when(operatorRepository.existsByTaxCode("0101234567")).thenReturn(false);
+        when(partnerIdentityPort.existsUserById(77L)).thenReturn(true);
+        when(operatorRepository.findByUserId(77L)).thenReturn(Optional.empty());
+        when(operatorRepository.save(any(BusOperator.class))).thenAnswer(inv -> {
+            BusOperator op = inv.getArgument(0);
+            op.setId(11L);
+            return op;
+        });
+
+        OperatorResponse resp1 = adminService.createOperatorByAdmin(cmdWithUser, 1L);
+        assertEquals(77L, resp1.getUserId());
+        verify(partnerIdentityPort, times(1)).grantOperatorRole(77L);
+
+        // Case 2: No userId provided -> provisions real user via PartnerIdentityPort (never fake timestamp ID)
+        RegisterOperatorCommand cmdAutoProvision = RegisterOperatorCommand.builder()
+                .brandName("Thanh Buoi")
+                .taxCode("0309998888")
+                .contactPhone("19006079")
+                .contactEmail("tb@velobus.vn")
+                .build();
+        when(operatorRepository.existsByTaxCode("0309998888")).thenReturn(false);
+        when(partnerIdentityPort.provisionOperatorUser("0309998888", "tb@velobus.vn", "Thanh Buoi", "19006079"))
+                .thenReturn(88L);
+
+        OperatorResponse resp2 = adminService.createOperatorByAdmin(cmdAutoProvision, 1L);
+        assertEquals(88L, resp2.getUserId());
+        verify(partnerIdentityPort, times(1)).provisionOperatorUser("0309998888", "tb@velobus.vn", "Thanh Buoi", "19006079");
+
+        // Case 3: Non-existent userId -> throws USER_NOT_FOUND
+        RegisterOperatorCommand cmdInvalidUser = RegisterOperatorCommand.builder()
+                .userId(999L)
+                .brandName("Ghost Bus")
+                .taxCode("0300001111")
+                .build();
+        when(operatorRepository.existsByTaxCode("0300001111")).thenReturn(false);
+        when(partnerIdentityPort.existsUserById(999L)).thenReturn(false);
+
+        BusinessException ex = assertThrows(BusinessException.class, () -> adminService.createOperatorByAdmin(cmdInvalidUser, 1L));
+        assertEquals("USER_NOT_FOUND", ex.getCode());
     }
 
     @Test
@@ -338,5 +483,62 @@ class PartnerApplicationTest {
         assertEquals(1, pageResp.getTotalElements());
         assertEquals(1, pageResp.getItems().size());
         assertEquals("FUTA-01", pageResp.getItems().get(0).getTripCode());
+    }
+
+    @Test
+    @DisplayName("BE-MED-03: createTrip reads TURNAROUND_BUFFER_MINUTES dynamically from system_settings")
+    void testCreateTripUsesDynamicTurnaroundBufferFromSystemSettings() {
+        BusOperator op = BusOperator.builder().id(1L).userId(10L).status(OperatorStatus.ACTIVE).build();
+        when(operatorRepository.findByUserId(10L)).thenReturn(Optional.of(op));
+
+        Vehicle v = Vehicle.builder()
+                .id(5L).operatorId(1L).plateNumber("51B-999.99").totalSeats(40)
+                .seatRows(10).seatsPerRow(4).vipRows(2).status(VehicleStatus.ACTIVE).build();
+        when(vehicleRepository.findByIdAndOperatorId(5L, 1L)).thenReturn(Optional.of(v));
+        when(systemSettingRepository.findByKey(PartnerAdminServiceImpl.SETTING_TURNAROUND_BUFFER_MINUTES))
+                .thenReturn(Optional.of(SystemSetting.builder().settingKey("TURNAROUND_BUFFER_MINUTES").settingValue("45").build()));
+
+        LocalDateTime dep = LocalDateTime.of(2026, 12, 10, 8, 0);
+        LocalDateTime arr = LocalDateTime.of(2026, 12, 10, 12, 0);
+        CreatePartnerTripCommand cmd = CreatePartnerTripCommand.builder()
+                .tripCode("DYN-45")
+                .vehicleId(5L)
+                .departureStationId(1L)
+                .arrivalStationId(2L)
+                .departureTime(dep)
+                .arrivalTime(arr)
+                .basePrice(BigDecimal.valueOf(300000))
+                .build();
+
+        when(partnerCatalogPort.checkVehicleScheduleOverlap(5L, dep.minusMinutes(45), arr.plusMinutes(45), null))
+                .thenReturn(false);
+        when(partnerCatalogPort.createPartnerTrip(eq(1L), eq(5L), eq("DYN-45"), eq(1L), eq(2L), eq(dep), eq(arr), any(), eq(10), eq(4), eq(2)))
+                .thenReturn(1001L);
+
+        PartnerTripResponse resp = commandService.createTrip(10L, cmd);
+
+        assertEquals(1001L, resp.getId());
+        verify(partnerCatalogPort).checkVehicleScheduleOverlap(5L, dep.minusMinutes(45), arr.plusMinutes(45), null);
+    }
+
+    @Test
+    @DisplayName("BE-MED-03: PartnerQueryServiceImpl resolves dynamic settings with safe fallbacks")
+    void testQueryServiceDynamicSystemSettingsAndFallbacks() {
+        when(systemSettingRepository.findByKey(PartnerAdminServiceImpl.SETTING_PLATFORM_NAME))
+                .thenReturn(Optional.of(SystemSetting.builder().settingValue("VeloBus Express").build()));
+        when(systemSettingRepository.findByKey(PartnerAdminServiceImpl.SETTING_SUPPORT_HOTLINE))
+                .thenReturn(Optional.empty());
+        when(systemSettingRepository.findByKey(PartnerAdminServiceImpl.SETTING_SEAT_HOLD_TTL_MINUTES))
+                .thenReturn(Optional.of(SystemSetting.builder().settingValue("15").build()));
+        when(systemSettingRepository.findByKey(PartnerAdminServiceImpl.SETTING_TURNAROUND_BUFFER_MINUTES))
+                .thenReturn(Optional.of(SystemSetting.builder().settingValue("invalid-number").build()));
+        when(systemSettingRepository.findByKey(PartnerAdminServiceImpl.SETTING_ESCROW_SETTLEMENT_DELAY_HOURS))
+                .thenReturn(Optional.of(SystemSetting.builder().settingValue("4").build()));
+
+        assertEquals("VeloBus Express", queryService.getPlatformName());
+        assertEquals("1900-6067", queryService.getSupportHotline());
+        assertEquals(15, queryService.getSeatHoldTtlMinutes());
+        assertEquals(30, queryService.getTurnaroundBufferMinutes()); // fallback on invalid value
+        assertEquals(4, queryService.getEscrowSettlementDelayHours());
     }
 }

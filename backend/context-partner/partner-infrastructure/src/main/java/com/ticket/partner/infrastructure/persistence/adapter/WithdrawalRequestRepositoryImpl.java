@@ -24,6 +24,11 @@ public class WithdrawalRequestRepositoryImpl implements WithdrawalRequestReposit
     }
 
     @Override
+    public Optional<WithdrawalRequest> findByIdForUpdate(Long id) {
+        return repository.findByIdForUpdate(id).map(PartnerEntityMapper::toDomain);
+    }
+
+    @Override
     public List<WithdrawalRequest> findByOperatorId(Long operatorId) {
         return repository.findByOperatorIdOrderByCreatedAtDesc(operatorId).stream()
                 .map(PartnerEntityMapper::toDomain)

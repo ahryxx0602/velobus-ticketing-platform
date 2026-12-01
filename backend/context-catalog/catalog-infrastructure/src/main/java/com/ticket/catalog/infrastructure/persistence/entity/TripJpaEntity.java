@@ -10,7 +10,12 @@ import java.math.BigDecimal;
 import java.time.LocalDateTime;
 
 @Entity
-@Table(name = "trips")
+@Table(name = "trips", indexes = {
+        @Index(name = "idx_trip_operator", columnList = "operator_id"),
+        @Index(name = "idx_trip_settlement", columnList = "status, settlement_status, departure_time"),
+        @Index(name = "idx_trip_search", columnList = "status, departure_time, departure_station_id, arrival_station_id"),
+        @Index(name = "idx_trip_vehicle_time", columnList = "vehicle_id, departure_time, arrival_time")
+})
 @Getter
 @Setter
 public class TripJpaEntity {

@@ -8,6 +8,9 @@ import java.util.Optional;
 
 public interface WithdrawalRequestRepository {
     Optional<WithdrawalRequest> findById(Long id);
+    default Optional<WithdrawalRequest> findByIdForUpdate(Long id) {
+        return findById(id);
+    }
     List<WithdrawalRequest> findByOperatorId(Long operatorId);
     List<WithdrawalRequest> findByStatus(WithdrawalStatus status);
     WithdrawalRequest save(WithdrawalRequest request);

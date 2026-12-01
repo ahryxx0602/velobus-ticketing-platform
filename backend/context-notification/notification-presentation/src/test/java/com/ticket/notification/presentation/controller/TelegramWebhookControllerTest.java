@@ -31,6 +31,7 @@ class TelegramWebhookControllerTest {
     @BeforeEach
     void setUp() {
         mockMvc = MockMvcBuilders.standaloneSetup(controller).build();
+        ReflectionTestUtils.setField(controller, "telegramEnabled", true);
         ReflectionTestUtils.setField(controller, "configuredSecret", "MY_SUPER_SECRET_123");
     }
 
@@ -91,6 +92,23 @@ class TelegramWebhookControllerTest {
                         .header("X-Telegram-Bot-Api-Secret-Token", "MY_SUPER_SECRET_123")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(updateJson))
+                .andExpect(status().isServiceUnavailable())
+                .andExpect(jsonPath("$.code").value("TELEGRAM_DISABLED"));
+
+        verify(processTelegramUpdateUseCase, never()).execute(any());
+    }
+
+    @Test
+    @DisplayName("BE-LOW-01: Freshly instantiated controller defaults to Fail-Closed (telegramEnabled = false)")
+    void testTelegramWebhook_DefaultInstance_ShouldBeFailClosed() throws Exception {
+        TelegramWebhookController freshController = new TelegramWebhookController(processTelegramUpdateUseCase);
+        ReflectionTestUtils.setField(freshController, "configuredSecret", "MY_SUPER_SECRET_123");
+        MockMvc freshMvc = MockMvcBuilders.standaloneSetup(freshController).build();
+
+        freshMvc.perform(post("/api/v1/notifications/telegram/webhook")
+                        .header("X-Telegram-Bot-Api-Secret-Token", "MY_SUPER_SECRET_123")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"update_id\": 10003}"))
                 .andExpect(status().isServiceUnavailable())
                 .andExpect(jsonPath("$.code").value("TELEGRAM_DISABLED"));
 

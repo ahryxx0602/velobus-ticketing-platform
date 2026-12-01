@@ -12,6 +12,7 @@ import com.ticket.booking.application.usecase.HoldSeatUseCase;
 import com.ticket.booking.domain.model.Booking;
 import com.ticket.booking.domain.model.BookingItem;
 import com.ticket.booking.domain.model.BookingStatus;
+import com.ticket.booking.domain.port.BookingSettingPort;
 import com.ticket.booking.domain.port.CatalogTripPort;
 import com.ticket.booking.domain.port.IdentityUserPort;
 import com.ticket.booking.domain.port.PaymentRefundPort;
@@ -19,8 +20,9 @@ import com.ticket.booking.domain.repository.BookingRepository;
 import com.ticket.booking.domain.repository.SeatLockRepository;
 import com.ticket.shared.exception.BusinessException;
 import com.ticket.shared.exception.EntityNotFoundException;
-import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.lang.Nullable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionSynchronization;
@@ -38,7 +40,6 @@ import java.util.UUID;
 
 @Slf4j
 @Service
-@RequiredArgsConstructor
 public class BookingCommandServiceImpl implements HoldSeatUseCase, CancelBookingUseCase, AdminRefundBookingUseCase, ConfirmBookingUseCase, ExpireHeldBookingsUseCase {
 
     private final BookingRepository bookingRepository;
@@ -48,8 +49,53 @@ public class BookingCommandServiceImpl implements HoldSeatUseCase, CancelBooking
     private final PaymentRefundPort paymentRefundPort;
     private final TransactionTemplate transactionTemplate;
     private final org.springframework.context.ApplicationEventPublisher eventPublisher;
+    private final BookingSettingPort bookingSettingPort;
 
-    private static final Duration HOLD_SEAT_DURATION = Duration.ofMinutes(10);
+    @Autowired
+    public BookingCommandServiceImpl(BookingRepository bookingRepository,
+                                     SeatLockRepository seatLockRepository,
+                                     CatalogTripPort catalogTripPort,
+                                     IdentityUserPort identityUserPort,
+                                     PaymentRefundPort paymentRefundPort,
+                                     TransactionTemplate transactionTemplate,
+                                     org.springframework.context.ApplicationEventPublisher eventPublisher,
+                                     @Nullable BookingSettingPort bookingSettingPort) {
+        this.bookingRepository = bookingRepository;
+        this.seatLockRepository = seatLockRepository;
+        this.catalogTripPort = catalogTripPort;
+        this.identityUserPort = identityUserPort;
+        this.paymentRefundPort = paymentRefundPort;
+        this.transactionTemplate = transactionTemplate;
+        this.eventPublisher = eventPublisher;
+        this.bookingSettingPort = bookingSettingPort;
+    }
+
+    public BookingCommandServiceImpl(BookingRepository bookingRepository,
+                                     SeatLockRepository seatLockRepository,
+                                     CatalogTripPort catalogTripPort,
+                                     IdentityUserPort identityUserPort,
+                                     PaymentRefundPort paymentRefundPort,
+                                     TransactionTemplate transactionTemplate,
+                                     org.springframework.context.ApplicationEventPublisher eventPublisher) {
+        this(bookingRepository, seatLockRepository, catalogTripPort, identityUserPort,
+                paymentRefundPort, transactionTemplate, eventPublisher, null);
+    }
+
+    private Duration resolveHoldSeatDuration() {
+        int ttlMinutes = BookingSettingPort.DEFAULT_SEAT_HOLD_TTL_MINUTES;
+        if (bookingSettingPort != null) {
+            try {
+                int configured = bookingSettingPort.getSeatHoldTtlMinutes();
+                if (configured > 0) {
+                    ttlMinutes = configured;
+                }
+            } catch (Exception ex) {
+                log.warn("Failed to resolve dynamic SEAT_HOLD_TTL_MINUTES, falling back to {} minutes: {}",
+                        BookingSettingPort.DEFAULT_SEAT_HOLD_TTL_MINUTES, ex.getMessage());
+            }
+        }
+        return Duration.ofMinutes(ttlMinutes);
+    }
 
     @Override
     public BookingResponse execute(HoldSeatCommand command, String authenticatedUsername) {
@@ -90,13 +136,15 @@ public class BookingCommandServiceImpl implements HoldSeatUseCase, CancelBooking
 
         String bookingReference = UUID.randomUUID().toString();
         LocalDateTime holdStart = LocalDateTime.now();
+        // BE-MED-03: Resolve dynamic SEAT_HOLD_TTL_MINUTES once so Redis lock TTL & booking expiresAt stay consistent
+        Duration holdDuration = resolveHoldSeatDuration();
 
         // 2. Acquire Owner-Token distributed locks OUTSIDE DB transaction to avoid MySQL REPEATABLE READ stale snapshot & Hikari pool exhaustion
         boolean locked = seatLockRepository.acquireLocks(
                 command.getTripId(),
                 normalizedSeats,
                 bookingReference,
-                HOLD_SEAT_DURATION
+                holdDuration
         );
 
         if (!locked) {
@@ -126,7 +174,7 @@ public class BookingCommandServiceImpl implements HoldSeatUseCase, CancelBooking
         // 3. Execute short DB transaction; if unique constraint violation occurs on clientRequestId race, replay committed winner
         try {
             Booking saved = transactionTemplate.execute(status ->
-                    createHeldBookingInTransaction(command, authenticatedUsername, preFetchedUser, normalizedSeats, bookingReference, holdStart, clientRequestId)
+                    createHeldBookingInTransaction(command, authenticatedUsername, preFetchedUser, normalizedSeats, bookingReference, holdStart, holdDuration, clientRequestId)
             );
             return BookingMapper.toResponse(saved);
         } catch (RuntimeException ex) {
@@ -186,6 +234,7 @@ public class BookingCommandServiceImpl implements HoldSeatUseCase, CancelBooking
                                                    List<String> normalizedSeats,
                                                    String bookingReference,
                                                    LocalDateTime holdStart,
+                                                   Duration holdDuration,
                                                    String clientRequestId) {
         IdentityUserPort.AuthenticatedUserInfo user = preFetchedUser != null
                 ? preFetchedUser
@@ -243,7 +292,7 @@ public class BookingCommandServiceImpl implements HoldSeatUseCase, CancelBooking
                 .tripId(command.getTripId())
                 .status(BookingStatus.PENDING)
                 .totalAmount(totalAmount.setScale(2, RoundingMode.HALF_UP))
-                .expiresAt(holdStart.plus(HOLD_SEAT_DURATION))
+                .expiresAt(holdStart.plus(holdDuration))
                 .clientRequestId(clientRequestId)
                 .items(items)
                 .build();

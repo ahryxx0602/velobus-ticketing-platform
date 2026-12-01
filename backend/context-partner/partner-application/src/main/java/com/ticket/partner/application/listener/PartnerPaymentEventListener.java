@@ -103,24 +103,44 @@ public class PartnerPaymentEventListener {
             return;
         }
 
+        // BE-CRIT-02: Idempotency guard — prevent double REFUND_REVERSAL deduction for the same bookingId
+        if (event.bookingId() != null && transactionRepository.existsByBookingIdAndTransactionType(
+                event.bookingId(), WalletTransactionType.REFUND_REVERSAL)) {
+            log.warn("Duplicate REFUND_REVERSAL ignored for already refunded bookingId={}", event.bookingId());
+            return;
+        }
+
+        BigDecimal grossRefund = event.refundAmount() != null ? event.refundAmount() : BigDecimal.ZERO;
+        if (grossRefund.compareTo(BigDecimal.ZERO) <= 0) {
+            return;
+        }
+
         Optional<Long> operatorIdOpt = partnerCatalogPort.findOperatorIdByTripId(event.tripId());
         if (operatorIdOpt.isEmpty()) {
             return;
         }
 
         Long operatorId = operatorIdOpt.get();
-        OperatorWallet wallet = walletRepository.findByOperatorId(operatorId).orElse(null);
+        // BE-HIGH-01: Acquire pessimistic row lock on OperatorWallet before mutating balance
+        OperatorWallet wallet = walletRepository.findByOperatorIdForUpdate(operatorId).orElse(null);
         if (wallet == null) {
             log.error("Cannot deduct refund: Operator ID={} wallet not found", operatorId);
             return;
         }
 
-        BigDecimal grossRefund = event.refundAmount() != null ? event.refundAmount() : BigDecimal.ZERO;
-        BigDecimal rate = partnerQueryService.getEffectiveCommissionRate(operatorId);
+        // BE-CRIT-02: Use historical commission rate from original TICKET_ESCROW_CREDIT ledger entry
+        BigDecimal rate = (event.bookingId() != null)
+                ? transactionRepository.findByBookingIdAndTransactionType(
+                                event.bookingId(), WalletTransactionType.TICKET_ESCROW_CREDIT)
+                        .map(WalletTransaction::getCommissionRate)
+                        .orElseGet(() -> partnerQueryService.getEffectiveCommissionRate(operatorId))
+                : partnerQueryService.getEffectiveCommissionRate(operatorId);
+
         BigDecimal commissionPortion = grossRefund.multiply(rate)
                 .divide(BigDecimal.valueOf(100), 0, RoundingMode.HALF_UP);
         BigDecimal netDeduction = grossRefund.subtract(commissionPortion);
 
+        BigDecimal balanceBefore = wallet.getAvailableBalance();
         boolean isSettled = partnerCatalogPort.isTripSettled(event.tripId());
         wallet.refundDeduction(netDeduction, !isSettled);
         walletRepository.save(wallet);
@@ -135,12 +155,13 @@ public class PartnerPaymentEventListener {
                 .commissionRate(rate)
                 .commissionAmount(commissionPortion)
                 .netAmount(netDeduction.negate())
+                .balanceBefore(balanceBefore)
                 .balanceAfter(wallet.getAvailableBalance())
                 .description("Refund deduction. Net deduction: " + netDeduction + " VND, Trip Settled: " + isSettled)
                 .build();
         transactionRepository.save(tx);
 
-        log.info("Refund deducted from wallet: Operator ID={}, Net={}, Trip Settled={}, New Debt={}",
-                operatorId, netDeduction, isSettled, wallet.getDebtBalance());
+        log.info("Refund deducted from wallet: Operator ID={}, Net={}, Rate={}%, Trip Settled={}, New Debt={}",
+                operatorId, netDeduction, rate, isSettled, wallet.getDebtBalance());
     }
 }

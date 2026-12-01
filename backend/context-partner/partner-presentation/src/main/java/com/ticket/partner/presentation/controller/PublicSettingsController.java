@@ -8,6 +8,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
+import java.util.LinkedHashMap;
 import java.util.Map;
 
 @RestController
@@ -19,11 +20,12 @@ public class PublicSettingsController {
 
     @GetMapping
     public ResponseEntity<ApiResponse<Map<String, Object>>> getPublicSettings() {
-        Map<String, Object> settings = Map.of(
-                "defaultCommissionRate", queryService.getGlobalCommissionRate(),
-                "platformName", "Ticket Booking Marketplace",
-                "supportHotline", "1900-6067"
-        );
+        // BE-MED-03: Read dynamic platform settings from system_settings with safe defaults
+        Map<String, Object> settings = new LinkedHashMap<>();
+        settings.put("defaultCommissionRate", queryService.getGlobalCommissionRate());
+        settings.put("platformName", queryService.getPlatformName());
+        settings.put("supportHotline", queryService.getSupportHotline());
+        settings.put("seatHoldTtlMinutes", queryService.getSeatHoldTtlMinutes());
         return ResponseEntity.ok(ApiResponse.ok(settings));
     }
 }

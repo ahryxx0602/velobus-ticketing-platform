@@ -8,6 +8,9 @@ import java.util.Optional;
 public interface OperatorWalletRepository {
     Optional<OperatorWallet> findById(Long id);
     Optional<OperatorWallet> findByOperatorId(Long operatorId);
+    default Optional<OperatorWallet> findByOperatorIdForUpdate(Long operatorId) {
+        return findByOperatorId(operatorId);
+    }
     OperatorWallet save(OperatorWallet wallet);
     void creditPendingAtomic(Long operatorId, BigDecimal amount);
 }
