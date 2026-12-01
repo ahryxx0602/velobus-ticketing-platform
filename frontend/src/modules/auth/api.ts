@@ -1,17 +1,24 @@
 import httpClient from '@/shared/api/httpClient'
-import type { LoginCredentials, RegisterPayload } from '@/types/auth'
+import type { ApiResponse } from '@/types/api'
+import type {
+  AuthResponse,
+  AuthUserSession,
+  LoginCredentials,
+  RegisterPayload,
+  TelegramLinkTokenResponse,
+} from '@/types/auth'
 
 export const authApi = {
   login(credentials: LoginCredentials | Record<string, any>) {
-    return httpClient.post('/auth/login', credentials)
+    return httpClient.post<ApiResponse<AuthResponse>>('/auth/login', credentials)
   },
   register(payload: RegisterPayload | Record<string, any>) {
-    return httpClient.post('/auth/register', payload)
+    return httpClient.post<ApiResponse<AuthResponse>>('/auth/register', payload)
   },
   getMe() {
-    return httpClient.get('/auth/me')
+    return httpClient.get<ApiResponse<AuthUserSession>>('/auth/me')
   },
   generateTelegramOtp() {
-    return httpClient.post('/notifications/telegram/link-token')
+    return httpClient.post<ApiResponse<TelegramLinkTokenResponse>>('/notifications/telegram/link-token')
   },
 }

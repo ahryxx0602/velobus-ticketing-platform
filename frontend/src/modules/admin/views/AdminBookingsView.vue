@@ -2,14 +2,11 @@
 import { ref, computed, onMounted, h } from 'vue'
 import { toast } from 'vue-sonner'
 import {
-  Ticket,
   Banknote,
   RefreshCw,
-  AlertCircle,
-  AlertTriangle
+  AlertCircle
 } from 'lucide-vue-next'
 import StatusBadge from '@/shared/components/StatusBadge.vue'
-import FormField from '@/shared/components/FormField.vue'
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
 import { Badge } from '@/components/ui/badge'
@@ -26,9 +23,19 @@ import { Alert, AlertTitle, AlertDescription } from '@/components/ui/alert'
 import { useAdminPermissions } from '@/modules/admin/composables/useAdminPermissions'
 import { adminApi } from '@/modules/admin/api'
 
-const { hasPermission } = useAdminPermissions()
+const props = defineProps({
+  embedded: {
+    type: Boolean,
+    default: false
+  }
+})
+
+const emit = defineEmits(['feedback'])
+
+const { auth, hasPermission } = useAdminPermissions()
 
 function notify(msg, type = 'success') {
+  emit('feedback', { message: msg, type })
   if (type === 'error') {
     toast.error(msg)
   } else if (type === 'warning') {
@@ -83,16 +90,45 @@ function onBookingPageChange(newPage) {
   fetchBookings()
 }
 
-onMounted(() => {
-  fetchBookings()
-})
-
-// Financial forced refund mutation
+// Financial forced refund mutation & persistent unknown-outcome guard (FE-HIGH-03)
 const selectedBookingForRefund = ref(null)
 const isRefundModalOpen = ref(false)
 const isRefunding = ref(false)
 const unknownOutcomeBookings = ref({})
 const isVerifyingServerState = ref(false)
+
+function getUnknownBookingsStorageKey() {
+  const adminIdentity =
+    auth?.user?.id ||
+    auth?.user?.username ||
+    auth?.jwtPayload?.sub ||
+    'admin'
+  return `velobus_unknown_refund_bookings_${adminIdentity}`
+}
+
+function restoreUnknownOutcomeBookings() {
+  try {
+    if (typeof sessionStorage === 'undefined' || typeof sessionStorage.getItem !== 'function') return
+    const raw = sessionStorage.getItem(getUnknownBookingsStorageKey())
+    if (!raw) return
+    const parsed = JSON.parse(raw)
+    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+      unknownOutcomeBookings.value = parsed
+    }
+  } catch (_) {}
+}
+
+function persistUnknownOutcomeBookings(nextMap) {
+  try {
+    if (typeof sessionStorage === 'undefined') return
+    const key = getUnknownBookingsStorageKey()
+    if (!nextMap || Object.keys(nextMap).length === 0) {
+      sessionStorage.removeItem(key)
+    } else {
+      sessionStorage.setItem(key, JSON.stringify(nextMap))
+    }
+  } catch (_) {}
+}
 
 const isUnknownOutcome = computed(() => {
   const refCode = selectedBookingForRefund.value?.bookingReference
@@ -101,7 +137,9 @@ const isUnknownOutcome = computed(() => {
 
 function markUnknownOutcome(refCode) {
   if (!refCode) return
-  unknownOutcomeBookings.value = { ...unknownOutcomeBookings.value, [refCode]: true }
+  const next = { ...unknownOutcomeBookings.value, [refCode]: true }
+  unknownOutcomeBookings.value = next
+  persistUnknownOutcomeBookings(next)
 }
 
 function clearUnknownOutcome(refCode) {
@@ -109,7 +147,13 @@ function clearUnknownOutcome(refCode) {
   const next = { ...unknownOutcomeBookings.value }
   delete next[refCode]
   unknownOutcomeBookings.value = next
+  persistUnknownOutcomeBookings(next)
 }
+
+onMounted(() => {
+  restoreUnknownOutcomeBookings()
+  fetchBookings()
+})
 
 const refundReasonInput = ref('')
 const refundError = ref('')
@@ -125,6 +169,11 @@ function openRefundModal(booking) {
   isRefundModalOpen.value = true
 }
 
+function extractBookingItems(res) {
+  const pageData = res?.data || res || {}
+  return pageData.items || (Array.isArray(pageData) ? pageData : [])
+}
+
 async function verifyBookingServerState() {
   const target = selectedBookingForRefund.value
   if (!target || !target.bookingReference) return
@@ -133,12 +182,28 @@ async function verifyBookingServerState() {
   isVerifyingServerState.value = true
   try {
     await fetchBookings()
-    const updated = allBookings.value.find(b => b.bookingReference === bookingRef)
+    let updated = allBookings.value.find(b => b.bookingReference === bookingRef)
+
+    // FE-HIGH-03: Nếu đơn vé nằm ở trang khác, truy vấn rộng hơn để tránh false-negative
+    if (!updated) {
+      const searchParams = { page: 0, size: 50 }
+      if (target.userId) searchParams.userId = target.userId
+      if (target.tripId) searchParams.tripId = target.tripId
+
+      const searchRes = await adminApi.getBookings(searchParams)
+      updated = extractBookingItems(searchRes).find(b => b.bookingReference === bookingRef)
+
+      if (!updated && (target.userId || target.tripId)) {
+        const broaderRes = await adminApi.getBookings({ page: 0, size: 50 })
+        updated = extractBookingItems(broaderRes).find(b => b.bookingReference === bookingRef)
+      }
+    }
+
     if (updated) {
       selectedBookingForRefund.value = updated
-      if (updated.status === 'CANCELLED') {
+      if (updated.status === 'REFUNDED' || updated.status === 'CANCELLED') {
         clearUnknownOutcome(bookingRef)
-        notify(`Máy chủ xác nhận đơn #${bookingRef} đã hoàn tất chuyển trạng thái CANCELLED.`, 'success')
+        notify(`Máy chủ xác nhận đơn #${bookingRef} đã hoàn tất chuyển trạng thái ${updated.status}.`, 'success')
         isRefundModalOpen.value = false
         return
       } else if (updated.status === 'CONFIRMED') {
@@ -264,7 +329,7 @@ const bookingColumns = [
       const b = row.original
       return h('div', { class: 'space-y-0.5' }, [
         h('span', { class: 'font-semibold text-foreground text-xs block' }, b.customerName || `User #${b.userId}`),
-        h('span', { class: 'font-mono text-[11px] text-muted-foreground block' }, b.customerPhone || '—')
+        h('span', { class: 'font-mono text-[12px] text-muted-foreground block' }, b.customerPhone || '—')
       ])
     }
   },
@@ -275,7 +340,7 @@ const bookingColumns = [
       const b = row.original
       return h('div', { class: 'space-y-0.5' }, [
         h('span', { class: 'text-xs text-foreground block font-medium' }, b.route || `Chuyến #${b.tripId}`),
-        h('span', { class: 'text-[11px] text-muted-foreground block' }, b.operatorName || '—')
+        h('span', { class: 'text-[12px] text-muted-foreground block' }, b.operatorName || '—')
       ])
     }
   },
@@ -286,7 +351,7 @@ const bookingColumns = [
       const seats = row.original.seatNumbers || []
       if (!seats.length) return h('span', { class: 'text-muted-foreground text-xs' }, '—')
       return h('div', { class: 'flex flex-wrap gap-1' }, seats.map(s =>
-        h(Badge, { variant: 'outline', class: 'font-mono text-[10px] px-1 py-0' }, () => s)
+        h(Badge, { variant: 'outline', class: 'font-mono text-[11px] px-1 py-0' }, () => s)
       ))
     }
   },
@@ -297,7 +362,7 @@ const bookingColumns = [
       const amt = row.original.totalAmount
       return h('div', { class: 'text-right font-mono font-bold tabular-nums whitespace-nowrap text-xs' }, [
         formatVnd(amt),
-        h('span', { class: 'text-muted-foreground ml-1 font-normal text-[11px]' }, 'đ')
+        h('span', { class: 'text-muted-foreground ml-1 font-normal text-[12px]' }, 'đ')
       ])
     }
   },
@@ -319,11 +384,15 @@ const bookingColumns = [
       const isEligible = b.status === 'CONFIRMED'
 
       if (!canRefund) {
-        return h('div', { class: 'text-right text-[11px] text-muted-foreground' }, 'Chỉ xem (Thiếu quyền hoàn vé)')
+        return h('div', { class: 'text-right text-[12px] text-muted-foreground' }, 'Chỉ xem (Thiếu quyền hoàn vé)')
       }
 
       if (!isEligible) {
-        return h('div', { class: 'text-right text-[11px] text-muted-foreground' }, b.status === 'CANCELLED' ? 'Đã hủy / Hoàn tiền' : 'Không khả dụng')
+        return h(
+          'div',
+          { class: 'text-right text-[12px] text-muted-foreground' },
+          b.status === 'CANCELLED' || b.status === 'REFUNDED' ? 'Đã hủy / Hoàn tiền' : 'Không khả dụng'
+        )
       }
 
       return h(
@@ -347,15 +416,38 @@ const bookingColumns = [
 </script>
 
 <template>
-  <div class="space-y-6">
-    <!-- Header -->
-    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+  <div :class="props.embedded ? 'space-y-4' : 'space-y-6'">
+    <!-- Standalone Page Header -->
+    <div v-if="!props.embedded" class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
       <div>
         <h1 class="text-xl sm:text-2xl font-bold text-foreground tracking-tight">
           Quản Lý Đơn Đặt Vé
         </h1>
         <p class="text-xs text-muted-foreground mt-1">
           Tra cứu toàn bộ đơn đặt vé của hành khách và thực thi lệnh hoàn tiền cưỡng chế khi có tranh chấp hoặc khiếu nại.
+        </p>
+      </div>
+
+      <Button
+        variant="outline"
+        size="sm"
+        class="h-8 px-3 text-xs font-semibold gap-1 shadow-xs self-start sm:self-auto"
+        :disabled="isLoadingBookings"
+        @click="fetchBookings"
+      >
+        <RefreshCw class="w-3.5 h-3.5" :class="{ 'animate-spin': isLoadingBookings }" />
+        <span>Làm Mới</span>
+      </Button>
+    </div>
+
+    <!-- Embedded Tab Subheader -->
+    <div v-else class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+      <div>
+        <h2 class="text-sm font-bold text-foreground">
+          Danh Sách Đơn Vé Toàn Sàn & Hoàn Tiền Cưỡng Chế
+        </h2>
+        <p class="text-xs text-muted-foreground">
+          Tra cứu đơn vé của hành khách và thực thi lệnh hoàn tiền 100% khi có tranh chấp hoặc khiếu nại.
         </p>
       </div>
 
@@ -401,72 +493,86 @@ const bookingColumns = [
     <!-- Admin Forced Refund Dialog -->
     <Dialog v-model:open="isRefundModalOpen">
       <DialogContent class="sm:max-w-md">
-        <DialogHeader>
-          <DialogTitle class="flex items-center gap-2 text-destructive">
-            <AlertTriangle class="w-5 h-5" />
-            <span>Xác nhận Hoàn Tiền Cưỡng Chế 100%</span>
-          </DialogTitle>
-          <DialogDescription class="text-xs space-y-2 mt-2">
-            <p>
-              Bạn sắp thực thi lệnh hoàn tiền toàn phần cho đơn vé:
-              <strong class="font-mono text-foreground">{{ selectedBookingForRefund?.bookingReference }}</strong>
-              (Số tiền: <strong class="text-destructive font-mono">{{ formatVnd(selectedBookingForRefund?.totalAmount) }} đ</strong>).
-            </p>
-            <p class="text-muted-foreground leading-relaxed">
-              Thao tác này sẽ hủy ghế, đảo chiều giao dịch ví ký quỹ (Escrow) của nhà xe và ghi nhận vào Audit Log hệ thống.
-            </p>
-          </DialogDescription>
-        </DialogHeader>
+        <div data-testid="dialog-refund" class="space-y-4">
+          <DialogHeader>
+            <DialogTitle class="flex items-center gap-2 text-destructive">
+              <Banknote class="w-5 h-5" />
+              <span>Lệnh Hoàn Tiền Cưỡng Chế 100% (Admin Force Refund)</span>
+            </DialogTitle>
+            <DialogDescription class="text-xs space-y-2 mt-2">
+              <p>
+                Đơn vé: <strong class="text-foreground font-mono">{{ selectedBookingForRefund?.bookingReference }}</strong>
+              </p>
+              <p>
+                Số tiền hoàn: <strong class="text-destructive font-mono text-sm">{{ formatVnd(selectedBookingForRefund?.totalAmount) }} đ (100%)</strong>
+              </p>
+              <p class="text-muted-foreground leading-relaxed">
+                Lệnh này sẽ hoàn tiền 100% về tài khoản của hành khách, thu hồi số dư tương ứng từ ví ký quỹ Escrow của nhà xe, và ghi nhận kiểm toán bắt buộc.
+              </p>
+            </DialogDescription>
+          </DialogHeader>
 
-        <Alert v-if="refundError" variant="destructive" class="py-2 text-xs my-2">
-          <AlertCircle class="h-4 w-4 shrink-0" />
-          <AlertDescription class="leading-relaxed">{{ refundError }}</AlertDescription>
-        </Alert>
+          <Alert v-if="refundError" variant="destructive" class="py-2 text-xs">
+            <AlertCircle class="h-4 w-4 shrink-0" />
+            <AlertDescription class="leading-relaxed">{{ refundError }}</AlertDescription>
+          </Alert>
 
-        <div class="space-y-3 py-2 text-xs">
-          <FormField label="Lý Do Hoàn Tiền (Audit Log, tối thiểu 10 ký tự)" required>
-            <Textarea
-              v-model="refundReasonInput"
-              placeholder="VD: Nhà xe tự ý hủy chuyến không báo trước theo khiếu nại khách hàng..."
-              rows="3"
-              class="text-xs"
-              data-testid="input-refund-reason"
-            />
-          </FormField>
+          <form @submit.prevent="confirmAdminRefund" class="space-y-3 text-xs">
+            <div class="space-y-1.5">
+              <label class="block font-semibold text-foreground">
+                Lý do hoàn tiền kiểm toán (Audit Reason) <span class="text-destructive">*</span>
+              </label>
+              <Textarea
+                v-model="refundReasonInput"
+                :disabled="isRefunding"
+                placeholder="Nhập lý do chi tiết (tối thiểu 10 ký tự, tối đa 255 ký tự)..."
+                :rows="3"
+                class="text-xs"
+                data-testid="input-refund-reason"
+              />
+            </div>
+
+            <DialogFooter class="pt-2 flex flex-col sm:flex-row gap-2">
+              <Button
+                v-if="isUnknownOutcome"
+                type="button"
+                variant="secondary"
+                size="sm"
+                class="h-8 text-xs"
+                data-testid="btn-verify-server-state"
+                :disabled="isVerifyingServerState"
+                @click="verifyBookingServerState"
+              >
+                <RefreshCw v-if="isVerifyingServerState" class="w-3.5 h-3.5 mr-1.5 animate-spin" />
+                <span>{{ isVerifyingServerState ? 'Đang xác minh...' : 'Kiểm tra trạng thái máy chủ' }}</span>
+              </Button>
+
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                class="h-8 text-xs"
+                :disabled="isRefunding || isVerifyingServerState"
+                @click="isRefundModalOpen = false"
+              >
+                Hủy bỏ
+              </Button>
+
+              <Button
+                type="submit"
+                variant="destructive"
+                size="sm"
+                class="h-8 text-xs font-semibold"
+                data-testid="btn-confirm-refund"
+                :disabled="isRefunding || isUnknownOutcome || isVerifyingServerState"
+                @click.prevent="confirmAdminRefund"
+              >
+                <RefreshCw v-if="isRefunding" class="w-3.5 h-3.5 mr-1.5 animate-spin" />
+                <span>{{ isRefunding ? 'Đang thực thi...' : 'Xác Nhận Hoàn Tiền' }}</span>
+              </Button>
+            </DialogFooter>
+          </form>
         </div>
-
-        <DialogFooter class="pt-2 flex flex-col sm:flex-row gap-2">
-          <Button
-            v-if="isUnknownOutcome"
-            type="button"
-            variant="outline"
-            size="sm"
-            class="h-8 text-xs border-amber-500/40 text-amber-600 dark:text-amber-400 hover:bg-amber-500/10"
-            data-testid="btn-verify-server-state"
-            :disabled="isVerifyingServerState"
-            @click="verifyBookingServerState"
-          >
-            <RefreshCw v-if="isVerifyingServerState" class="w-3.5 h-3.5 mr-1.5 animate-spin" />
-            <span>{{ isVerifyingServerState ? 'Đang kiểm tra...' : 'Kiểm tra trạng thái máy chủ' }}</span>
-          </Button>
-
-          <Button type="button" variant="outline" size="sm" class="h-8 text-xs" @click="isRefundModalOpen = false">
-            Hủy
-          </Button>
-
-          <Button
-            type="button"
-            variant="destructive"
-            size="sm"
-            class="h-8 text-xs font-semibold"
-            data-testid="btn-confirm-admin-refund"
-            :disabled="isRefunding || isUnknownOutcome || !refundReasonInput.trim() || refundReasonInput.trim().length < 10"
-            @click="confirmAdminRefund"
-          >
-            <RefreshCw v-if="isRefunding" class="w-3.5 h-3.5 mr-1.5 animate-spin" />
-            <span>{{ isRefunding ? 'Đang hoàn tiền...' : 'Xác Nhận Hoàn Tiền' }}</span>
-          </Button>
-        </DialogFooter>
       </DialogContent>
     </Dialog>
   </div>

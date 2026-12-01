@@ -1,3 +1,4 @@
+import type { AxiosRequestConfig } from 'axios'
 import httpClient from '@/shared/api/httpClient'
 
 export const catalogBookingApi = {
@@ -11,8 +12,8 @@ export const catalogBookingApi = {
   getStations() {
     return httpClient.get('/catalog/stations')
   },
-  searchTrips(params?: Record<string, any>) {
-    return httpClient.get('/catalog/trips', { params })
+  searchTrips(params?: Record<string, any>, config?: AxiosRequestConfig) {
+    return httpClient.get('/catalog/trips', { ...config, params })
   },
   getTripSeats(tripId: number | string) {
     return httpClient.get(`/catalog/trips/${tripId}/seats`)

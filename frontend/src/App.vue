@@ -16,7 +16,11 @@ const router = useRouter()
 const authStore = useAuthStore()
 
 function handleUnauthorized() {
-  authStore.logout()
+  // FE-LOW-01: Auth store already executes logout() on 'velobus:unauthorized';
+  // only invoke as a defensive fallback if state was not yet cleared, preventing double logout().
+  if (authStore.token || authStore.user) {
+    authStore.logout()
+  }
   if (router && router.currentRoute?.value?.path !== '/login') {
     router.push({
       path: '/login',

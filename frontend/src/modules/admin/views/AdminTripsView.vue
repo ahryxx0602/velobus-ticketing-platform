@@ -19,6 +19,13 @@ import { Input } from '@/components/ui/input'
 import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
 import {
+  Select,
+  SelectTrigger,
+  SelectValue,
+  SelectContent,
+  SelectItem
+} from '@/components/ui/select'
+import {
   AlertDialog,
   AlertDialogContent,
   AlertDialogHeader,
@@ -40,6 +47,13 @@ import EmptyState from '@/shared/components/EmptyState.vue'
 import StatusBadge from '@/shared/components/StatusBadge.vue'
 import { useAdminPermissions } from '@/modules/admin/composables/useAdminPermissions'
 import { adminApi } from '@/modules/admin/api'
+
+const props = defineProps({
+  embedded: {
+    type: Boolean,
+    default: false
+  }
+})
 
 const { hasPermission } = useAdminPermissions()
 
@@ -274,12 +288,17 @@ onMounted(() => {
   fetchStations()
   fetchTrips()
 })
+
+defineExpose({
+  fetchStations,
+  fetchTrips
+})
 </script>
 
 <template>
-  <div class="space-y-6">
-    <!-- Header -->
-    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+  <div :class="props.embedded ? 'space-y-4' : 'space-y-6'">
+    <!-- Standalone Page Header -->
+    <div v-if="!props.embedded" class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
       <div>
         <h1 class="text-xl sm:text-2xl font-bold tracking-tight text-foreground">
           Quản Lý Chuyến Xe Vận Hành
@@ -310,7 +329,7 @@ onMounted(() => {
             <Route class="w-4 h-4 text-primary" />
             <span>Tạo Chuyến Xe Toàn Sàn (CreateTripCommand)</span>
           </CardTitle>
-          <p class="text-[11px] text-muted-foreground mt-0.5">
+          <p class="text-[12px] text-muted-foreground mt-0.5">
             Khởi tạo chuyến xe mới với dữ liệu bến và sơ đồ ghế xác thực từ cơ sở dữ liệu.
           </p>
         </CardHeader>
@@ -334,34 +353,46 @@ onMounted(() => {
               <label class="block font-semibold text-foreground">
                 Bến Đi <span class="text-destructive">*</span>
               </label>
-              <select
+              <Select
                 v-model="tripForm.departureStationId"
-                data-testid="select-dep-station"
                 :disabled="isSubmittingTrip || stations.length === 0"
-                class="w-full h-9 px-2 text-xs rounded-md border border-input bg-background text-foreground focus:outline-none focus:ring-1 focus:ring-ring"
               >
-                <option value="" disabled>-- Chọn bến đi --</option>
-                <option v-for="s in stations" :key="s.rawId || s.id" :value="s.rawId || s.id">
-                  {{ s.name }} ({{ s.province }})
-                </option>
-              </select>
+                <SelectTrigger class="h-9 text-xs" data-testid="select-dep-station">
+                  <SelectValue placeholder="-- Chọn bến đi --" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem
+                    v-for="s in stations"
+                    :key="s.rawId || s.id"
+                    :value="String(s.rawId || s.id)"
+                  >
+                    {{ s.name }} ({{ s.province }})
+                  </SelectItem>
+                </SelectContent>
+              </Select>
             </div>
 
             <div class="space-y-1">
               <label class="block font-semibold text-foreground">
                 Bến Đến <span class="text-destructive">*</span>
               </label>
-              <select
+              <Select
                 v-model="tripForm.arrivalStationId"
-                data-testid="select-arr-station"
                 :disabled="isSubmittingTrip || stations.length === 0"
-                class="w-full h-9 px-2 text-xs rounded-md border border-input bg-background text-foreground focus:outline-none focus:ring-1 focus:ring-ring"
               >
-                <option value="" disabled>-- Chọn bến đến --</option>
-                <option v-for="s in stations" :key="s.rawId || s.id" :value="s.rawId || s.id">
-                  {{ s.name }} ({{ s.province }})
-                </option>
-              </select>
+                <SelectTrigger class="h-9 text-xs" data-testid="select-arr-station">
+                  <SelectValue placeholder="-- Chọn bến đến --" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem
+                    v-for="s in stations"
+                    :key="s.rawId || s.id"
+                    :value="String(s.rawId || s.id)"
+                  >
+                    {{ s.name }} ({{ s.province }})
+                  </SelectItem>
+                </SelectContent>
+              </Select>
             </div>
           </div>
 
@@ -398,15 +429,16 @@ onMounted(() => {
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
             <div class="space-y-1">
               <label class="block font-semibold text-foreground">Loại Phương Tiện</label>
-              <select
-                v-model="tripForm.transportType"
-                :disabled="isSubmittingTrip"
-                class="w-full h-9 px-2 text-xs rounded-md border border-input bg-background text-foreground focus:outline-none focus:ring-1 focus:ring-ring"
-              >
-                <option value="BUS">Xe Khách (BUS)</option>
-                <option value="TRAIN">Tàu Hỏa (TRAIN)</option>
-                <option value="FLIGHT">Máy Bay (FLIGHT)</option>
-              </select>
+              <Select v-model="tripForm.transportType" :disabled="isSubmittingTrip">
+                <SelectTrigger class="h-9 text-xs">
+                  <SelectValue placeholder="Chọn loại phương tiện" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="BUS">Xe Khách (BUS)</SelectItem>
+                  <SelectItem value="TRAIN">Tàu Hỏa (TRAIN)</SelectItem>
+                  <SelectItem value="FLIGHT">Máy Bay (FLIGHT)</SelectItem>
+                </SelectContent>
+              </Select>
             </div>
 
             <div class="space-y-1">
@@ -430,7 +462,7 @@ onMounted(() => {
             </span>
             <div class="grid grid-cols-3 gap-2">
               <div class="space-y-1">
-                <label class="block text-[11px] text-muted-foreground">Tổng Hàng (1-60)</label>
+                <label class="block text-[12px] text-muted-foreground">Tổng Hàng (1-60)</label>
                 <Input
                   v-model.number="tripForm.totalRows"
                   type="number"
@@ -441,7 +473,7 @@ onMounted(() => {
                 />
               </div>
               <div class="space-y-1">
-                <label class="block text-[11px] text-muted-foreground">Ghế/Hàng (1-10)</label>
+                <label class="block text-[12px] text-muted-foreground">Ghế/Hàng (1-10)</label>
                 <Input
                   v-model.number="tripForm.seatsPerRow"
                   type="number"
@@ -452,7 +484,7 @@ onMounted(() => {
                 />
               </div>
               <div class="space-y-1">
-                <label class="block text-[11px] text-muted-foreground">Hàng VIP</label>
+                <label class="block text-[12px] text-muted-foreground">Hàng VIP</label>
                 <Input
                   v-model.number="tripForm.vipRows"
                   type="number"
@@ -490,14 +522,24 @@ onMounted(() => {
               <div>
                 <CardTitle class="text-sm font-bold text-foreground flex items-center gap-2">
                   <span>Danh Mục Tuyến & Chuyến Vận Hành ({{ trips.length }})</span>
-                  <Badge v-if="filteredTrips.length !== trips.length" variant="secondary" class="text-[10px]">
+                  <Badge v-if="filteredTrips.length !== trips.length" variant="secondary" class="text-[11px]">
                     Khớp {{ filteredTrips.length }}
                   </Badge>
                 </CardTitle>
-                <p class="text-[11px] text-muted-foreground mt-0.5">
+                <p class="text-[12px] text-muted-foreground mt-0.5">
                   Quản lý danh sách lịch trình, giờ xuất bến và kiểm soát trạng thái vận hành.
                 </p>
               </div>
+              <Button
+                v-if="props.embedded"
+                variant="ghost"
+                size="sm"
+                :disabled="tripsLoading"
+                @click="fetchTrips"
+                class="h-8 text-xs shrink-0 self-start sm:self-auto"
+              >
+                <RefreshCw class="w-3.5 h-3.5 mr-1" :class="{ 'animate-spin': tripsLoading }" /> Làm mới
+              </Button>
             </div>
 
             <!-- Search & Filter Controls -->
@@ -521,17 +563,18 @@ onMounted(() => {
               </div>
 
               <div class="sm:col-span-4">
-                <select
-                  v-model="tripStatusFilter"
-                  class="w-full h-8 px-2 text-xs rounded-md border border-input bg-background text-foreground focus:outline-none focus:ring-1 focus:ring-ring"
-                  data-testid="select-trip-status-filter"
-                >
-                  <option value="ALL">Mọi trạng thái</option>
-                  <option value="SCHEDULED">Đã lên lịch (SCHEDULED)</option>
-                  <option value="RUNNING">Đang chạy (RUNNING)</option>
-                  <option value="COMPLETED">Hoàn thành (COMPLETED)</option>
-                  <option value="CANCELLED">Đã hủy (CANCELLED)</option>
-                </select>
+                <Select v-model="tripStatusFilter">
+                  <SelectTrigger class="h-8 text-xs" data-testid="select-trip-status-filter">
+                    <SelectValue placeholder="Mọi trạng thái" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="ALL">Mọi trạng thái</SelectItem>
+                    <SelectItem value="SCHEDULED">Đã lên lịch (SCHEDULED)</SelectItem>
+                    <SelectItem value="RUNNING">Đang chạy (RUNNING)</SelectItem>
+                    <SelectItem value="COMPLETED">Hoàn thành (COMPLETED)</SelectItem>
+                    <SelectItem value="CANCELLED">Đã hủy (CANCELLED)</SelectItem>
+                  </SelectContent>
+                </Select>
               </div>
             </div>
           </CardHeader>
@@ -598,11 +641,11 @@ onMounted(() => {
                       variant="ghost"
                       size="sm"
                       @click="confirmCancelTrip(t)"
-                      class="h-7 px-2 text-xs text-amber-600 hover:bg-amber-50"
+                      class="h-7 px-2 text-xs text-status-warning hover:bg-status-warning-bg"
                     >
                       <Ban class="w-3 h-3 mr-1" /> Hủy
                     </Button>
-                    <Badge v-else-if="t.status === 'CANCELLED'" variant="outline" class="text-[10px] text-muted-foreground">
+                    <Badge v-else-if="t.status === 'CANCELLED'" variant="outline" class="text-[11px] text-muted-foreground">
                       Đã Hủy
                     </Badge>
                   </TableCell>
@@ -619,24 +662,28 @@ onMounted(() => {
           >
             <div class="flex items-center gap-2">
               <span>
-                Hiển thị 
+                Hiển thị
                 <strong class="text-foreground font-mono">
                   {{ (tripCurrentPage - 1) * tripPageSize + 1 }} - {{ Math.min(tripCurrentPage * tripPageSize, filteredTrips.length) }}
-                </strong> 
+                </strong>
                 trên tổng số <strong class="text-foreground font-mono">{{ filteredTrips.length }}</strong> chuyến xe
               </span>
               <div class="flex items-center gap-1.5 ml-2">
                 <label for="trip-page-size" class="text-xs">Mỗi trang:</label>
-                <select
-                  id="trip-page-size"
-                  v-model.number="tripPageSize"
-                  class="h-7 px-1.5 text-xs rounded border border-input bg-background text-foreground focus:outline-none"
+                <Select
+                  :model-value="String(tripPageSize)"
+                  @update:model-value="(val) => { tripPageSize = Number(val) }"
                 >
-                  <option :value="10">10</option>
-                  <option :value="25">25</option>
-                  <option :value="50">50</option>
-                  <option :value="100">100</option>
-                </select>
+                  <SelectTrigger id="trip-page-size" class="h-7 w-16 px-2 text-xs">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="10">10</SelectItem>
+                    <SelectItem value="25">25</SelectItem>
+                    <SelectItem value="50">50</SelectItem>
+                    <SelectItem value="100">100</SelectItem>
+                  </SelectContent>
+                </Select>
               </div>
             </div>
 
@@ -676,7 +723,7 @@ onMounted(() => {
     <AlertDialog :open="!!tripToCancel" @update:open="(val) => { if (!val) tripToCancel = null }">
       <AlertDialogContent>
         <AlertDialogHeader>
-          <AlertDialogTitle class="flex items-center gap-2 text-amber-600">
+          <AlertDialogTitle class="flex items-center gap-2 text-status-warning">
             <AlertTriangle class="w-5 h-5" />
             Xác Nhận Hủy Lịch Trình Chuyến Xe
           </AlertDialogTitle>
@@ -693,7 +740,7 @@ onMounted(() => {
           <AlertDialogCancel :disabled="isSubmittingTrip">Không Hủy</AlertDialogCancel>
           <AlertDialogAction
             :disabled="isSubmittingTrip"
-            class="bg-amber-600 text-white hover:bg-amber-700 text-xs"
+            class="bg-foreground text-background hover:bg-foreground/90 text-xs"
             @click="executeCancelTrip"
           >
             <Loader2 v-if="isSubmittingTrip" class="w-3.5 h-3.5 mr-1.5 animate-spin" />

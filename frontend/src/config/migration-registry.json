@@ -46,7 +46,7 @@
       "migrationGate": "Gate B4",
       "migrationStatus": "MIGRATED",
       "strictLint": true,
-      "exceptions": ["legacy-formfield", "legacy-native-select"]
+      "exceptions": []
     },
     {
       "viewPath": "src/modules/catalog-booking/views/HomeView.vue",
@@ -170,6 +170,60 @@
       "route": "/operator/profile",
       "featureModule": "partner",
       "migrationGate": "Gate D3",
+      "migrationStatus": "MIGRATED",
+      "strictLint": true,
+      "exceptions": []
+    },
+    {
+      "viewPath": "src/modules/admin/views/AdminUsersView.vue",
+      "route": "/admin/users",
+      "featureModule": "admin",
+      "migrationGate": "Gate D2",
+      "migrationStatus": "MIGRATED",
+      "strictLint": true,
+      "exceptions": []
+    },
+    {
+      "viewPath": "src/modules/admin/views/AdminRolesView.vue",
+      "route": "/admin/roles",
+      "featureModule": "admin",
+      "migrationGate": "Gate D2",
+      "migrationStatus": "MIGRATED",
+      "strictLint": true,
+      "exceptions": []
+    },
+    {
+      "viewPath": "src/modules/admin/views/AdminBookingsView.vue",
+      "route": "/admin/bookings",
+      "featureModule": "admin",
+      "migrationGate": "Gate D2",
+      "migrationStatus": "MIGRATED",
+      "strictLint": true,
+      "exceptions": []
+    },
+    {
+      "viewPath": "src/modules/admin/views/AdminStationsView.vue",
+      "route": "/admin/stations",
+      "featureModule": "admin",
+      "migrationGate": "Gate D2",
+      "migrationStatus": "MIGRATED",
+      "strictLint": true,
+      "exceptions": []
+    },
+    {
+      "viewPath": "src/modules/admin/views/AdminTripsView.vue",
+      "route": "/admin/trips",
+      "featureModule": "admin",
+      "migrationGate": "Gate D2",
+      "migrationStatus": "MIGRATED",
+      "strictLint": true,
+      "exceptions": []
+    },
+    {
+      "viewPath": "src/modules/admin/views/AdminPaymentsView.vue",
+      "route": "/admin/payments",
+      "featureModule": "admin",
+      "migrationGate": "Gate D2",
       "migrationStatus": "MIGRATED",
       "strictLint": true,
       "exceptions": []

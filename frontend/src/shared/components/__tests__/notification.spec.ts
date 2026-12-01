@@ -1,7 +1,8 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest'
-import { mount } from '@vue/test-utils'
+import { mount, flushPromises } from '@vue/test-utils'
 import { setActivePinia, createPinia } from 'pinia'
 import { useNotificationStore } from '@/shared/stores/notificationStore'
+import { authApi } from '@/modules/auth/api'
 import NotificationCenter from '../NotificationCenter.vue'
 import TelegramLinkModal from '../TelegramLinkModal.vue'
 
@@ -120,19 +121,78 @@ describe('Phase FE-04: Real-Time Notifications & Telegram Bot Integration', () =
   })
 
   describe('TelegramLinkModal.vue Component', () => {
-    it('renders telegram deep link and connects telegram on verify', async () => {
-      const wrapper = mount(TelegramLinkModal, {
-        global: {
-          stubs: {
-            AppButton: true
-          }
+    it('fetches real Telegram deep link token from authApi.generateTelegramOtp and renders QR without fake linking', async () => {
+      const store = useNotificationStore()
+      const spy = vi.spyOn(authApi, 'generateTelegramOtp').mockResolvedValueOnce({
+        success: true,
+        message: 'Telegram link token generated successfully',
+        timestamp: '2026-12-01T10:00:00',
+        data: {
+          token: 'SRV-REAL-TOKEN-999',
+          expiresAt: '2026-12-01T10:10:00',
+          expiresInSeconds: 600,
+          botUsername: 'velobus_bot',
+          deepLink: 'https://t.me/velobus_bot?start=SRV-REAL-TOKEN-999',
+          instructions: 'Mở Telegram và gửi lệnh /start SRV-REAL-TOKEN-999'
         }
       })
 
+      const wrapper = mount(TelegramLinkModal)
+      await flushPromises()
+
+      expect(spy).toHaveBeenCalledTimes(1)
       expect(wrapper.text()).toContain('Liên Kết Bot Telegram VeloBus')
+
       const telegramLink = wrapper.find('[data-testid="link-open-telegram"]')
       expect(telegramLink.exists()).toBe(true)
-      expect(telegramLink.attributes('href')).toContain('https://t.me/velobus_bot?start=')
+      expect(telegramLink.attributes('href')).toBe('https://t.me/velobus_bot?start=SRV-REAL-TOKEN-999')
+      expect(wrapper.find('[data-testid="img-telegram-qr"]').exists()).toBe(true)
+      expect(wrapper.find('[data-testid="telegram-instructions"]').text()).toContain('SRV-REAL-TOKEN-999')
+      expect(wrapper.text()).toContain('10 phút')
+
+      // Must NOT fake Telegram linked status on client
+      expect(store.isTelegramLinked).toBe(false)
+      expect(store.telegramUsername).toBe('')
+
+      spy.mockRestore()
+    })
+
+    it('renders explicit error state and retry button when authApi.generateTelegramOtp fails', async () => {
+      const spy = vi
+        .spyOn(authApi, 'generateTelegramOtp')
+        .mockRejectedValueOnce({ code: 'FORBIDDEN', message: 'Chỉ Admin hoặc Nhà xe mới được liên kết Telegram' })
+        .mockResolvedValueOnce({
+          success: true,
+          message: 'OK',
+          timestamp: '2026-12-01T10:00:00',
+          data: {
+            token: 'RETRY-TOKEN-123',
+            expiresAt: '2026-12-01T10:10:00',
+            expiresInSeconds: 600,
+            botUsername: 'velobus_bot',
+            deepLink: 'https://t.me/velobus_bot?start=RETRY-TOKEN-123'
+          }
+        })
+
+      const wrapper = mount(TelegramLinkModal)
+      await flushPromises()
+
+      const alertEl = wrapper.find('[data-testid="telegram-error-alert"]')
+      expect(alertEl.exists()).toBe(true)
+      expect(alertEl.text()).toContain('Chỉ Admin hoặc Nhà xe mới được liên kết Telegram')
+      expect(wrapper.find('[data-testid="link-open-telegram"]').exists()).toBe(false)
+
+      // Retry succeeds
+      await wrapper.find('[data-testid="btn-retry-telegram"]').trigger('click')
+      await flushPromises()
+
+      expect(spy).toHaveBeenCalledTimes(2)
+      expect(wrapper.find('[data-testid="telegram-error-alert"]').exists()).toBe(false)
+      expect(wrapper.find('[data-testid="link-open-telegram"]').attributes('href')).toBe(
+        'https://t.me/velobus_bot?start=RETRY-TOKEN-123'
+      )
+
+      spy.mockRestore()
     })
   })
 })

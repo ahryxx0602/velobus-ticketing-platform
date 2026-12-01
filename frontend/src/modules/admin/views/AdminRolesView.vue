@@ -2,18 +2,16 @@
 import { ref, onMounted } from 'vue'
 import { toast } from 'vue-sonner'
 import {
-  Shield,
   Plus,
   Pencil,
   Trash2,
   Zap,
-  Check,
-  AlertCircle
+  AlertCircle,
+  AlertTriangle,
+  RefreshCw
 } from 'lucide-vue-next'
-import FormField from '@/shared/components/FormField.vue'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import { Textarea } from '@/components/ui/textarea'
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
 import { Checkbox } from '@/components/ui/checkbox'
@@ -32,13 +30,21 @@ import {
   AlertDialogTitle,
   AlertDialogDescription,
   AlertDialogFooter,
-  AlertDialogCancel,
-  AlertDialogAction
+  AlertDialogCancel
 } from '@/components/ui/alert-dialog'
 import { Alert, AlertTitle, AlertDescription } from '@/components/ui/alert'
 import { ADMIN_PERMISSION_MODULES } from '@/modules/auth/store'
 import { useAdminPermissions } from '@/modules/admin/composables/useAdminPermissions'
 import { adminApi } from '@/modules/admin/api'
+
+const props = defineProps({
+  embedded: {
+    type: Boolean,
+    default: false
+  }
+})
+
+const emit = defineEmits(['feedback'])
 
 const {
   isSuperAdmin,
@@ -50,6 +56,7 @@ const {
 } = useAdminPermissions()
 
 function notify(msg, type = 'success') {
+  emit('feedback', { message: msg, type })
   if (type === 'error') {
     toast.error(msg)
   } else if (type === 'warning') {
@@ -329,9 +336,9 @@ function handlePreviewRole(roleItem) {
 </script>
 
 <template>
-  <div class="space-y-6">
-    <!-- Header -->
-    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+  <div :class="props.embedded ? 'space-y-4' : 'space-y-6'">
+    <!-- Standalone Page Header -->
+    <div v-if="!props.embedded" class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
       <div>
         <h1 class="text-xl sm:text-2xl font-bold text-foreground tracking-tight">
           Vai Trò & Phân Quyền
@@ -342,12 +349,12 @@ function handlePreviewRole(roleItem) {
       </div>
 
       <!-- Preview Mode Banner -->
-      <div v-if="previewRole" class="flex items-center gap-2 p-2 rounded-lg bg-amber-500/10 border border-amber-500/30 text-xs">
-        <Zap class="w-4 h-4 text-amber-500 flex-shrink-0" />
-        <span class="text-amber-800 dark:text-amber-300 font-medium">
+      <div v-if="previewRole" class="flex items-center gap-2 p-2 rounded-lg bg-status-warning-bg border border-status-warning/25 text-xs">
+        <Zap class="w-4 h-4 text-status-warning flex-shrink-0" />
+        <span class="text-status-warning font-medium">
           Đang xem thử với: <strong>{{ previewRole.name }}</strong>
         </span>
-        <Button size="sm" variant="outline" class="h-6 px-2 text-[11px]" data-testid="btn-stop-preview" @click="stopRolePreview">
+        <Button size="sm" variant="outline" class="h-6 px-2 text-[12px]" data-testid="btn-stop-preview" @click="stopRolePreview">
           Tắt xem thử
         </Button>
       </div>
@@ -409,7 +416,7 @@ function handlePreviewRole(roleItem) {
             <Badge
               variant="outline"
               :class="role.systemDefault ? 'border-primary/30 bg-primary/10 text-primary' : 'border-purple-500/30 bg-purple-500/10 text-purple-700 dark:text-purple-300'"
-              class="text-[10px] font-bold"
+              class="text-[11px] font-bold"
             >
               {{ role.systemDefault ? 'Mặc định' : 'Custom Role' }}
             </Badge>
@@ -421,7 +428,7 @@ function handlePreviewRole(roleItem) {
             {{ role.description || 'Chưa có mô tả chi tiết cho vai trò này.' }}
           </p>
 
-          <div class="text-[11px] text-muted-foreground flex items-center justify-between border-t border-border/50 pt-2">
+          <div class="text-[12px] text-muted-foreground flex items-center justify-between border-t border-border/50 pt-2">
             <span>Quyền API: <strong>{{ role.permissions?.length || 0 }}/26</strong></span>
             <span>Gán: <strong>{{ role.userCount ?? 0 }}</strong> user</span>
           </div>
@@ -432,11 +439,11 @@ function handlePreviewRole(roleItem) {
               v-if="role.category === 'SYSTEM'"
               variant="outline"
               size="sm"
-              class="h-7 px-2 text-[11px] gap-1"
+              class="h-7 px-2 text-[12px] gap-1"
               :data-testid="`preview-role-${role.code}`"
               @click="handlePreviewRole(role)"
             >
-              <Zap class="w-3 h-3 text-amber-500" />
+              <Zap class="w-3 h-3 text-status-warning" />
               <span>Xem thử</span>
             </Button>
             <div v-else />
@@ -472,94 +479,122 @@ function handlePreviewRole(roleItem) {
         <DialogHeader>
           <DialogTitle>{{ editingRole ? `Sửa Vai Trò: ${editingRole.name}` : 'Tạo Role Mới' }}</DialogTitle>
           <DialogDescription class="text-xs">
-            Thiết lập danh mục các quyền API trong 7 Modules nghiệp vụ của nền tảng VeloBus.
+            Cấu hình mã quyền và gán quyền chi tiết theo ma trận 7 Modules × 26 APIs.
           </DialogDescription>
         </DialogHeader>
 
-        <Alert v-if="roleFormError" variant="destructive" class="py-2 text-xs shrink-0">
+        <Alert v-if="roleFormError" variant="destructive" class="py-2 text-xs shrink-0 my-2">
+          <AlertCircle class="h-4 w-4" />
           <AlertDescription>{{ roleFormError }}</AlertDescription>
         </Alert>
 
-        <form @submit.prevent="handleSaveRole" class="flex flex-col flex-1 overflow-hidden space-y-4">
-          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 shrink-0">
-            <FormField label="Mã Định Danh (Code)" :required="!editingRole">
-              <Input
-                v-model="roleForm.code"
-                placeholder="VD: ROLE_OPS_LEAD"
-                :disabled="!!editingRole"
-                class="h-8 text-xs font-mono"
-              />
-            </FormField>
-
-            <FormField label="Tên Hiển Thị" required>
-              <Input
-                v-model="roleForm.name"
-                placeholder="VD: Trưởng Nhóm Điều Phối Vận Hành"
-                class="h-8 text-xs"
-              />
-            </FormField>
-          </div>
-
-          <FormField label="Mô Tả Vai Trò" class="shrink-0">
-            <Textarea
-              v-model="roleForm.description"
-              placeholder="Mô tả phạm vi trách nhiệm và quyền hạn của vai trò này..."
-              rows="2"
-              class="text-xs"
-            />
-          </FormField>
-
-          <!-- 7x26 Matrix Selection Container -->
-          <div class="flex-1 overflow-y-auto pr-1 space-y-3 border rounded-lg p-3 bg-muted/20">
-            <div class="flex items-center justify-between pb-1 border-b border-border">
-              <span class="text-xs font-bold text-foreground">
-                Ma Trận Phân Quyền ({{ roleForm.permissions.length }}/26 API)
-              </span>
-              <span class="text-[11px] text-muted-foreground">
-                Tick để cấp quyền truy cập Endpoint tương ứng
-              </span>
-            </div>
-
-            <div v-for="mod in permissionCatalog" :key="mod.moduleCode" class="space-y-1.5 p-2.5 rounded-md bg-background border border-border">
-              <div class="flex items-center justify-between">
-                <div class="flex items-center gap-2">
-                  <Checkbox
-                    :checked="isModuleFullySelected(mod)"
-                    @click="toggleModulePermissions(mod)"
-                  />
-                  <span class="text-xs font-bold text-foreground">{{ mod.moduleName }}</span>
-                </div>
-                <Badge variant="outline" class="font-mono text-[10px]">
-                  {{ mod.permissions.filter(p => roleForm.permissions.includes(p.code)).length }}/{{ mod.permissions.length }}
-                </Badge>
+        <form @submit.prevent="handleSaveRole" class="flex flex-col flex-1 min-h-0 space-y-4 text-xs">
+          <div class="overflow-y-auto max-h-[58vh] pr-2 space-y-4">
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div class="space-y-1">
+                <label class="block font-semibold text-foreground">
+                  Mã Role (code) <span v-if="!editingRole" class="text-destructive">*</span>
+                </label>
+                <Input
+                  v-model="roleForm.code"
+                  :disabled="Boolean(editingRole) || isSavingRole"
+                  placeholder="VD: CONTENT_MOD"
+                  class="h-8 text-xs font-mono"
+                  data-testid="input-role-code"
+                />
               </div>
 
-              <div class="grid grid-cols-1 sm:grid-cols-2 gap-1.5 pl-6 pt-1">
-                <label
-                  v-for="p in mod.permissions"
-                  :key="p.code"
-                  class="flex items-start gap-2 p-1.5 rounded hover:bg-muted/50 cursor-pointer text-xs"
-                >
-                  <Checkbox
-                    :checked="roleForm.permissions.includes(p.code)"
-                    class="mt-0.5"
-                    @click="togglePermission(p.code)"
-                  />
-                  <div>
-                    <span class="font-semibold text-foreground block text-[11px]">{{ p.name }}</span>
-                    <span class="font-mono text-[10px] text-muted-foreground block">{{ p.code }}</span>
-                  </div>
+              <div class="space-y-1">
+                <label class="block font-semibold text-foreground">
+                  Tên hiển thị <span class="text-destructive">*</span>
                 </label>
+                <Input
+                  v-model="roleForm.name"
+                  :disabled="isSavingRole"
+                  placeholder="VD: Kiểm Duyệt Nội Dung"
+                  class="h-8 text-xs"
+                  data-testid="input-role-name"
+                />
+              </div>
+            </div>
+
+            <div class="space-y-1">
+              <label class="block font-semibold text-foreground">Mô tả chức năng</label>
+              <Input
+                v-model="roleForm.description"
+                :disabled="isSavingRole"
+                placeholder="Mô tả phạm vi trách nhiệm của vai trò này"
+                class="h-8 text-xs"
+              />
+            </div>
+
+            <!-- 7 Modules x 26 Permissions Matrix -->
+            <div class="space-y-3 border-t border-border pt-3">
+              <div class="flex items-center justify-between">
+                <span class="font-bold text-foreground">
+                  Ma Trận Phân Quyền (Đã chọn: {{ roleForm.permissions.length }}/26 APIs)
+                </span>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  class="h-6 px-2 text-[12px]"
+                  data-testid="btn-role-clear-all"
+                  @click="roleForm.permissions = []"
+                >
+                  Bỏ chọn tất cả
+                </Button>
+              </div>
+
+              <div class="space-y-3">
+                <div
+                  v-for="mod in permissionCatalog"
+                  :key="mod.moduleCode"
+                  class="rounded-lg border border-border p-3 space-y-2 bg-muted/20"
+                >
+                  <div class="flex items-center justify-between border-b border-border/50 pb-2">
+                    <span class="font-bold text-foreground text-xs" :data-testid="`module-title-${mod.moduleCode}`">{{ mod.moduleName }}</span>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      class="h-6 px-2 text-[12px]"
+                      :data-testid="`toggle-module-${mod.moduleCode}`"
+                      @click="toggleModulePermissions(mod)"
+                    >
+                      {{ isModuleFullySelected(mod) ? 'Bỏ chọn cả nhóm' : 'Chọn cả nhóm' }}
+                    </Button>
+                  </div>
+
+                  <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1">
+                    <label
+                      v-for="perm in mod.permissions"
+                      :key="perm.code"
+                      class="flex items-start gap-2 p-1.5 rounded hover:bg-muted/40 cursor-pointer"
+                    >
+                      <Checkbox
+                        :checked="roleForm.permissions.includes(perm.code)"
+                        :data-testid="`perm-checkbox-${perm.code}`"
+                        @update:checked="togglePermission(perm.code)"
+                      />
+                      <div class="space-y-0.5">
+                        <span class="font-medium text-foreground block text-xs" :data-testid="`perm-name-${perm.code}`">{{ perm.name }}</span>
+                        <span class="font-mono text-[11px] text-muted-foreground block" :data-testid="`perm-code-${perm.code}`">{{ perm.code }}</span>
+                      </div>
+                    </label>
+                  </div>
+                </div>
               </div>
             </div>
           </div>
 
           <DialogFooter class="border-t border-border pt-3 shrink-0">
-            <Button type="button" variant="outline" size="sm" class="h-8 text-xs" @click="isRoleModalOpen = false">
+            <Button type="button" variant="outline" size="sm" class="h-8 text-xs" :disabled="isSavingRole" @click="isRoleModalOpen = false">
               Hủy
             </Button>
-            <Button type="submit" size="sm" class="h-8 text-xs" :disabled="isSavingRole">
-              {{ isSavingRole ? 'Đang lưu...' : (editingRole ? 'Lưu Thay Đổi' : 'Tạo Role') }}
+            <Button type="submit" size="sm" class="h-8 text-xs" :disabled="isSavingRole" data-testid="btn-save-role" @click.prevent="handleSaveRole">
+              <RefreshCw v-if="isSavingRole" class="w-3.5 h-3.5 mr-1.5 animate-spin" />
+              <span>{{ isSavingRole ? 'Đang lưu...' : 'Lưu Thay Đổi' }}</span>
             </Button>
           </DialogFooter>
         </form>
@@ -571,25 +606,22 @@ function handlePreviewRole(roleItem) {
       <AlertDialogContent>
         <AlertDialogHeader>
           <AlertDialogTitle class="flex items-center gap-2">
-            <AlertCircle class="w-5 h-5 text-destructive" />
+            <AlertTriangle class="w-5 h-5 text-destructive" />
             <span>Xác nhận xóa vai trò</span>
           </AlertDialogTitle>
           <AlertDialogDescription class="text-xs mt-2">
-            Bạn có chắc chắn muốn xóa Role tùy chỉnh <strong class="font-mono text-foreground">{{ roleToDelete?.code }}</strong>?
-            Hành động này sẽ xóa cấu hình ma trận quyền của Role khỏi máy chủ.
+            Bạn có chắc chắn muốn xóa Role <strong class="font-mono text-foreground">{{ roleToDelete?.code }}</strong>? Thao tác này sẽ xóa vĩnh viễn cấu hình phân quyền của Role này.
           </AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>
           <AlertDialogCancel :disabled="isDeletingRole" @click="isConfirmDeleteRoleOpen = false">Hủy</AlertDialogCancel>
-          <AlertDialogAction as-child>
-            <Button
-              variant="destructive"
-              :disabled="isDeletingRole"
-              @click.prevent="confirmDeleteRole"
-            >
-              {{ isDeletingRole ? 'Đang xóa...' : 'Xóa Role' }}
-            </Button>
-          </AlertDialogAction>
+          <Button
+            variant="destructive"
+            :disabled="isDeletingRole"
+            @click="confirmDeleteRole"
+          >
+            {{ isDeletingRole ? 'Đang xóa...' : 'Xác nhận xóa' }}
+          </Button>
         </AlertDialogFooter>
       </AlertDialogContent>
     </AlertDialog>

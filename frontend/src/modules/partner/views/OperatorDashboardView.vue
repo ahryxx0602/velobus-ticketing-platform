@@ -28,6 +28,7 @@ import {
   AlertDialogAction
 } from '@/components/ui/alert-dialog'
 import { partnerApi } from '@/modules/partner/api'
+import { useAuthStore } from '@/modules/auth/store'
 import { toast } from 'vue-sonner'
 import {
   Wallet,
@@ -41,6 +42,8 @@ import {
   ShieldCheck,
   CreditCard
 } from 'lucide-vue-next'
+
+const auth = useAuthStore()
 
 // =========================================================================
 // 1. FINTECH WALLET STATE (Authoritative Backend State — Zero Hardcoding)
@@ -113,6 +116,9 @@ async function fetchWallet() {
   try {
     const res = await partnerApi.getWallet()
     walletData.value = res?.data || res || null
+    if (!isUnknownOutcome.value) {
+      restoreUnknownWithdrawOutcome()
+    }
   } catch (err) {
     walletError.value = err?.message || 'Không thể tải thông tin ví nhà xe từ máy chủ Backend'
     walletData.value = null
@@ -189,30 +195,55 @@ const withdrawAccountHolder = ref('')
 const withdrawError = ref('')
 
 function getUnknownWithdrawStorageKey() {
-  const opId = walletData.value?.operatorId || 'default'
-  return `velobus_unknown_withdraw_${opId}`
+  const identity =
+    auth.user?.id ||
+    auth.user?.username ||
+    auth.jwtPayload?.sub ||
+    walletData.value?.operatorId ||
+    'default'
+  return `velobus_unknown_withdraw_${identity}`
+}
+
+function getCandidateUnknownWithdrawKeys() {
+  const keys = [getUnknownWithdrawStorageKey()]
+  if (walletData.value?.operatorId) {
+    const legacyOpKey = `velobus_unknown_withdraw_${walletData.value.operatorId}`
+    if (!keys.includes(legacyOpKey)) {
+      keys.push(legacyOpKey)
+    }
+  }
+  return keys
 }
 
 function restoreUnknownWithdrawOutcome() {
-  try {
-    const key = getUnknownWithdrawStorageKey()
-    const stored = sessionStorage.getItem(key)
-    if (stored) {
-      const parsed = JSON.parse(stored)
-      if (parsed && typeof parsed === 'object') {
-        isUnknownOutcome.value = true
-        pendingMutationContext.value = parsed
-        withdrawError.value = 'Hệ thống phát hiện lệnh rút tiền trước đó chưa xác định kết quả do mất kết nối mạng / timeout. Hệ thống đã KHÓA gửi lại để phòng ngừa tạo nhiều lệnh rút trùng lặp. Vui lòng bấm "Kiểm tra trạng thái ví" để đối soát.'
+  const candidateKeys = getCandidateUnknownWithdrawKeys()
+  for (const key of candidateKeys) {
+    try {
+      const stored = sessionStorage.getItem(key)
+      if (stored) {
+        const parsed = JSON.parse(stored)
+        if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+          isUnknownOutcome.value = true
+          pendingMutationContext.value = parsed
+          withdrawError.value = 'Hệ thống phát hiện lệnh rút tiền trước đó chưa xác định kết quả do mất kết nối mạng / timeout. Hệ thống đã KHÓA gửi lại để phòng ngừa tạo nhiều lệnh rút trùng lặp. Vui lòng bấm "Kiểm tra trạng thái ví" để đối soát.'
+          return
+        }
       }
-    }
-  } catch (_) {}
+    } catch (_) {}
+  }
 }
 
 function recordUnknownOutcome(payload, customReason) {
   isUnknownOutcome.value = true
-  const opId = walletData.value?.operatorId || auth.user?.operatorId || auth.user?.id
+  const opId =
+    walletData.value?.operatorId ||
+    auth.user?.operatorId ||
+    auth.user?.id ||
+    auth.user?.username ||
+    auth.jwtPayload?.sub ||
+    null
   const context = {
-    operatorId: opId || null,
+    operatorId: opId,
     amount: Number(payload.amount),
     bankName: payload.bankName,
     maskedAccount: maskAccountNumber(payload.accountNumber),
@@ -233,8 +264,9 @@ function clearUnknownOutcome() {
   pendingMutationContext.value = null
   withdrawError.value = ''
   try {
-    const key = getUnknownWithdrawStorageKey()
-    sessionStorage.removeItem(key)
+    for (const key of getCandidateUnknownWithdrawKeys()) {
+      sessionStorage.removeItem(key)
+    }
   } catch (_) {}
 }
 

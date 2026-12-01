@@ -1,12 +1,22 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { mount, flushPromises } from '@vue/test-utils'
+import { createPinia, setActivePinia } from 'pinia'
+import { useAuthStore } from '@/modules/auth/store'
 import OperatorDashboardView from '../views/OperatorDashboardView.vue'
 import FleetAndDriversView from '../views/FleetAndDriversView.vue'
 import OperatorTripsView from '../views/OperatorTripsView.vue'
 import { partnerApi } from '@/modules/partner/api'
 
 describe('Operator Portal Views & Business Logic Tests (Phase FE-02)', () => {
+  let pinia
+
   beforeEach(() => {
+    pinia = createPinia()
+    setActivePinia(pinia)
+    if (typeof sessionStorage !== 'undefined' && typeof sessionStorage.clear === 'function') {
+      sessionStorage.clear()
+    }
+    vi.restoreAllMocks()
     vi.spyOn(partnerApi, 'getWallet').mockResolvedValue({
       success: true,
       message: 'Wallet retrieved',
@@ -65,6 +75,7 @@ describe('Operator Portal Views & Business Logic Tests (Phase FE-02)', () => {
     it('renders 4 fintech balance cards with formatted VND amounts', async () => {
       const wrapper = mount(OperatorDashboardView, {
         global: {
+          plugins: [pinia],
           stubs: {
             StatusBadge: true
           }
@@ -86,6 +97,7 @@ describe('Operator Portal Views & Business Logic Tests (Phase FE-02)', () => {
     it('opens withdrawal modal and blocks amount greater than available balance', async () => {
       const wrapper = mount(OperatorDashboardView, {
         global: {
+          plugins: [pinia],
           stubs: {
             StatusBadge: true
           }
@@ -114,6 +126,7 @@ describe('Operator Portal Views & Business Logic Tests (Phase FE-02)', () => {
       vi.spyOn(partnerApi, 'getWithdrawals').mockRejectedValue(new Error('Withdrawal service down'))
       const wrapper = mount(OperatorDashboardView, {
         global: {
+          plugins: [pinia],
           stubs: {
             StatusBadge: true
           }
@@ -142,6 +155,7 @@ describe('Operator Portal Views & Business Logic Tests (Phase FE-02)', () => {
       })
       const wrapper = mount(OperatorDashboardView, {
         global: {
+          plugins: [pinia],
           stubs: {
             StatusBadge: true
           }
@@ -157,6 +171,101 @@ describe('Operator Portal Views & Business Logic Tests (Phase FE-02)', () => {
       await flushPromises()
 
       expect(wrapper.text()).toContain('Không thể tạo lệnh rút khi đang có khoản dư nợ đối soát')
+    })
+
+    it('FE-HIGH-03: records unknown withdrawal outcome without ReferenceError when wallet operatorId is missing and restores lock after reload (F5)', async () => {
+      const auth = useAuthStore()
+      auth.user = { id: 99, username: 'hoanglong_op', role: 'ROLE_OPERATOR' }
+
+      vi.spyOn(partnerApi, 'getWallet').mockResolvedValue({
+        success: true,
+        data: {
+          id: 1,
+          // operatorId intentionally omitted to trigger fallback to auth.user
+          availableBalance: 20000000,
+          pendingSettlementBalance: 0,
+          lockedBalance: 0,
+          debtBalance: 0,
+          currency: 'VND'
+        }
+      })
+      const timeoutErr = Object.assign(new Error('Request timeout'), { code: 'ECONNABORTED' })
+      vi.spyOn(partnerApi, 'requestWithdrawal').mockRejectedValue(timeoutErr)
+
+      const wrapper = mount(OperatorDashboardView, {
+        global: {
+          plugins: [pinia],
+          stubs: {
+            StatusBadge: true
+          }
+        }
+      })
+      await flushPromises()
+
+      // Fill withdrawal form & submit
+      await wrapper.find('[data-testid="btn-open-withdraw"]').trigger('click')
+      await wrapper.find('[data-testid="input-withdraw-amount"]').setValue(1500000)
+      await wrapper.find('[data-testid="input-withdraw-bank"]').setValue('Vietcombank')
+      await wrapper.find('[data-testid="input-withdraw-account-number"]').setValue('0071001234567')
+      await wrapper.find('[data-testid="input-withdraw-account-holder"]').setValue('HOANG LONG')
+
+      await wrapper.vm.confirmWithdrawSubmit()
+      await flushPromises()
+
+      // Lock must be active and persisted to sessionStorage under stable auth key
+      expect(wrapper.vm.isUnknownOutcome).toBe(true)
+      const persisted = sessionStorage.getItem('velobus_unknown_withdraw_99')
+      expect(persisted).toBeTruthy()
+      expect(JSON.parse(persisted!).amount).toBe(1500000)
+
+      wrapper.unmount()
+
+      // Simulate page reload (F5) by mounting a fresh component instance
+      const reloadedWrapper = mount(OperatorDashboardView, {
+        global: {
+          plugins: [pinia],
+          stubs: {
+            StatusBadge: true
+          }
+        }
+      })
+      await flushPromises()
+
+      expect(reloadedWrapper.vm.isUnknownOutcome).toBe(true)
+      await reloadedWrapper.find('[data-testid="btn-open-withdraw"]').trigger('click')
+      await flushPromises()
+
+      expect(reloadedWrapper.text()).toContain('KHÓA gửi lại')
+      expect(reloadedWrapper.find('[data-testid="btn-verify-wallet-state"]').exists()).toBe(true)
+      const submitAfterReload = reloadedWrapper.find('[data-testid="btn-submit-withdraw"]')
+      expect(submitAfterReload.attributes('disabled')).toBeDefined()
+    })
+
+    it('FE-HIGH-03: restores unknown withdrawal lock after async fetchWallet resolves legacy operatorId key on reload', async () => {
+      // No auth.user set; lock stored under legacy operatorId key from previous session
+      sessionStorage.setItem(
+        'velobus_unknown_withdraw_10',
+        JSON.stringify({
+          operatorId: 10,
+          amount: 2500000,
+          bankName: 'Techcombank',
+          maskedAccount: '••••9001',
+          timestamp: Date.now()
+        })
+      )
+
+      const wrapper = mount(OperatorDashboardView, {
+        global: {
+          plugins: [pinia],
+          stubs: {
+            StatusBadge: true
+          }
+        }
+      })
+      await flushPromises()
+
+      expect(wrapper.vm.isUnknownOutcome).toBe(true)
+      expect(wrapper.vm.pendingMutationContext?.amount).toBe(2500000)
     })
   })
 

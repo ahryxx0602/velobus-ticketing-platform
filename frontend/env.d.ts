@@ -5,3 +5,19 @@ declare module '*.vue' {
   const component: DefineComponent<{}, {}, any>
   export default component
 }
+
+declare module 'qrcode' {
+  export interface QRCodeToDataURLOptions {
+    width?: number
+    margin?: number
+    color?: {
+      dark?: string
+      light?: string
+    }
+    [key: string]: unknown
+  }
+  const QRCode: {
+    toDataURL(text: string, options?: QRCodeToDataURLOptions): Promise<string>
+  }
+  export default QRCode
+}

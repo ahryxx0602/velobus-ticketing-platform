@@ -1,4 +1,4 @@
-import { ref, reactive, computed, onMounted, onUnmounted } from 'vue'
+import { ref, reactive, computed, onMounted, onUnmounted, getCurrentInstance } from 'vue'
 
 export type ThemeMode = 'light' | 'dark' | 'system'
 export type DensityMode = 'compact' | 'default' | 'comfortable'
@@ -128,6 +128,49 @@ const savedConfig = loadFromStorage()
 const currentTheme = reactive<ThemeConfig>({ ...savedConfig })
 const draftTheme = reactive<ThemeConfig>({ ...savedConfig })
 const isDark = ref(false)
+
+// Singleton reference-counted listener state to avoid duplicate global listeners
+let themeListenerRefCount = 0
+let themeMql: MediaQueryList | null = null
+
+const handleSharedMediaChange = (_e: MediaQueryListEvent) => {
+  if (draftTheme.mode === 'system') {
+    applyTheme(draftTheme)
+  }
+}
+
+const handleSharedStorageChange = (e: StorageEvent) => {
+  if (e.key === STORAGE_KEY && e.newValue) {
+    try {
+      const parsed = JSON.parse(e.newValue)
+      Object.assign(currentTheme, parsed)
+      Object.assign(draftTheme, parsed)
+      applyTheme(currentTheme)
+    } catch (err) {
+      console.warn('Storage sync failed:', err)
+    }
+  }
+}
+
+function attachSharedThemeListeners() {
+  if (typeof window === 'undefined') return
+  if (themeListenerRefCount === 0) {
+    themeMql = window.matchMedia ? window.matchMedia('(prefers-color-scheme: dark)') : null
+    themeMql?.addEventListener('change', handleSharedMediaChange)
+    window.addEventListener('storage', handleSharedStorageChange)
+  }
+  themeListenerRefCount++
+}
+
+function detachSharedThemeListeners() {
+  if (typeof window === 'undefined') return
+  themeListenerRefCount = Math.max(0, themeListenerRefCount - 1)
+  if (themeListenerRefCount === 0) {
+    themeMql?.removeEventListener('change', handleSharedMediaChange)
+    themeMql = null
+    window.removeEventListener('storage', handleSharedStorageChange)
+  }
+}
 
 function loadFromStorage(): ThemeConfig {
   if (typeof window === 'undefined') return { ...DEFAULT_THEME }
@@ -259,38 +302,21 @@ export function useTheme() {
     commitTheme()
   }
 
-  // Media query listener for system dark mode changes
-  const handleMediaChange = (e: MediaQueryListEvent) => {
-    if (draftTheme.mode === 'system') {
-      applyTheme(draftTheme)
-    }
-  }
+  let listenerAttached = false
 
-  // Storage listener for cross-tab sync
-  const handleStorageChange = (e: StorageEvent) => {
-    if (e.key === STORAGE_KEY && e.newValue) {
-      try {
-        const parsed = JSON.parse(e.newValue)
-        Object.assign(currentTheme, parsed)
-        Object.assign(draftTheme, parsed)
-        applyTheme(currentTheme)
-      } catch (err) {
-        console.warn('Storage sync failed:', err)
+  if (getCurrentInstance()) {
+    onMounted(() => {
+      attachSharedThemeListeners()
+      listenerAttached = true
+    })
+
+    onUnmounted(() => {
+      if (listenerAttached) {
+        detachSharedThemeListeners()
+        listenerAttached = false
       }
-    }
+    })
   }
-
-  onMounted(() => {
-    const mql = window.matchMedia('(prefers-color-scheme: dark)')
-    mql.addEventListener('change', handleMediaChange)
-    window.addEventListener('storage', handleStorageChange)
-  })
-
-  onUnmounted(() => {
-    const mql = window.matchMedia('(prefers-color-scheme: dark)')
-    mql.removeEventListener('change', handleMediaChange)
-    window.removeEventListener('storage', handleStorageChange)
-  })
 
   return {
     currentTheme,

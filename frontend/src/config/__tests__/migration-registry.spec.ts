@@ -7,13 +7,13 @@ describe('D0-PRE-05: Central Migration Registry & Linter Unit Tests', () => {
   it('validates migration-registry.json structure and counts', () => {
     expect(registry).toBeDefined()
     expect(Array.isArray(registry.views)).toBe(true)
-    expect(registry.views.length).toBe(18)
+    expect(registry.views.length).toBe(24)
 
     const migrated = registry.views.filter((v) => v.migrationStatus === 'MIGRATED')
     const pendingD1 = registry.views.filter((v) => v.migrationStatus === 'PENDING_MIGRATION')
     const unmigrated = registry.views.filter((v) => v.migrationStatus === 'UNMIGRATED')
 
-    expect(migrated.length).toBe(18)
+    expect(migrated.length).toBe(24)
     expect(pendingD1.length).toBe(0)
     expect(unmigrated.length).toBe(0)
 
@@ -92,13 +92,13 @@ describe('D0-PRE-05: Central Migration Registry & Linter Unit Tests', () => {
   })
 
   it('respects documented exceptions for specific legacy components', () => {
-    // AdminUsersBookingsView has documented exception 'legacy-formfield'
-    const fakeAdminContent = `
+    // OperatorDashboardView has documented exception 'legacy-formfield'
+    const fakeOperatorContent = `
       <script setup>
       import FormField from '@/shared/components/FormField.vue'
       </script>
     `
-    const violations = scanContent(fakeAdminContent, 'src/modules/admin/views/AdminUsersBookingsView.vue')
+    const violations = scanContent(fakeOperatorContent, 'src/modules/partner/views/OperatorDashboardView.vue')
     expect(violations.some((v) => v.id === 'forbidden-legacy-components')).toBe(false)
   })
 })

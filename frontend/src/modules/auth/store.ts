@@ -157,6 +157,12 @@ function safeRemoveStorage(key: string): void {
   } catch (_) {}
 }
 
+// FE-LOW-01: Module-level singleton listener references to prevent duplicate window listeners
+// across Pinia store re-creations (HMR / test suites).
+let activeUnauthorizedHandler: (() => void) | null = null
+let activeForbiddenHandler: (() => void) | null = null
+let activeStorageHandler: ((event: StorageEvent) => void) | null = null
+
 export const useAuthStore = defineStore('auth', () => {
   const token = ref<string>(safeGetStorage('velobus_access_token') || '')
   let initialUser: any = null
@@ -346,7 +352,7 @@ export const useAuthStore = defineStore('auth', () => {
       safeSetStorage('velobus_user', JSON.stringify(user.value))
       return res
     }
-    throw new Error(res?.data?.message || (res as any)?.message || 'Không nhận được mã xác thực hợp lệ')
+    throw new Error(res?.message || (res?.data as any)?.message || 'Không nhận được mã xác thực hợp lệ')
   }
 
   async function register(payload: any): Promise<any> {
@@ -372,7 +378,7 @@ export const useAuthStore = defineStore('auth', () => {
       safeSetStorage('velobus_user', JSON.stringify(user.value))
       return res
     }
-    throw new Error(res?.data?.message || (res as any)?.message || 'Không nhận được mã xác thực hợp lệ')
+    throw new Error(res?.message || (res?.data as any)?.message || 'Không nhận được mã xác thực hợp lệ')
   }
 
   function logout(): void {
@@ -388,15 +394,26 @@ export const useAuthStore = defineStore('auth', () => {
     safeRemoveStorage('velobus_preview_role')
   }
 
-  // FE-SEC-004 & FE-SEC-002: Lắng nghe sự kiện 401/403 và đồng bộ đăng xuất đa tab qua StorageEvent
+  // FE-SEC-004, FE-SEC-002 & FE-LOW-01: Lắng nghe sự kiện 401/403 và đồng bộ đăng xuất đa tab
+  // luôn gỡ listener cũ trước khi gắn listener mới để đảm bảo tối đa 1 listener/event trên window.
   if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
-    window.addEventListener('velobus:unauthorized', () => {
+    if (activeUnauthorizedHandler) {
+      window.removeEventListener('velobus:unauthorized', activeUnauthorizedHandler)
+    }
+    if (activeForbiddenHandler) {
+      window.removeEventListener('velobus:forbidden', activeForbiddenHandler)
+    }
+    if (activeStorageHandler) {
+      window.removeEventListener('storage', activeStorageHandler)
+    }
+
+    activeUnauthorizedHandler = () => {
       logout()
-    })
-    window.addEventListener('velobus:forbidden', () => {
+    }
+    activeForbiddenHandler = () => {
       refreshProfile()
-    })
-    window.addEventListener('storage', (event: StorageEvent) => {
+    }
+    activeStorageHandler = (event: StorageEvent) => {
       if (event.key === 'velobus_access_token') {
         if (!event.newValue) {
           logout()
@@ -407,7 +424,11 @@ export const useAuthStore = defineStore('auth', () => {
           liveProfile.value = null
         }
       }
-    })
+    }
+
+    window.addEventListener('velobus:unauthorized', activeUnauthorizedHandler)
+    window.addEventListener('velobus:forbidden', activeForbiddenHandler)
+    window.addEventListener('storage', activeStorageHandler)
   }
 
   return {
