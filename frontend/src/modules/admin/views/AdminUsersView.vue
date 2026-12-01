@@ -2,7 +2,6 @@
 import { ref, computed, onMounted, h } from 'vue'
 import { toast } from 'vue-sonner'
 import {
-  Users,
   Plus,
   Pencil,
   KeyRound,
@@ -11,14 +10,22 @@ import {
   Trash2,
   Search,
   AlertCircle,
+  AlertTriangle,
+  RefreshCw,
   MoreHorizontal
 } from 'lucide-vue-next'
 import StatusBadge from '@/shared/components/StatusBadge.vue'
-import FormField from '@/shared/components/FormField.vue'
 import { Button } from '@/components/ui/button'
 import { Input, PasswordInput } from '@/components/ui/input'
 import { Badge } from '@/components/ui/badge'
 import DataTable from '@/components/ui/table/DataTable.vue'
+import {
+  Select,
+  SelectTrigger,
+  SelectValue,
+  SelectContent,
+  SelectItem
+} from '@/components/ui/select'
 import {
   Dialog,
   DialogContent,
@@ -34,8 +41,7 @@ import {
   AlertDialogTitle,
   AlertDialogDescription,
   AlertDialogFooter,
-  AlertDialogCancel,
-  AlertDialogAction
+  AlertDialogCancel
 } from '@/components/ui/alert-dialog'
 import {
   DropdownMenu,
@@ -47,6 +53,15 @@ import {
 import { Alert, AlertTitle, AlertDescription } from '@/components/ui/alert'
 import { useAdminPermissions } from '@/modules/admin/composables/useAdminPermissions'
 import { adminApi } from '@/modules/admin/api'
+
+const props = defineProps({
+  embedded: {
+    type: Boolean,
+    default: false
+  }
+})
+
+const emit = defineEmits(['feedback'])
 
 const {
   auth,
@@ -72,6 +87,7 @@ function isSelfUser(u) {
 }
 
 function notify(msg, type = 'success') {
+  emit('feedback', { message: msg, type })
   if (type === 'error') {
     toast.error(msg)
   } else if (type === 'warning') {
@@ -197,7 +213,10 @@ const availableRolesForSelectedCategory = computed(() => {
   return systemRoles.value.filter(r => r.category === cat)
 })
 
-function onUserFormCategoryChange() {
+function onUserFormCategoryChange(val) {
+  if (typeof val === 'string') {
+    userForm.value.category = val
+  }
   const matching = availableRolesForSelectedCategory.value
   if (matching.length > 0) {
     userForm.value.role = matching[0].code
@@ -407,9 +426,9 @@ const userColumns = [
       return h('div', { class: 'space-y-0.5' }, [
         h('div', { class: 'flex items-center gap-1.5' }, [
           h('span', { class: 'font-mono font-bold text-foreground text-xs' }, `@${u.username}`),
-          self ? h(Badge, { variant: 'outline', class: 'border-primary/40 bg-primary/10 text-primary text-[10px] px-1 py-0 font-bold whitespace-nowrap shrink-0', 'data-testid': 'self-admin-guard' }, () => 'Tài khoản hiện tại (Không thể tự khóa)') : null
+          self ? h(Badge, { variant: 'outline', class: 'border-primary/40 bg-primary/10 text-primary text-[11px] px-1 py-0 font-bold whitespace-nowrap shrink-0', 'data-testid': 'self-admin-guard' }, () => 'Tài khoản hiện tại (Không thể tự khóa)') : null
         ]),
-        h('span', { class: 'text-[11px] text-muted-foreground block' }, u.email)
+        h('span', { class: 'text-[12px] text-muted-foreground block' }, u.email)
       ])
     }
   },
@@ -420,7 +439,7 @@ const userColumns = [
       const u = row.original
       return h('div', { class: 'space-y-0.5' }, [
         h('span', { class: 'font-semibold text-foreground text-xs block' }, u.fullName),
-        h('span', { class: 'font-mono text-[11px] text-muted-foreground block' }, u.phone || '—')
+        h('span', { class: 'font-mono text-[12px] text-muted-foreground block' }, u.phone || '—')
       ])
     }
   },
@@ -431,12 +450,12 @@ const userColumns = [
       const cat = row.original.category || 'SYSTEM'
       const label = cat === 'CUSTOMER' ? 'Khách hàng' : cat === 'OPERATOR' ? 'Chủ xe' : 'Hệ thống'
       const variantClass = cat === 'CUSTOMER'
-        ? 'bg-sky-500/10 text-sky-700 dark:text-sky-300 border-sky-500/30'
+        ? 'bg-status-info-bg text-status-info border-status-info/25'
         : cat === 'OPERATOR'
-        ? 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border-emerald-500/30'
+        ? 'bg-status-success-bg text-status-success border-status-success/25'
         : 'bg-purple-500/10 text-purple-700 dark:text-purple-300 border-purple-500/30'
 
-      return h(Badge, { variant: 'outline', class: `${variantClass} font-semibold text-[11px] whitespace-nowrap shrink-0` }, () => label)
+      return h(Badge, { variant: 'outline', class: `${variantClass} font-semibold text-[12px] whitespace-nowrap shrink-0` }, () => label)
     }
   },
   {
@@ -446,8 +465,8 @@ const userColumns = [
       const roleCode = row.original.role
       const meta = getRoleInfo(roleCode)
       return h('div', { class: 'space-y-0.5' }, [
-        h('span', { class: 'font-mono text-[11px] font-bold text-foreground block' }, roleCode),
-        h('span', { class: 'text-[11px] text-muted-foreground block' }, meta.name)
+        h('span', { class: 'font-mono text-[12px] font-bold text-foreground block' }, roleCode),
+        h('span', { class: 'text-[12px] text-muted-foreground block' }, meta.name)
       ])
     }
   },
@@ -530,9 +549,9 @@ const userColumns = [
 </script>
 
 <template>
-  <div class="space-y-6">
-    <!-- Header -->
-    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+  <div :class="props.embedded ? 'space-y-4' : 'space-y-6'">
+    <!-- Standalone Page Header -->
+    <div v-if="!props.embedded" class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
       <div>
         <h1 class="text-xl sm:text-2xl font-bold text-foreground tracking-tight">
           Quản Lý Người Dùng
@@ -641,94 +660,130 @@ const userColumns = [
         <DialogHeader>
           <DialogTitle>{{ editingUser ? 'Chỉnh Sửa Người Dùng' : 'Tạo Tài Khoản Mới' }}</DialogTitle>
           <DialogDescription class="text-xs">
-            {{ editingUser ? `Cập nhật thông tin cho tài khoản @${editingUser.username}` : 'Thêm người dùng mới vào hệ thống.' }}
+            {{ editingUser ? `Cập nhật thông tin cho tài khoản @${editingUser.username}` : 'Điền đầy đủ thông tin để khởi tạo tài khoản trong hệ thống.' }}
           </DialogDescription>
         </DialogHeader>
 
         <Alert v-if="userFormError" variant="destructive" class="py-2 text-xs">
+          <AlertCircle class="h-4 w-4" />
           <AlertDescription>{{ userFormError }}</AlertDescription>
         </Alert>
 
         <form @submit.prevent="handleSaveUser" class="space-y-3 text-xs">
-          <FormField label="Tên Đăng Nhập (Username)" :required="!editingUser">
+          <div class="space-y-1">
+            <label class="block font-semibold text-foreground">
+              Tên đăng nhập (Username) <span v-if="!editingUser" class="text-destructive">*</span>
+            </label>
             <Input
               v-model="userForm.username"
               placeholder="VD: nguyenvanan"
-              :disabled="!!editingUser"
+              :disabled="Boolean(editingUser) || isSavingUser"
               class="h-8 text-xs font-mono"
+              data-testid="input-username"
             />
-          </FormField>
+          </div>
 
-          <FormField label="Họ Và Tên" required>
+          <div class="space-y-1">
+            <label class="block font-semibold text-foreground">
+              Họ và tên <span class="text-destructive">*</span>
+            </label>
             <Input
               v-model="userForm.fullName"
               placeholder="VD: Nguyễn Văn An"
+              :disabled="isSavingUser"
               class="h-8 text-xs"
+              data-testid="input-fullname"
             />
-          </FormField>
+          </div>
 
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <FormField label="Email" required>
+            <div class="space-y-1">
+              <label class="block font-semibold text-foreground">
+                Email <span class="text-destructive">*</span>
+              </label>
               <Input
                 v-model="userForm.email"
                 type="email"
                 placeholder="an.nguyen@example.com"
+                :disabled="isSavingUser"
                 class="h-8 text-xs font-mono"
+                data-testid="input-email"
               />
-            </FormField>
+            </div>
 
-            <FormField label="Số Điện Thoại">
+            <div class="space-y-1">
+              <label class="block font-semibold text-foreground">Số điện thoại</label>
               <Input
                 v-model="userForm.phone"
                 placeholder="0912345678"
+                :disabled="isSavingUser"
                 class="h-8 text-xs font-mono"
+                data-testid="input-phone"
               />
-            </FormField>
+            </div>
           </div>
 
-          <FormField v-if="!editingUser" label="Mật Khẩu Khởi Tạo" required>
+          <div v-if="!editingUser" class="space-y-1">
+            <label class="block font-semibold text-foreground">
+              Mật khẩu khởi tạo <span class="text-destructive">*</span>
+            </label>
             <PasswordInput
               v-model="userForm.password"
               placeholder="Tối thiểu 6 ký tự"
+              :disabled="isSavingUser"
               class="h-8 text-xs"
+              data-testid="input-password"
             />
-          </FormField>
+          </div>
 
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <FormField label="Phân Mục">
-              <select
-                v-model="userForm.category"
-                class="w-full h-8 px-2 text-xs rounded-md border border-input bg-background"
-                @change="onUserFormCategoryChange"
+            <div class="space-y-1">
+              <label class="block font-semibold text-foreground">Phân mục</label>
+              <Select
+                :model-value="userForm.category"
+                :disabled="isSavingUser"
+                @update:model-value="onUserFormCategoryChange"
               >
-                <option value="CUSTOMER">Khách hàng</option>
-                <option value="OPERATOR">Chủ xe</option>
-                <option value="SYSTEM">Phía hệ thống</option>
-              </select>
-            </FormField>
+                <SelectTrigger class="h-8 text-xs" data-testid="select-user-category">
+                  <SelectValue placeholder="Chọn phân mục" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="CUSTOMER">Khách hàng</SelectItem>
+                  <SelectItem value="OPERATOR">Chủ xe</SelectItem>
+                  <SelectItem value="SYSTEM">Phía hệ thống</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
 
-            <FormField label="Vai Trò (Role)">
-              <select
+            <div class="space-y-1">
+              <label class="block font-semibold text-foreground">Vai trò (Role)</label>
+              <Select
                 v-model="userForm.role"
-                class="w-full h-8 px-2 text-xs rounded-md border border-input bg-background font-mono"
+                :disabled="isSavingUser"
               >
-                <option
-                  v-for="role in availableRolesForSelectedCategory"
-                  :key="role.code"
-                  :value="role.code"
-                >
-                  {{ role.name }} ({{ role.code }})
-                </option>
-              </select>
-            </FormField>
+                <SelectTrigger class="h-8 text-xs font-mono" data-testid="select-user-role">
+                  <SelectValue placeholder="Chọn vai trò" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem
+                    v-for="role in availableRolesForSelectedCategory"
+                    :key="role.code"
+                    :value="role.code"
+                  >
+                    {{ role.name }} ({{ role.code }})
+                  </SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
           </div>
 
           <DialogFooter class="pt-3">
-            <Button type="button" variant="outline" size="sm" class="h-8 text-xs" @click="closeUserModal">
+            <Button type="button" variant="outline" size="sm" class="h-8 text-xs" :disabled="isSavingUser" @click="closeUserModal">
               Hủy
             </Button>
-            <Button type="submit" size="sm" class="h-8 text-xs" :disabled="isSavingUser">
-              {{ isSavingUser ? 'Đang lưu...' : (editingUser ? 'Cập Nhật' : 'Tạo Tài Khoản') }}
+            <Button type="submit" size="sm" class="h-8 text-xs" :disabled="isSavingUser" data-testid="btn-save-user" @click.prevent="handleSaveUser">
+              <RefreshCw v-if="isSavingUser" class="w-3.5 h-3.5 mr-1.5 animate-spin" />
+              <span>{{ isSavingUser ? 'Đang lưu...' : (editingUser ? 'Cập nhật' : 'Tạo mới') }}</span>
             </Button>
           </DialogFooter>
         </form>
@@ -746,24 +801,31 @@ const userColumns = [
         </DialogHeader>
 
         <Alert v-if="passwordResetError" variant="destructive" class="py-2 text-xs">
+          <AlertCircle class="h-4 w-4" />
           <AlertDescription>{{ passwordResetError }}</AlertDescription>
         </Alert>
 
         <form @submit.prevent="handleConfirmResetPassword" class="space-y-3 text-xs">
-          <FormField label="Mật Khẩu Mới" required>
+          <div class="space-y-1">
+            <label class="block font-semibold text-foreground">
+              Mật khẩu mới <span class="text-destructive">*</span>
+            </label>
             <PasswordInput
               v-model="newPasswordInput"
               placeholder="Tối thiểu 6 ký tự"
+              :disabled="isResettingPassword"
               class="h-8 text-xs"
+              data-testid="input-new-password"
             />
-          </FormField>
+          </div>
 
           <DialogFooter class="pt-2">
-            <Button type="button" variant="outline" size="sm" class="h-8 text-xs" @click="isResetPasswordOpen = false">
+            <Button type="button" variant="outline" size="sm" class="h-8 text-xs" :disabled="isResettingPassword" @click="isResetPasswordOpen = false">
               Hủy
             </Button>
-            <Button type="submit" size="sm" class="h-8 text-xs" :disabled="isResettingPassword">
-              {{ isResettingPassword ? 'Đang cập nhật...' : 'Xác Nhận Đặt Lại' }}
+            <Button type="submit" size="sm" class="h-8 text-xs" :disabled="isResettingPassword" data-testid="btn-confirm-reset-pwd" @click.prevent="handleConfirmResetPassword">
+              <RefreshCw v-if="isResettingPassword" class="w-3.5 h-3.5 mr-1.5 animate-spin" />
+              <span>{{ isResettingPassword ? 'Đang cập nhật...' : 'Xác nhận' }}</span>
             </Button>
           </DialogFooter>
         </form>
@@ -775,25 +837,22 @@ const userColumns = [
       <AlertDialogContent>
         <AlertDialogHeader>
           <AlertDialogTitle class="flex items-center gap-2">
-            <AlertCircle class="w-5 h-5 text-destructive" />
-            <span>Xác nhận xóa tài khoản</span>
+            <AlertTriangle class="w-5 h-5 text-destructive" />
+            <span>Xác nhận xóa người dùng</span>
           </AlertDialogTitle>
           <AlertDialogDescription class="text-xs mt-2">
-            Bạn có chắc chắn muốn xóa tài khoản <strong class="font-mono text-foreground">@{{ userToDelete?.username }}</strong>?
-            Thao tác này sẽ xóa hồ sơ người dùng khỏi cơ sở dữ liệu.
+            Bạn có chắc chắn muốn xóa tài khoản <strong class="font-mono text-foreground">@{{ userToDelete?.username }}</strong>? Hành động này không thể hoàn tác.
           </AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>
           <AlertDialogCancel :disabled="isDeletingUser" @click="isConfirmDeleteUserOpen = false">Hủy</AlertDialogCancel>
-          <AlertDialogAction as-child>
-            <Button
-              variant="destructive"
-              :disabled="isDeletingUser"
-              @click.prevent="confirmDeleteUser"
-            >
-              {{ isDeletingUser ? 'Đang xóa...' : 'Xóa Tài Khoản' }}
-            </Button>
-          </AlertDialogAction>
+          <Button
+            variant="destructive"
+            :disabled="isDeletingUser"
+            @click="confirmDeleteUser"
+          >
+            {{ isDeletingUser ? 'Đang xóa...' : 'Xác nhận xóa' }}
+          </Button>
         </AlertDialogFooter>
       </AlertDialogContent>
     </AlertDialog>

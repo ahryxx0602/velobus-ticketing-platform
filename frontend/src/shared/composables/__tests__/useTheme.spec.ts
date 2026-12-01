@@ -1,4 +1,6 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest'
+import fs from 'fs'
+import path from 'path'
 import {
   useTheme,
   DEFAULT_THEME,
@@ -192,6 +194,82 @@ describe('useTheme Composable & Claude+ Theme Hardening', () => {
       resetToClaudeDefaults()
       expect(draftTheme.primaryColor).toBe(DEFAULT_THEME.primaryColor)
       expect(draftTheme.radius).toBe(DEFAULT_THEME.radius)
+    })
+  })
+
+  describe('FE-CRIT-01: External theme-init.js & CSP Compliance', () => {
+    it('index.html loads /theme-init.js externally without inline script blocks', () => {
+      const indexPath = path.resolve(process.cwd(), 'index.html')
+      const html = fs.readFileSync(indexPath, 'utf-8')
+      expect(html).toContain('<script src="/theme-init.js"></script>')
+      // Ensure no inline <script> without src attribute
+      expect(html).not.toMatch(/<script(?![^>]*\bsrc=)[^>]*>/i)
+    })
+
+    it('theme-init.js synchronizes dark mode, radius, density, and primary CSS tokens identically to useTheme', () => {
+      const initScriptPath = path.resolve(process.cwd(), 'public/theme-init.js')
+      const scriptContent = fs.readFileSync(initScriptPath, 'utf-8')
+
+      // Custom theme: dark, bright yellow primary (#FEF08A -> accessible dark text #141413), 0.5rem radius, compact density
+      localStorage.setItem(
+        STORAGE_KEY,
+        JSON.stringify({
+          mode: 'dark',
+          primaryColor: '#fef08a',
+          radius: '0.5rem',
+          density: 'compact'
+        })
+      )
+
+      const runInit = new Function(scriptContent)
+      runInit()
+
+      const root = document.documentElement
+      expect(root.classList.contains('dark')).toBe(true)
+      expect(root.style.getPropertyValue('--radius')).toBe('0.5rem')
+      expect(root.style.getPropertyValue('--radius-surface')).toBe('8px')
+      expect(root.style.getPropertyValue('--radius-control')).toBe('5px')
+      expect(root.getAttribute('data-density')).toBe('compact')
+      expect(root.style.getPropertyValue('--primary')).toBe('#FEF08A')
+      expect(root.style.getPropertyValue('--ring')).toBe('#FEF08A')
+      expect(root.style.getPropertyValue('--primary-foreground')).toBe('#141413')
+      expect(root.style.getPropertyValue('--primary-effective')).toBe('#FEF08A')
+      expect(root.style.getPropertyValue('--primary-effective-foreground')).toBe('#141413')
+
+      // Reset to default primary (#D63F18) should remove inline primary overrides so CSS :root/.dark handles defaults
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(DEFAULT_THEME))
+      runInit()
+      expect(root.classList.contains('dark')).toBe(false)
+      expect(root.style.getPropertyValue('--radius-surface')).toBe('16px')
+      expect(root.style.getPropertyValue('--radius-control')).toBe('10px')
+      expect(root.getAttribute('data-density')).toBe('default')
+      expect(root.style.getPropertyValue('--primary')).toBe('')
+      expect(root.style.getPropertyValue('--primary-foreground')).toBe('')
+      expect(root.style.getPropertyValue('--primary-effective')).toBe('')
+    })
+
+    it('theme-init.js still applies default tokens when localStorage contains corrupt JSON', () => {
+      const initScriptPath = path.resolve(process.cwd(), 'public/theme-init.js')
+      const scriptContent = fs.readFileSync(initScriptPath, 'utf-8')
+      const root = document.documentElement
+
+      // Pre-pollute DOM to ensure theme-init.js actively restores defaults instead of aborting
+      root.classList.add('dark')
+      root.style.removeProperty('--radius-surface')
+      root.style.removeProperty('--radius-control')
+      root.setAttribute('data-density', 'compact')
+      root.style.setProperty('--primary', '#123456')
+
+      localStorage.setItem('velobus_theme_config_v3', '{invalid-json')
+
+      const runInit = new Function(scriptContent)
+      expect(() => runInit()).not.toThrow()
+
+      expect(root.classList.contains('dark')).toBe(false)
+      expect(root.style.getPropertyValue('--radius-surface')).toBe('16px')
+      expect(root.style.getPropertyValue('--radius-control')).toBe('10px')
+      expect(root.getAttribute('data-density')).toBe('default')
+      expect(root.style.getPropertyValue('--primary')).toBe('')
     })
   })
 })

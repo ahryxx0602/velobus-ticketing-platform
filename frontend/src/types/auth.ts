@@ -35,3 +35,16 @@ export interface RegisterPayload {
   fullName?: string
   phone?: string
 }
+
+/**
+ * Mirrors Backend GenerateLinkTokenResponse.java
+ * (POST /api/v1/notifications/telegram/link-token)
+ */
+export interface TelegramLinkTokenResponse {
+  token: string
+  expiresAt: string
+  expiresInSeconds?: number
+  botUsername: string
+  deepLink: string
+  instructions?: string
+}

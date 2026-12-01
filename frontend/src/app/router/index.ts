@@ -2,8 +2,6 @@ import { createRouter, createWebHistory } from 'vue-router'
 import { useAuthStore } from '@/modules/auth/store'
 import { resolveLegacyAdminRedirect } from '@/modules/admin/config/admin-navigation'
 import CustomerLayout from '@/app/layouts/CustomerLayout.vue'
-import OperatorLayout from '@/app/layouts/OperatorLayout.vue'
-import AdminLayout from '@/app/layouts/AdminLayout.vue'
 
 const routes = [
   {
@@ -62,7 +60,7 @@ const routes = [
   },
   {
     path: '/operator',
-    component: OperatorLayout,
+    component: () => import('@/app/layouts/OperatorLayout.vue'),
     meta: { requiresAuth: true, roles: ['ROLE_OPERATOR'] },
     children: [
       {
@@ -99,7 +97,7 @@ const routes = [
   },
   {
     path: '/admin',
-    component: AdminLayout,
+    component: () => import('@/app/layouts/AdminLayout.vue'),
     meta: { requiresAuth: true, roles: ['ROLE_ADMIN'] },
     children: [
       {

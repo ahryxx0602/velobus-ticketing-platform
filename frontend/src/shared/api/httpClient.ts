@@ -1,4 +1,44 @@
-import axios, { type AxiosRequestConfig, type InternalAxiosRequestConfig } from 'axios'
+import axios, {
+  type AxiosInstance,
+  type AxiosRequestConfig,
+  type InternalAxiosRequestConfig,
+} from 'axios'
+import type { ApiResponse } from '@/types/api'
+
+/**
+ * Typed HTTP Client contract matching the runtime response interceptor
+ * that unwraps `AxiosResponse` directly to its JSON body (`response.data`, i.e., `ApiResponse<T>`).
+ */
+export interface HttpClientInstance
+  extends Omit<
+    AxiosInstance,
+    'request' | 'get' | 'delete' | 'head' | 'options' | 'post' | 'put' | 'patch'
+  > {
+  request<T = ApiResponse<any>>(config: AxiosRequestConfig): Promise<T>
+  get<T = ApiResponse<any>>(url: string, config?: AxiosRequestConfig): Promise<T>
+  delete<T = ApiResponse<any>>(url: string, config?: AxiosRequestConfig): Promise<T>
+  head<T = ApiResponse<any>>(url: string, config?: AxiosRequestConfig): Promise<T>
+  options<T = ApiResponse<any>>(url: string, config?: AxiosRequestConfig): Promise<T>
+  post<T = ApiResponse<any>>(url: string, data?: unknown, config?: AxiosRequestConfig): Promise<T>
+  put<T = ApiResponse<any>>(url: string, data?: unknown, config?: AxiosRequestConfig): Promise<T>
+  patch<T = ApiResponse<any>>(url: string, data?: unknown, config?: AxiosRequestConfig): Promise<T>
+}
+
+/**
+ * Safely unwraps payloads returned by httpClient (supports both standard ApiResponse<T>
+ * and double-wrapped test mocks `{ data: { data: T } }`).
+ */
+export function unwrapApiResponse<T>(res: unknown): T | undefined {
+  if (res === null || res === undefined) return undefined
+  if (typeof res === 'object' && 'data' in (res as Record<string, unknown>)) {
+    const inner = (res as { data?: unknown }).data
+    if (inner !== null && inner !== undefined && typeof inner === 'object' && 'data' in (inner as Record<string, unknown>)) {
+      return (inner as { data?: T }).data
+    }
+    return inner as T
+  }
+  return res as T
+}
 
 let activePreviewRoleCode: string | null = null
 
@@ -121,4 +161,4 @@ httpClient.interceptors.response.use(
   }
 )
 
-export default httpClient
+export default httpClient as unknown as HttpClientInstance

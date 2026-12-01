@@ -1,4 +1,4 @@
-import { ref, onBeforeUnmount, type Ref } from 'vue'
+import { ref, onBeforeUnmount, getCurrentInstance, type Ref } from 'vue'
 import axios from 'axios'
 
 export interface UseCancelableQueryReturn<TParams, TResult> {
@@ -29,9 +29,11 @@ export function useCancelableQuery<TParams, TResult>(
 
   function cancel() {
     if (activeController) {
+      activeRequestId++
       activeController.abort('Request canceled by user')
       activeController = null
     }
+    isLoading.value = false
   }
 
   async function execute(params: TParams): Promise<TResult | null> {
@@ -59,13 +61,19 @@ export function useCancelableQuery<TParams, TResult>(
       return null
     } catch (err: unknown) {
       // 4. Nếu request bị cancel có chủ đích -> Không xem là kết quả rỗng thành công, cũng không xem là lỗi hệ thống
-      if (axios.isCancel(err) || (err instanceof Error && err.name === 'AbortError')) {
+      if (
+        controller.signal.aborted ||
+        axios.isCancel(err) ||
+        (err instanceof Error && err.name === 'AbortError')
+      ) {
         return null
       }
-      // Chỉ gán lỗi nếu request này vẫn là request hiện hành
-      if (currentRequestId === activeRequestId) {
-        error.value = err instanceof Error ? err : new Error(String(err))
+      // Chặn stale-error: Không ghi đè error.value và không throw nếu request đã lỗi thời
+      if (currentRequestId !== activeRequestId) {
+        return null
       }
+      // Chỉ gán lỗi và ném ngoại lệ khi request này vẫn là request hiện hành
+      error.value = err instanceof Error ? err : new Error(String(err))
       throw err
     } finally {
       // 5. Tránh lỗi kinh điển: Chỉ gỡ bỏ controller và tắt loading nếu activeController chưa bị thay thế
@@ -76,10 +84,12 @@ export function useCancelableQuery<TParams, TResult>(
     }
   }
 
-  // 6. Cleanup on unmount
-  onBeforeUnmount(() => {
-    cancel()
-  })
+  // 6. Cleanup on unmount (only attach lifecycle hook when inside a component setup)
+  if (getCurrentInstance()) {
+    onBeforeUnmount(() => {
+      cancel()
+    })
+  }
 
   return { data, isLoading, error, execute, cancel }
 }

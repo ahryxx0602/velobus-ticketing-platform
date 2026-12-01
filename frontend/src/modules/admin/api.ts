@@ -1,104 +1,119 @@
 import httpClient from '@/shared/api/httpClient'
+import type { ApiResponse, PageResponse } from '@/types/api'
+import type {
+  AdminUserDto,
+  PaymentDetailDto,
+  PaymentReportDto,
+  SystemRoleDto,
+  SystemSettingsDto,
+} from '@/types/admin'
+import type { BannerDto, OperatorDto, WithdrawalRequestDto } from '@/types/partner'
 
 export const adminApi = {
   // 1. Operators Governance & Commission
   getOperators(status?: string) {
-    return httpClient.get('/admin/partners/operators', { params: status ? { status } : {} })
+    return httpClient.get<ApiResponse<OperatorDto[]>>('/admin/partners/operators', {
+      params: status ? { status } : {},
+    })
   },
   createOperator(payload: Record<string, any>) {
-    return httpClient.post('/admin/partners/operators', payload)
+    return httpClient.post<ApiResponse<OperatorDto>>('/admin/partners/operators', payload)
   },
   updateOperator(id: number | string, payload: Record<string, any>) {
-    return httpClient.put(`/admin/partners/operators/${id}`, payload)
+    return httpClient.put<ApiResponse<OperatorDto>>(`/admin/partners/operators/${id}`, payload)
   },
   deleteOperator(id: number | string) {
-    return httpClient.delete(`/admin/partners/operators/${id}`)
+    return httpClient.delete<ApiResponse<void>>(`/admin/partners/operators/${id}`)
   },
   approveOperator(id: number | string) {
-    return httpClient.put(`/admin/partners/operators/${id}/approve`)
+    return httpClient.put<ApiResponse<OperatorDto>>(`/admin/partners/operators/${id}/approve`)
   },
   rejectOperator(id: number | string, note?: string) {
-    return httpClient.put(`/admin/partners/operators/${id}/reject`, { note })
+    return httpClient.put<ApiResponse<OperatorDto>>(`/admin/partners/operators/${id}/reject`, { note })
   },
   suspendOperator(id: number | string, note?: string) {
-    return httpClient.put(`/admin/partners/operators/${id}/suspend`, { note })
+    return httpClient.put<ApiResponse<OperatorDto>>(`/admin/partners/operators/${id}/suspend`, { note })
   },
   updateOperatorCommission(id: number | string, commissionRate: number | string) {
-    return httpClient.put(`/admin/partners/operators/${id}/commission`, { commissionRate })
+    return httpClient.put<ApiResponse<OperatorDto>>(`/admin/partners/operators/${id}/commission`, { commissionRate })
   },
   updateGlobalCommission(commissionRate: number | string) {
-    return httpClient.put('/admin/partners/commission/global', { commissionRate })
+    return httpClient.put<ApiResponse<string>>('/admin/partners/commission/global', { commissionRate })
   },
   getGlobalCommission() {
-    return httpClient.get('/admin/partners/commission/global')
+    return httpClient.get<ApiResponse<{ commissionRate: number }>>('/admin/partners/commission/global')
   },
 
   // 2. Withdrawals
   getWithdrawals(status?: string) {
-    return httpClient.get('/admin/partners/withdrawals', { params: status ? { status } : {} })
+    return httpClient.get<ApiResponse<WithdrawalRequestDto[]>>('/admin/partners/withdrawals', {
+      params: status ? { status } : {},
+    })
   },
   approveWithdrawal(id: number | string, note?: string) {
-    return httpClient.put(`/admin/partners/withdrawals/${id}/approve`, { note })
+    return httpClient.put<ApiResponse<WithdrawalRequestDto>>(`/admin/partners/withdrawals/${id}/approve`, { note })
   },
   rejectWithdrawal(id: number | string, note?: string) {
-    return httpClient.put(`/admin/partners/withdrawals/${id}/reject`, { note })
+    return httpClient.put<ApiResponse<WithdrawalRequestDto>>(`/admin/partners/withdrawals/${id}/reject`, { note })
   },
 
   // 3. Banners
   getBanners(status?: string) {
-    return httpClient.get('/admin/partners/banners', { params: status ? { status } : {} })
+    return httpClient.get<ApiResponse<BannerDto[]>>('/admin/partners/banners', {
+      params: status ? { status } : {},
+    })
   },
   approveBanner(id: number | string) {
-    return httpClient.put(`/admin/partners/banners/${id}/approve`)
+    return httpClient.put<ApiResponse<BannerDto>>(`/admin/partners/banners/${id}/approve`)
   },
   rejectBanner(id: number | string, note?: string) {
-    return httpClient.put(`/admin/partners/banners/${id}/reject`, { note })
+    return httpClient.put<ApiResponse<BannerDto>>(`/admin/partners/banners/${id}/reject`, { note })
   },
   createPlatformBanner(payload: Record<string, any>) {
-    return httpClient.post('/admin/partners/banners/platform', payload)
+    return httpClient.post<ApiResponse<BannerDto>>('/admin/partners/banners/platform', payload)
   },
   updateBanner(id: number | string, payload: Record<string, any>) {
-    return httpClient.put(`/admin/partners/banners/${id}`, payload)
+    return httpClient.put<ApiResponse<BannerDto>>(`/admin/partners/banners/${id}`, payload)
   },
   deleteBanner(id: number | string) {
-    return httpClient.delete(`/admin/partners/banners/${id}`)
+    return httpClient.delete<ApiResponse<void>>(`/admin/partners/banners/${id}`)
   },
 
   // 4. Financial & Payments Reports
   getPaymentReport(startDate?: string, endDate?: string) {
-    return httpClient.get('/admin/payments/reports', { params: { startDate, endDate } })
+    return httpClient.get<ApiResponse<PaymentReportDto>>('/admin/payments/reports', { params: { startDate, endDate } })
   },
   getPayments(params?: Record<string, any>) {
-    return httpClient.get('/admin/payments', { params })
+    return httpClient.get<ApiResponse<PageResponse<PaymentDetailDto>>>('/admin/payments', { params })
   },
   reconcilePayment(id: number | string, note?: string) {
-    return httpClient.post(`/admin/payments/${id}/reconcile`, { note })
+    return httpClient.post<ApiResponse<PaymentDetailDto>>(`/admin/payments/${id}/reconcile`, { note })
   },
 
   // 5. User Management (3 Categories: Customer, Operator, System Staff)
   getUsers(params?: Record<string, any>) {
-    return httpClient.get('/admin/users', { params })
+    return httpClient.get<ApiResponse<PageResponse<AdminUserDto>>>('/admin/users', { params })
   },
   getUserDetail(id: number | string) {
-    return httpClient.get(`/admin/users/${id}`)
+    return httpClient.get<ApiResponse<AdminUserDto>>(`/admin/users/${id}`)
   },
   createUser(payload: Record<string, any>) {
-    return httpClient.post('/admin/users', payload)
+    return httpClient.post<ApiResponse<AdminUserDto>>('/admin/users', payload)
   },
   updateUser(id: number | string, payload: Record<string, any>) {
-    return httpClient.put(`/admin/users/${id}`, payload)
+    return httpClient.put<ApiResponse<AdminUserDto>>(`/admin/users/${id}`, payload)
   },
   deleteUser(id: number | string) {
-    return httpClient.delete(`/admin/users/${id}`)
+    return httpClient.delete<ApiResponse<void>>(`/admin/users/${id}`)
   },
   updateUserStatus(id: number | string, status: string) {
-    return httpClient.patch(`/admin/users/${id}/status`, { status })
+    return httpClient.patch<ApiResponse<AdminUserDto>>(`/admin/users/${id}/status`, { status })
   },
   changeUserRole(id: number | string, role: string) {
-    return httpClient.patch(`/admin/users/${id}/role`, { role })
+    return httpClient.patch<ApiResponse<AdminUserDto>>(`/admin/users/${id}/role`, { role })
   },
   resetUserPassword(id: number | string, newPassword: string) {
-    return httpClient.post(`/admin/users/${id}/reset-password`, { newPassword })
+    return httpClient.post<ApiResponse<void>>(`/admin/users/${id}/reset-password`, { newPassword })
   },
 
   // 6. Dynamic System Roles & 7x26 API Permissions Matrix
@@ -106,16 +121,16 @@ export const adminApi = {
     return httpClient.get('/admin/roles/permissions-catalog')
   },
   getRoles() {
-    return httpClient.get('/admin/roles')
+    return httpClient.get<ApiResponse<SystemRoleDto[]>>('/admin/roles')
   },
   createRole(payload: Record<string, any>) {
-    return httpClient.post('/admin/roles', payload)
+    return httpClient.post<ApiResponse<SystemRoleDto>>('/admin/roles', payload)
   },
   updateRole(id: number | string, payload: Record<string, any>) {
-    return httpClient.put(`/admin/roles/${id}`, payload)
+    return httpClient.put<ApiResponse<SystemRoleDto>>(`/admin/roles/${id}`, payload)
   },
   deleteRole(id: number | string) {
-    return httpClient.delete(`/admin/roles/${id}`)
+    return httpClient.delete<ApiResponse<void>>(`/admin/roles/${id}`)
   },
 
   // 7. Bookings & Admin Refund
@@ -155,9 +170,9 @@ export const adminApi = {
     return httpClient.delete(`/admin/trips/${id}`)
   },
   getSystemSettings() {
-    return httpClient.get('/admin/settings')
+    return httpClient.get<ApiResponse<SystemSettingsDto>>('/admin/settings')
   },
   updateSystemSettings(payload: Record<string, any>) {
-    return httpClient.put('/admin/settings', payload)
+    return httpClient.put<ApiResponse<SystemSettingsDto>>('/admin/settings', payload)
   }
 }

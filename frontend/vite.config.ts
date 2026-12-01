@@ -9,6 +9,37 @@ export default defineConfig({
       '@': path.resolve(__dirname, './src'),
     },
   },
+  build: {
+    rollupOptions: {
+      output: {
+        manualChunks(id) {
+          if (!id.includes('node_modules')) return undefined
+          if (
+            id.includes('/node_modules/vue/') ||
+            id.includes('/node_modules/@vue/') ||
+            id.includes('/node_modules/vue-router/') ||
+            id.includes('/node_modules/pinia/')
+          ) {
+            return 'vendor-vue'
+          }
+          if (id.includes('/node_modules/@tanstack/')) {
+            return 'vendor-table'
+          }
+          if (
+            id.includes('/node_modules/reka-ui/') ||
+            id.includes('/node_modules/lucide-vue-next/') ||
+            id.includes('/node_modules/vue-sonner/') ||
+            id.includes('/node_modules/class-variance-authority/') ||
+            id.includes('/node_modules/clsx/') ||
+            id.includes('/node_modules/tailwind-merge/')
+          ) {
+            return 'vendor-ui'
+          }
+          return undefined
+        },
+      },
+    },
+  },
   server: {
     host: '127.0.0.1',
     port: Number(process.env.FRONTEND_PORT || 5173),

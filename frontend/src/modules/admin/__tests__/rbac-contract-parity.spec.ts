@@ -198,4 +198,39 @@ describe('Phase 3 & Phase 4 Remediation: RBAC Contract Parity & Auth/HttpClient 
     })
     expect(allowedConfig.method).toBe('post')
   })
+
+  it('FE-LOW-01: re-creating Pinia auth store deduplicates window velobus:unauthorized listeners', () => {
+    const removeSpy = vi.spyOn(window, 'removeEventListener')
+    const addSpy = vi.spyOn(window, 'addEventListener')
+
+    setActivePinia(createPinia())
+    const store1 = useAuthStore()
+    store1.token = makeFakeJwt({
+      sub: 'user1',
+      role: 'ROLE_CUSTOMER',
+      exp: Math.floor(Date.now() / 1000) + 3600
+    })
+
+    setActivePinia(createPinia())
+    const store2 = useAuthStore()
+    store2.token = makeFakeJwt({
+      sub: 'user2',
+      role: 'ROLE_CUSTOMER',
+      exp: Math.floor(Date.now() / 1000) + 3600
+    })
+
+    // Previous unauthorized/forbidden/storage listeners must be removed before re-registering
+    expect(removeSpy).toHaveBeenCalledWith('velobus:unauthorized', expect.any(Function))
+    expect(removeSpy).toHaveBeenCalledWith('velobus:forbidden', expect.any(Function))
+    expect(removeSpy).toHaveBeenCalledWith('storage', expect.any(Function))
+    expect(addSpy).toHaveBeenCalledWith('velobus:unauthorized', expect.any(Function))
+
+    // Dispatching velobus:unauthorized logs out only the active store2, leaving stale store1 untouched
+    window.dispatchEvent(new CustomEvent('velobus:unauthorized'))
+    expect(store2.isAuthenticated).toBe(false)
+    expect(store1.isAuthenticated).toBe(true)
+
+    removeSpy.mockRestore()
+    addSpy.mockRestore()
+  })
 })

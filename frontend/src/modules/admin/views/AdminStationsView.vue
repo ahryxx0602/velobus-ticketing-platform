@@ -21,6 +21,13 @@ import { Input } from '@/components/ui/input'
 import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
 import {
+  Select,
+  SelectTrigger,
+  SelectValue,
+  SelectContent,
+  SelectItem
+} from '@/components/ui/select'
+import {
   AlertDialog,
   AlertDialogContent,
   AlertDialogHeader,
@@ -42,6 +49,15 @@ import EmptyState from '@/shared/components/EmptyState.vue'
 import StatusBadge from '@/shared/components/StatusBadge.vue'
 import { useAdminPermissions } from '@/modules/admin/composables/useAdminPermissions'
 import { adminApi } from '@/modules/admin/api'
+
+const props = defineProps({
+  embedded: {
+    type: Boolean,
+    default: false
+  }
+})
+
+const emit = defineEmits(['stations-changed'])
 
 const { hasPermission } = useAdminPermissions()
 
@@ -159,6 +175,7 @@ async function handleAddOrUpdateStation() {
     }
     newStation.value = { id: '', name: '', province: '' }
     await fetchStations()
+    emit('stations-changed')
   } catch (err) {
     const msg = err?.response?.data?.message || err?.message || 'Có lỗi xảy ra khi lưu bến xe.'
     toast.error(msg)
@@ -195,6 +212,7 @@ async function executeDeleteStation() {
     toast.success(`Đã xóa bến xe ${target.name} thành công`)
     stationToDelete.value = null
     await fetchStations()
+    emit('stations-changed')
   } catch (err) {
     const msg = err?.response?.data?.message || err?.message || 'Không thể xóa bến xe do ràng buộc dữ liệu chuyến.'
     toast.error(msg)
@@ -209,9 +227,9 @@ onMounted(() => {
 </script>
 
 <template>
-  <div class="space-y-6">
-    <!-- Header -->
-    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+  <div :class="props.embedded ? 'space-y-4' : 'space-y-6'">
+    <!-- Standalone Page Header -->
+    <div v-if="!props.embedded" class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
       <div>
         <h1 class="text-xl sm:text-2xl font-bold tracking-tight text-foreground">
           Danh Mục Bến Xe Liên Tỉnh
@@ -317,7 +335,7 @@ onMounted(() => {
               <div>
                 <CardTitle class="text-sm font-bold text-foreground flex items-center gap-2">
                   <span>Danh Mục Bến Xe Liên Tỉnh ({{ stations.length }})</span>
-                  <Badge v-if="filteredStations.length !== stations.length" variant="secondary" class="text-[10px]">
+                  <Badge v-if="filteredStations.length !== stations.length" variant="secondary" class="text-[11px]">
                     Khớp {{ filteredStations.length }}
                   </Badge>
                 </CardTitle>
@@ -325,6 +343,16 @@ onMounted(() => {
                   Quản lý danh sách các bến xe, trạm trung chuyển trong hệ sinh thái toàn quốc.
                 </p>
               </div>
+              <Button
+                v-if="props.embedded"
+                variant="ghost"
+                size="sm"
+                :disabled="stationsLoading"
+                @click="fetchStations"
+                class="h-8 text-xs shrink-0 self-start sm:self-auto"
+              >
+                <RefreshCw class="w-3.5 h-3.5 mr-1" :class="{ 'animate-spin': stationsLoading }" /> Làm mới
+              </Button>
             </div>
 
             <!-- Search & Filter Controls -->
@@ -350,29 +378,31 @@ onMounted(() => {
 
               <!-- Province Filter -->
               <div class="sm:col-span-4">
-                <select
-                  v-model="stationProvinceFilter"
-                  class="w-full h-8 px-2 text-xs rounded-md border border-input bg-background text-foreground focus:outline-none focus:ring-1 focus:ring-ring"
-                  data-testid="select-station-province-filter"
-                >
-                  <option value="ALL">Tất cả tỉnh / thành ({{ uniqueStationProvinces.length }})</option>
-                  <option v-for="prov in uniqueStationProvinces" :key="prov" :value="prov">
-                    {{ prov }}
-                  </option>
-                </select>
+                <Select v-model="stationProvinceFilter">
+                  <SelectTrigger class="h-8 text-xs" data-testid="select-station-province-filter">
+                    <SelectValue placeholder="Tất cả tỉnh / thành" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="ALL">Tất cả tỉnh / thành ({{ uniqueStationProvinces.length }})</SelectItem>
+                    <SelectItem v-for="prov in uniqueStationProvinces" :key="prov" :value="prov">
+                      {{ prov }}
+                    </SelectItem>
+                  </SelectContent>
+                </Select>
               </div>
 
               <!-- Status Filter -->
               <div class="sm:col-span-2">
-                <select
-                  v-model="stationStatusFilter"
-                  class="w-full h-8 px-2 text-xs rounded-md border border-input bg-background text-foreground focus:outline-none focus:ring-1 focus:ring-ring"
-                  data-testid="select-station-status-filter"
-                >
-                  <option value="ALL">Mọi trạng thái</option>
-                  <option value="ACTIVE">Hoạt động</option>
-                  <option value="INACTIVE">Tạm khóa</option>
-                </select>
+                <Select v-model="stationStatusFilter">
+                  <SelectTrigger class="h-8 text-xs" data-testid="select-station-status-filter">
+                    <SelectValue placeholder="Trạng thái" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="ALL">Mọi trạng thái</SelectItem>
+                    <SelectItem value="ACTIVE">Hoạt động</SelectItem>
+                    <SelectItem value="INACTIVE">Tạm khóa</SelectItem>
+                  </SelectContent>
+                </Select>
               </div>
             </div>
           </CardHeader>
@@ -462,24 +492,28 @@ onMounted(() => {
           >
             <div class="flex items-center gap-2">
               <span>
-                Hiển thị 
+                Hiển thị
                 <strong class="text-foreground font-mono">
                   {{ (stationCurrentPage - 1) * stationPageSize + 1 }} - {{ Math.min(stationCurrentPage * stationPageSize, filteredStations.length) }}
-                </strong> 
+                </strong>
                 trên tổng số <strong class="text-foreground font-mono">{{ filteredStations.length }}</strong> bến xe
               </span>
               <div class="flex items-center gap-1.5 ml-2">
                 <label for="station-page-size" class="text-xs">Mỗi trang:</label>
-                <select
-                  id="station-page-size"
-                  v-model.number="stationPageSize"
-                  class="h-7 px-1.5 text-xs rounded border border-input bg-background text-foreground focus:outline-none"
+                <Select
+                  :model-value="String(stationPageSize)"
+                  @update:model-value="(val) => { stationPageSize = Number(val) }"
                 >
-                  <option :value="10">10</option>
-                  <option :value="25">25</option>
-                  <option :value="50">50</option>
-                  <option :value="100">100</option>
-                </select>
+                  <SelectTrigger id="station-page-size" class="h-7 w-16 px-2 text-xs">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="10">10</SelectItem>
+                    <SelectItem value="25">25</SelectItem>
+                    <SelectItem value="50">50</SelectItem>
+                    <SelectItem value="100">100</SelectItem>
+                  </SelectContent>
+                </Select>
               </div>
             </div>
 

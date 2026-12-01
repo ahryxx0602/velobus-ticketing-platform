@@ -2,6 +2,7 @@
 import { ref, computed, onMounted, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { catalogBookingApi } from '@/modules/catalog-booking/api'
+import { useCancelableQuery } from '@/shared/composables/useCancelableQuery'
 import TripCard from '../components/TripCard.vue'
 import TripSearchForm from '../components/TripSearchForm.vue'
 import EmptyState from '@/shared/components/EmptyState.vue'
@@ -74,16 +75,19 @@ const isLoadingStations = ref(false)
 const stationsError = ref(null)
 
 // =========================================================================
-// 2. TRIPS LOADING & OUT-OF-ORDER CANCELLATION
+// 2. TRIPS LOADING & OUT-OF-ORDER CANCELLATION (AbortController + Latest-Wins)
 // =========================================================================
 const rawTrips = ref([])
-const isLoading = ref(false)
 const searchError = ref(null)
-let activeRequestId = 0
+
+const {
+  isLoading,
+  execute: executeTripSearch
+} = useCancelableQuery((params, signal) =>
+  catalogBookingApi.searchTrips(params, { signal })
+)
 
 async function fetchTrips() {
-  const currentReqId = ++activeRequestId
-  isLoading.value = true
   searchError.value = null
 
   try {
@@ -93,9 +97,9 @@ async function fetchTrips() {
       departureDate: departureDate.value
     }
 
-    const res = await catalogBookingApi.searchTrips(params)
-    // Discard response if a newer search was initiated (Out-of-order response cancellation)
-    if (currentReqId !== activeRequestId) return
+    const res = await executeTripSearch(params)
+    // Null indicates the request was superseded or aborted
+    if (res === null) return
 
     const data = res?.data || res || []
     rawTrips.value = Array.isArray(data) ? data : []
@@ -111,13 +115,8 @@ async function fetchTrips() {
       }
     }
   } catch (err) {
-    if (currentReqId !== activeRequestId) return
     searchError.value = err?.message || 'Không thể tải danh sách chuyến xe từ máy chủ. Vui lòng thử lại.'
     rawTrips.value = []
-  } finally {
-    if (currentReqId === activeRequestId) {
-      isLoading.value = false
-    }
   }
 }
 

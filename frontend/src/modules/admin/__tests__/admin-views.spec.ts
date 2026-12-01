@@ -52,6 +52,9 @@ describe('Admin Backoffice Views & Platform Governance Tests (Phase FE-03)', () 
   let auth
 
   beforeEach(() => {
+    if (typeof sessionStorage !== 'undefined' && typeof sessionStorage.clear === 'function') {
+      sessionStorage.clear()
+    }
     pinia = createPinia()
     setActivePinia(pinia)
     auth = useAuthStore()
@@ -697,6 +700,121 @@ describe('Admin Backoffice Views & Platform Governance Tests (Phase FE-03)', () 
       expect(auth.hasPermission('WITHDRAWAL_APPROVE')).toBe(true)
       expect(auth.hasPermission('WITHDRAWAL_REJECT')).toBe(false)
       auth.stopRolePreview()
+    })
+  })
+
+  describe('FE-HIGH-03: AdminBookingsView.vue - Refund Verification (REFUNDED/CANCELLED), Cross-Page Search & F5 Lock Persistence', () => {
+    it('persists unknown-outcome refund lock across reload (F5) and clears lock when server confirms REFUNDED', async () => {
+      const timeoutErr = Object.assign(new Error('Network timeout'), { code: 'ECONNABORTED' })
+      vi.spyOn(adminApi, 'refundBooking').mockRejectedValueOnce(timeoutErr)
+
+      const wrapper = mount(AdminBookingsView, { global: { plugins: [pinia], stubs: dialogStubs } })
+      await flushPromises()
+
+      // Trigger refund -> network timeout activates unknown-outcome lock
+      await wrapper.find('[data-testid="btn-admin-refund-BKG-20261123-9988"]').trigger('click')
+      await flushPromises()
+      await wrapper.find('[data-testid="input-refund-reason"]').setValue('Khách hàng yêu cầu hoàn tiền toàn phần do lỗi nhà xe.')
+      await wrapper.find('[data-testid="btn-confirm-refund"]').trigger('click')
+      await flushPromises()
+
+      expect(wrapper.find('[data-testid="btn-verify-server-state"]').exists()).toBe(true)
+      const persistedRaw = sessionStorage.getItem('velobus_unknown_refund_bookings_admin')
+      expect(persistedRaw).toBeTruthy()
+      expect(JSON.parse(persistedRaw!)['BKG-20261123-9988']).toBe(true)
+
+      wrapper.unmount()
+
+      // Simulate reload (F5): fresh mount must restore unknown-outcome lock from sessionStorage
+      const reloadedWrapper = mount(AdminBookingsView, { global: { plugins: [pinia], stubs: dialogStubs } })
+      await flushPromises()
+
+      await reloadedWrapper.find('[data-testid="btn-admin-refund-BKG-20261123-9988"]').trigger('click')
+      await flushPromises()
+
+      expect(reloadedWrapper.find('[data-testid="btn-verify-server-state"]').exists()).toBe(true)
+      expect(reloadedWrapper.find('[data-testid="btn-confirm-refund"]').attributes('disabled')).toBeDefined()
+
+      // Server confirms REFUNDED on verification -> clears lock & closes dialog
+      vi.spyOn(adminApi, 'getBookings').mockResolvedValueOnce({
+        success: true,
+        data: {
+          items: [
+            {
+              id: 1,
+              bookingId: 1,
+              bookingReference: 'BKG-20261123-9988',
+              customerName: 'Phan Văn Thành',
+              customerPhone: '0912345678',
+              userId: 3,
+              tripId: 101,
+              route: 'Hà Nội → Đà Nẵng',
+              operatorName: 'Hoàng Long Limousine',
+              seatNumbers: ['A05', 'A06'],
+              totalAmount: 700000,
+              status: 'REFUNDED'
+            }
+          ],
+          page: 0,
+          size: 10,
+          totalElements: 1,
+          totalPages: 1
+        }
+      })
+
+      await reloadedWrapper.find('[data-testid="btn-verify-server-state"]').trigger('click')
+      await flushPromises()
+
+      expect(sessionStorage.getItem('velobus_unknown_refund_bookings_admin')).toBeNull()
+      expect(reloadedWrapper.find('[data-testid="dialog-refund"]').exists()).toBe(false)
+    })
+
+    it('falls back to broader page query when booking is not on current page during server state verification', async () => {
+      sessionStorage.setItem(
+        'velobus_unknown_refund_bookings_admin',
+        JSON.stringify({ 'BKG-20261123-9988': true })
+      )
+
+      const wrapper = mount(AdminBookingsView, { global: { plugins: [pinia], stubs: dialogStubs } })
+      await flushPromises()
+
+      await wrapper.find('[data-testid="btn-admin-refund-BKG-20261123-9988"]').trigger('click')
+      await flushPromises()
+
+      // First call (current page 0, size 10) does NOT contain BKG-20261123-9988;
+      // Second call (fallback search page 0, size 50) returns it with REFUNDED status
+      const getBookingsSpy = vi.spyOn(adminApi, 'getBookings')
+      getBookingsSpy
+        .mockResolvedValueOnce({
+          success: true,
+          data: { items: [], page: 0, size: 10, totalElements: 20, totalPages: 2 }
+        })
+        .mockResolvedValueOnce({
+          success: true,
+          data: {
+            items: [
+              {
+                id: 1,
+                bookingReference: 'BKG-20261123-9988',
+                userId: 3,
+                tripId: 101,
+                totalAmount: 700000,
+                status: 'REFUNDED'
+              }
+            ],
+            page: 0,
+            size: 50,
+            totalElements: 1,
+            totalPages: 1
+          }
+        })
+
+      await wrapper.find('[data-testid="btn-verify-server-state"]').trigger('click')
+      await flushPromises()
+
+      expect(getBookingsSpy).toHaveBeenCalledWith(expect.objectContaining({ page: 0, size: 50 }))
+      expect(sessionStorage.getItem('velobus_unknown_refund_bookings_admin')).toBeNull()
+      expect(wrapper.find('[data-testid="dialog-refund"]').exists()).toBe(false)
     })
   })
 })
