@@ -20,10 +20,10 @@
 
     <properties>
         <java.version>21</java.version>
-        <jjwt.version>0.12.6</jjwt.version>
-        <redisson.version>3.40.2</redisson.version>
-        <firebase.version>9.4.3</firebase.version>
-        <zxing.version>3.5.3</zxing.version>
+        <jjwt.version>0.13.0</jjwt.version>
+        <redisson.version>3.52.0</redisson.version>
+        <firebase.version>9.12.0</firebase.version>
+        <zxing.version>3.5.4</zxing.version>
         <springdoc.version>2.7.0</springdoc.version>
         <!-- CI-SEC-001: Security-patched transitive dependency versions verified by OSV-Scanner -->
         <jackson-bom.version>2.21.7</jackson-bom.version>
@@ -35,7 +35,7 @@
         <httpcore5.version>5.4.3</httpcore5.version>
         <opentelemetry.version>1.67.0</opentelemetry.version>
         <guava.version>33.8.0-jre</guava.version>
-        <grpc.version>1.75.0</grpc.version>
+        <grpc.version>1.86.0</grpc.version>
     </properties>
 
     <modules>
@@ -279,7 +279,7 @@
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-surefire-plugin</artifactId>
-                <version>3.5.2</version>
+                <version>3.6.1</version>
                 <configuration>
                     <includes>
                         <include>**/*Test.java</include>
