@@ -235,9 +235,26 @@ public class PartnerCommandServiceImpl implements PartnerCommandService {
     @Transactional
     public WithdrawalResponse requestWithdrawal(Long userId, WithdrawalCommand cmd) {
         BusOperator operator = getActiveOperatorByUserId(userId);
-        // BE-HIGH-01: Acquire pessimistic row lock before mutating available/locked balances
+        String idempotencyKey = normalizeIdempotencyKey(cmd.getIdempotencyKey());
+
+        // BE-HIGH-01: Acquire pessimistic row lock before checking idempotency & mutating balances
+        // so concurrent identical retries serialize cleanly and return the existing request.
         OperatorWallet wallet = walletRepository.findByOperatorIdForUpdate(operator.getId())
                 .orElseThrow(() -> new BusinessException("WALLET_NOT_FOUND", "Operator wallet not found"));
+
+        if (idempotencyKey != null) {
+            var existingOpt = withdrawalRepository.findByOperatorIdAndIdempotencyKey(operator.getId(), idempotencyKey);
+            if (existingOpt.isPresent()) {
+                WithdrawalRequest existing = existingOpt.get();
+                if (!matchesWithdrawalPayload(existing, cmd)) {
+                    throw new BusinessException("IDEMPOTENCY_KEY_PAYLOAD_MISMATCH",
+                            "Idempotency key was already used with a different withdrawal payload");
+                }
+                log.info("[WITHDRAWAL IDEMPOTENCY] Replaying existing withdrawal #{} for operator ID={} and key={}",
+                        existing.getId(), operator.getId(), idempotencyKey);
+                return PartnerMapper.toResponse(existing);
+            }
+        }
 
         // Domain invariant: Kiểm tra số dư và chuyển sang locked_balance (ADR-13)
         wallet.lockForWithdrawal(cmd.getAmount());
@@ -246,10 +263,11 @@ public class PartnerCommandServiceImpl implements PartnerCommandService {
         WithdrawalRequest request = WithdrawalRequest.builder()
                 .operatorId(operator.getId())
                 .amount(cmd.getAmount())
-                .bankName(cmd.getBankName())
-                .accountNumber(cmd.getAccountNumber())
-                .accountHolderName(cmd.getAccountHolderName())
+                .bankName(cmd.getBankName().trim())
+                .accountNumber(cmd.getAccountNumber().trim())
+                .accountHolderName(cmd.getAccountHolderName().trim())
                 .status(WithdrawalStatus.PENDING)
+                .idempotencyKey(idempotencyKey)
                 .build();
         request.validate();
         WithdrawalRequest savedRequest = withdrawalRepository.save(request);
@@ -268,6 +286,30 @@ public class PartnerCommandServiceImpl implements PartnerCommandService {
 
         log.info("Operator ID={} requested withdrawal #{} amount={}", operator.getId(), savedRequest.getId(), cmd.getAmount());
         return PartnerMapper.toResponse(savedRequest);
+    }
+
+    private String normalizeIdempotencyKey(String rawKey) {
+        if (rawKey == null || rawKey.isBlank()) {
+            return null;
+        }
+        String trimmed = rawKey.trim();
+        if (trimmed.length() > 100) {
+            throw new BusinessException("INVALID_IDEMPOTENCY_KEY", "Idempotency key must not exceed 100 characters");
+        }
+        return trimmed;
+    }
+
+    private boolean matchesWithdrawalPayload(WithdrawalRequest existing, WithdrawalCommand cmd) {
+        BigDecimal existingAmount = existing.getAmount() != null
+                ? existing.getAmount().setScale(0, java.math.RoundingMode.HALF_UP)
+                : BigDecimal.ZERO;
+        BigDecimal cmdAmount = cmd.getAmount() != null
+                ? cmd.getAmount().setScale(0, java.math.RoundingMode.HALF_UP)
+                : BigDecimal.ZERO;
+        return existingAmount.compareTo(cmdAmount) == 0
+                && existing.getBankName() != null && existing.getBankName().trim().equalsIgnoreCase(cmd.getBankName().trim())
+                && existing.getAccountNumber() != null && existing.getAccountNumber().trim().equals(cmd.getAccountNumber().trim())
+                && existing.getAccountHolderName() != null && existing.getAccountHolderName().trim().equalsIgnoreCase(cmd.getAccountHolderName().trim());
     }
 
     @Override

@@ -28,24 +28,11 @@ public class PartnerController {
     private final PartnerIdentityPort identityPort;
 
     private Long getUserId(Principal principal) {
-        if (principal == null) {
+        if (principal == null || principal.getName() == null || principal.getName().isBlank()) {
             throw new ForbiddenException("UNAUTHORIZED", "User must be authenticated");
         }
-        if (identityPort != null) {
-            return identityPort.findUserIdByUsername(principal.getName())
-                    .orElseGet(() -> {
-                        try {
-                            return Long.parseLong(principal.getName());
-                        } catch (NumberFormatException e) {
-                            throw new ForbiddenException("USER_NOT_FOUND", "User not found: " + principal.getName());
-                        }
-                    });
-        }
-        try {
-            return Long.parseLong(principal.getName());
-        } catch (NumberFormatException e) {
-            throw new ForbiddenException("USER_NOT_FOUND", "Cannot resolve user ID: " + principal.getName());
-        }
+        return identityPort.findUserIdByUsername(principal.getName())
+                .orElseThrow(() -> new ForbiddenException("USER_NOT_FOUND", "User not found: " + principal.getName()));
     }
 
     // --- 1. Operator Profile ---
@@ -186,9 +173,14 @@ public class PartnerController {
     @PreAuthorize("hasRole('OPERATOR')")
     public ResponseEntity<ApiResponse<WithdrawalResponse>> requestWithdrawal(
             Principal principal,
+            @RequestHeader(value = "Idempotency-Key", required = false) String idempotencyKeyHeader,
             @Valid @RequestBody WithdrawalCommand cmd
     ) {
         Long userId = getUserId(principal);
+        if ((cmd.getIdempotencyKey() == null || cmd.getIdempotencyKey().isBlank())
+                && idempotencyKeyHeader != null && !idempotencyKeyHeader.isBlank()) {
+            cmd.setIdempotencyKey(idempotencyKeyHeader.trim());
+        }
         WithdrawalResponse response = commandService.requestWithdrawal(userId, cmd);
         return ResponseEntity.status(HttpStatus.CREATED).body(ApiResponse.ok(response));
     }

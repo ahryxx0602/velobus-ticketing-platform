@@ -60,14 +60,14 @@ backend/
 
 ## 🔒 Kiểm Soát Đồng Thời & Bất Biến Phân Tán
 
-### 1. Khóa Giữ Ghế 2 Lớp (Redisson + Database Constraint)
+### 1. Khóa Giữ Ghế 2 Lớp (Redis Lease Lock + InnoDB Pessimistic Row Lock)
 Nhằm cam kết **Zero Overbooking** (tuyệt đối không trùng ghế) trong các đợt mở bán vé cao điểm:
-1. **Lớp 1 (Redis Distributed Lock):** Redisson Fair Lock phân tán được xác lập trên khóa `lock:trip:{tripId}:seat:{seatCode}` với thời hạn giữ chỗ TTL = 10 phút.
-2. **Lớp 2 (Phòng thủ đa tầng Database):** Bảng `booking_seats` trong MySQL thiết lập ràng buộc khóa duy nhất:
+1. **Lớp 1 (Redis Distributed Lock):** Redis Owner-Token Lease Lock (`SETNX` + TTL + Lua CAS delete) được xác lập trên khóa `lock:trip:{tripId}:seat:{seatNumber}`.
+2. **Lớp 2 (Phòng thủ tầng Database):** Bảng `seats` trong MySQL thiết lập ràng buộc duy nhất:
    ```sql
-   UNIQUE KEY `uk_trip_seat_status` (`trip_id`, `seat_code`, `status_active`)
+   UNIQUE KEY `uq_trip_seat` (`trip_id`, `seat_number`)
    ```
-   Nếu Redis gặp sự cố phân mảnh mạng, Database Transaction sẽ chặn đứng thao tác ghi đè bằng `DuplicateKeyException` và tự động rollback.
+   Kết hợp khóa bi quan InnoDB (`SELECT ... FOR UPDATE`) trên bản ghi ghế vật lý trong transaction đặt vé để tuần tự hóa toàn bộ các lượt ghi đồng thời.
 
 ### 2. Quy Chuẩn Turnaround Buffer (30 Phút)
 Giữa hai chuyến xe kế tiếp của cùng một phương tiện hoặc tài xế, `PartnerCommandService` bắt buộc duy trì khoảng đệm 30 phút để kiểm tra kỹ thuật phương tiện và thời gian nghỉ của lái xe, nghiêm cấm lập trùng lịch.

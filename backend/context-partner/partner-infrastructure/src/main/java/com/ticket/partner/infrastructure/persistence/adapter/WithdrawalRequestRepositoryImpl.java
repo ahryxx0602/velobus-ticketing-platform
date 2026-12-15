@@ -29,6 +29,15 @@ public class WithdrawalRequestRepositoryImpl implements WithdrawalRequestReposit
     }
 
     @Override
+    public Optional<WithdrawalRequest> findByOperatorIdAndIdempotencyKey(Long operatorId, String idempotencyKey) {
+        if (operatorId == null || idempotencyKey == null || idempotencyKey.isBlank()) {
+            return Optional.empty();
+        }
+        return repository.findByOperatorIdAndIdempotencyKey(operatorId, idempotencyKey.trim())
+                .map(PartnerEntityMapper::toDomain);
+    }
+
+    @Override
     public List<WithdrawalRequest> findByOperatorId(Long operatorId) {
         return repository.findByOperatorIdOrderByCreatedAtDesc(operatorId).stream()
                 .map(PartnerEntityMapper::toDomain)

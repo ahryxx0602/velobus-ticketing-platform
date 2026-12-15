@@ -186,6 +186,100 @@ class PartnerApplicationTest {
     }
 
     @Test
+    @DisplayName("FIN-001: Withdrawal - Idempotent replay with same key and payload returns existing request without re-locking")
+    void testRequestWithdrawalIdempotencyReplay() {
+        BusOperator activeOp = BusOperator.builder()
+                .id(1L)
+                .userId(10L)
+                .status(OperatorStatus.ACTIVE)
+                .build();
+        when(operatorRepository.findByUserId(10L)).thenReturn(Optional.of(activeOp));
+
+        OperatorWallet wallet = OperatorWallet.builder()
+                .id(100L)
+                .operatorId(1L)
+                .availableBalance(BigDecimal.valueOf(600000))
+                .lockedBalance(BigDecimal.valueOf(400000))
+                .debtBalance(BigDecimal.ZERO)
+                .build();
+        when(walletRepository.findByOperatorIdForUpdate(1L)).thenReturn(Optional.of(wallet));
+
+        WithdrawalRequest existing = WithdrawalRequest.builder()
+                .id(55L)
+                .operatorId(1L)
+                .amount(BigDecimal.valueOf(400000))
+                .bankName("Vietcombank")
+                .accountNumber("123456789")
+                .accountHolderName("NGUYEN VAN A")
+                .idempotencyKey("wdr-key-123")
+                .status(WithdrawalStatus.PENDING)
+                .build();
+        when(withdrawalRepository.findByOperatorIdAndIdempotencyKey(1L, "wdr-key-123"))
+                .thenReturn(Optional.of(existing));
+
+        WithdrawalCommand cmd = WithdrawalCommand.builder()
+                .amount(BigDecimal.valueOf(400000))
+                .bankName("Vietcombank")
+                .accountNumber("123456789")
+                .accountHolderName("NGUYEN VAN A")
+                .idempotencyKey("wdr-key-123")
+                .build();
+
+        WithdrawalResponse resp = commandService.requestWithdrawal(10L, cmd);
+
+        assertEquals(55L, resp.getId());
+        assertEquals("wdr-key-123", resp.getIdempotencyKey());
+        assertEquals(BigDecimal.valueOf(600000), wallet.getAvailableBalance());
+        verify(withdrawalRepository, never()).save(any());
+        verify(walletRepository, never()).save(any());
+        verify(transactionRepository, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("FIN-001: Withdrawal - Same idempotency key with different payload throws IDEMPOTENCY_KEY_PAYLOAD_MISMATCH")
+    void testRequestWithdrawalIdempotencyPayloadMismatch() {
+        BusOperator activeOp = BusOperator.builder()
+                .id(1L)
+                .userId(10L)
+                .status(OperatorStatus.ACTIVE)
+                .build();
+        when(operatorRepository.findByUserId(10L)).thenReturn(Optional.of(activeOp));
+
+        OperatorWallet wallet = OperatorWallet.builder()
+                .id(100L)
+                .operatorId(1L)
+                .availableBalance(BigDecimal.valueOf(600000))
+                .lockedBalance(BigDecimal.valueOf(400000))
+                .debtBalance(BigDecimal.ZERO)
+                .build();
+        when(walletRepository.findByOperatorIdForUpdate(1L)).thenReturn(Optional.of(wallet));
+
+        WithdrawalRequest existing = WithdrawalRequest.builder()
+                .id(55L)
+                .operatorId(1L)
+                .amount(BigDecimal.valueOf(400000))
+                .bankName("Vietcombank")
+                .accountNumber("123456789")
+                .accountHolderName("NGUYEN VAN A")
+                .idempotencyKey("wdr-key-123")
+                .status(WithdrawalStatus.PENDING)
+                .build();
+        when(withdrawalRepository.findByOperatorIdAndIdempotencyKey(1L, "wdr-key-123"))
+                .thenReturn(Optional.of(existing));
+
+        WithdrawalCommand cmd = WithdrawalCommand.builder()
+                .amount(BigDecimal.valueOf(500000))
+                .bankName("Vietcombank")
+                .accountNumber("123456789")
+                .accountHolderName("NGUYEN VAN A")
+                .idempotencyKey("wdr-key-123")
+                .build();
+
+        BusinessException ex = assertThrows(BusinessException.class, () -> commandService.requestWithdrawal(10L, cmd));
+        assertEquals("IDEMPOTENCY_KEY_PAYLOAD_MISMATCH", ex.getCode());
+    }
+
+    @Test
     @DisplayName("Admin - Approve Operator grants ROLE_OPERATOR")
     void testAdminApproveOperator() {
         BusOperator operator = BusOperator.builder()

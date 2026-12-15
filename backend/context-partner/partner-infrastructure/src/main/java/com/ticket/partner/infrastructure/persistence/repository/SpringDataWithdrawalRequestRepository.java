@@ -20,4 +20,5 @@ public interface SpringDataWithdrawalRequestRepository extends JpaRepository<Wit
 
     List<WithdrawalRequestJpaEntity> findByOperatorIdOrderByCreatedAtDesc(Long operatorId);
     List<WithdrawalRequestJpaEntity> findByStatusOrderByCreatedAtDesc(WithdrawalStatus status);
+    Optional<WithdrawalRequestJpaEntity> findByOperatorIdAndIdempotencyKey(Long operatorId, String idempotencyKey);
 }

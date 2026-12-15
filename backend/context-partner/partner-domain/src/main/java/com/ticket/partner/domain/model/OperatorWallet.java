@@ -75,11 +75,12 @@ public class OperatorWallet extends BaseEntity {
 
     public void releaseLocked(BigDecimal amount) {
         if (amount == null || amount.compareTo(BigDecimal.ZERO) <= 0) {
-            return;
+            throw new BusinessException("INVALID_AMOUNT", "Amount to release must be greater than zero");
         }
         BigDecimal normalized = amount.setScale(0, RoundingMode.HALF_UP);
         if (this.lockedBalance.compareTo(normalized) < 0) {
-            normalized = this.lockedBalance;
+            throw new BusinessException("INSUFFICIENT_LOCKED_BALANCE",
+                    "Locked balance is insufficient to release: available=" + this.lockedBalance + ", requested=" + normalized);
         }
         this.lockedBalance = this.lockedBalance.subtract(normalized);
         this.availableBalance = this.availableBalance.add(normalized);
@@ -87,11 +88,12 @@ public class OperatorWallet extends BaseEntity {
 
     public void debitLocked(BigDecimal amount) {
         if (amount == null || amount.compareTo(BigDecimal.ZERO) <= 0) {
-            return;
+            throw new BusinessException("INVALID_AMOUNT", "Amount to debit must be greater than zero");
         }
         BigDecimal normalized = amount.setScale(0, RoundingMode.HALF_UP);
         if (this.lockedBalance.compareTo(normalized) < 0) {
-            normalized = this.lockedBalance;
+            throw new BusinessException("INSUFFICIENT_LOCKED_BALANCE",
+                    "Locked balance is insufficient to debit: available=" + this.lockedBalance + ", requested=" + normalized);
         }
         this.lockedBalance = this.lockedBalance.subtract(normalized);
     }

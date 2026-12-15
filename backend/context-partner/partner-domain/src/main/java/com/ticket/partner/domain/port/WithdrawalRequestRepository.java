@@ -11,6 +11,9 @@ public interface WithdrawalRequestRepository {
     default Optional<WithdrawalRequest> findByIdForUpdate(Long id) {
         return findById(id);
     }
+    default Optional<WithdrawalRequest> findByOperatorIdAndIdempotencyKey(Long operatorId, String idempotencyKey) {
+        return Optional.empty();
+    }
     List<WithdrawalRequest> findByOperatorId(Long operatorId);
     List<WithdrawalRequest> findByStatus(WithdrawalStatus status);
     WithdrawalRequest save(WithdrawalRequest request);

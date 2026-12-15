@@ -187,6 +187,14 @@ const isSubmittingWithdraw = ref(false)
 const isUnknownOutcome = ref(false)
 const isVerifyingWalletState = ref(false)
 const pendingMutationContext = ref(null)
+const pendingIdempotencyKey = ref('')
+
+function createWithdrawalIdempotencyKey() {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+    return crypto.randomUUID()
+  }
+  return `wdr-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`
+}
 
 const withdrawAmount = ref(1000000)
 const withdrawBank = ref('Vietcombank')
@@ -244,6 +252,7 @@ function recordUnknownOutcome(payload, customReason) {
     null
   const context = {
     operatorId: opId,
+    idempotencyKey: payload.idempotencyKey || pendingIdempotencyKey.value || null,
     amount: Number(payload.amount),
     bankName: payload.bankName,
     maskedAccount: maskAccountNumber(payload.accountNumber),
@@ -251,7 +260,7 @@ function recordUnknownOutcome(payload, customReason) {
   }
   pendingMutationContext.value = context
   const prefix = customReason ? `${customReason} ` : 'Yêu cầu rút tiền bị mất kết nối mạng hoặc quá hạn phản hồi (Network Timeout). '
-  withdrawError.value = `${prefix}Do backend chưa hỗ trợ Idempotency Key, kết quả giao dịch tại máy chủ chưa thể xác định. Hệ thống giữ khóa an toàn fail-closed để phòng ngừa trừ tiền trùng lặp (KHÓA gửi lại). Vui lòng bấm "Kiểm tra trạng thái ví" hoặc đối soát thủ công với Admin.`
+  withdrawError.value = `${prefix}Kết quả giao dịch tại máy chủ chưa thể xác định. Hệ thống giữ khóa an toàn fail-closed với Idempotency-Key để phòng ngừa trừ tiền trùng lặp (KHÓA gửi lại). Vui lòng bấm "Kiểm tra trạng thái ví" để đối soát.`
 
   try {
     const key = getUnknownWithdrawStorageKey()
@@ -262,6 +271,7 @@ function recordUnknownOutcome(payload, customReason) {
 function clearUnknownOutcome() {
   isUnknownOutcome.value = false
   pendingMutationContext.value = null
+  pendingIdempotencyKey.value = ''
   withdrawError.value = ''
   try {
     for (const key of getCandidateUnknownWithdrawKeys()) {
@@ -335,17 +345,22 @@ function handleOpenConfirmDialog() {
 async function confirmWithdrawSubmit() {
   if (isSubmittingWithdraw.value || isUnknownOutcome.value) return
 
+  if (!pendingIdempotencyKey.value) {
+    pendingIdempotencyKey.value = createWithdrawalIdempotencyKey()
+  }
+
   const payload = {
     amount: Number(withdrawAmount.value),
     bankName: withdrawBank.value.trim(),
     accountNumber: withdrawAccountNumber.value.trim(),
-    accountHolderName: withdrawAccountHolder.value.trim().toUpperCase()
+    accountHolderName: withdrawAccountHolder.value.trim().toUpperCase(),
+    idempotencyKey: pendingIdempotencyKey.value
   }
 
   isSubmittingWithdraw.value = true
   withdrawError.value = ''
   try {
-    const res = await partnerApi.requestWithdrawal(payload)
+    const res = await partnerApi.requestWithdrawal(payload, payload.idempotencyKey)
     const data = res?.data || res
 
     // PRE-02: Strict response shape & semantics validation
@@ -431,11 +446,25 @@ async function verifyWalletServerState() {
       return
     }
 
+    const targetKey = pendingMutationContext.value?.idempotencyKey
+    const serverItems = Array.isArray(wRes.items) ? wRes.items : withdrawalsList.value
+    const matchedByKey = targetKey
+      ? serverItems.find((item) => item?.idempotencyKey && item.idempotencyKey === targetKey)
+      : null
+
+    if (matchedByKey && matchedByKey.id) {
+      clearUnknownOutcome()
+      isConfirmWithdrawOpen.value = false
+      showWithdrawDialog.value = false
+      toast.success(`Máy chủ xác nhận lệnh rút #${matchedByKey.id} đã được ghi nhận (${matchedByKey.status}).`)
+      return
+    }
+
     // PRE-01 Fail-Closed Policy:
-    // Backend Withdrawal API does not provide an authoritative Idempotency Key or Request Correlation ID.
     // Matching purely on amount/bankName is non-unique and unsafe.
-    // Empty list or non-match is also NOT evidence that the mutation was not committed on the server.
-    withdrawError.value = 'Hệ thống máy chủ chưa cung cấp Idempotency Key hoặc Correlation ID để xác định duy nhất kết quả của lệnh rút vừa bị gián đoạn. Để bảo vệ an toàn số dư ví và ngăn ngừa trừ tiền trùng lặp, hệ thống duy trì KHÓA thao tác rút tiền (fail-closed). Vui lòng liên hệ Ban quản trị để đối soát thủ công.'
+    // If the server response does not return the matching Idempotency Key,
+    // or if the mutation was not yet recorded, maintain fail-closed lock.
+    withdrawError.value = 'Chưa tìm thấy giao dịch khớp với Idempotency Key trên máy chủ để xác nhận hoàn tất. Để bảo vệ an toàn số dư ví và ngăn ngừa trừ tiền trùng lặp, hệ thống duy trì KHÓA thao tác rút tiền (fail-closed). Vui lòng liên hệ Ban quản trị để đối soát thủ công.'
     toast.warning('Chưa có bằng chứng xác thực giao dịch trước đã kết thúc. Tiếp tục KHÓA thao tác để bảo vệ số dư ví.')
   } catch (err) {
     toast.error('Lỗi khi kiểm tra trạng thái máy chủ: ' + (err?.message || ''))

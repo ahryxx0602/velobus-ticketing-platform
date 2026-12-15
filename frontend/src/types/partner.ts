@@ -110,6 +110,7 @@ export interface WithdrawalRequestDto {
   adminNote?: string | null
   processedByAdminId?: number | null
   processedAt?: string | null
+  idempotencyKey?: string | null
   createdAt: string
 }
 

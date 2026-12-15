@@ -66,8 +66,12 @@ export const partnerApi = {
   getWalletTransactions() {
     return httpClient.get<ApiResponse<PartnerWalletTransactionDto[]>>('/partners/wallet/transactions')
   },
-  requestWithdrawal(payload: Record<string, any>) {
-    return httpClient.post<ApiResponse<WithdrawalRequestDto>>('/partners/wallet/withdraw', payload)
+  requestWithdrawal(payload: Record<string, any>, idempotencyKey?: string) {
+    const key = idempotencyKey || payload?.idempotencyKey
+    const config = key && String(key).trim()
+      ? { headers: { 'Idempotency-Key': String(key).trim() } }
+      : undefined
+    return httpClient.post<ApiResponse<WithdrawalRequestDto>>('/partners/wallet/withdraw', payload, config)
   },
   getWithdrawals() {
     return httpClient.get<ApiResponse<WithdrawalRequestDto[]>>('/partners/wallet/withdrawals')

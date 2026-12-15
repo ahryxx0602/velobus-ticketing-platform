@@ -6,7 +6,7 @@
 
 [![Java 21](https://img.shields.io/badge/Java-21%20LTS-ED8B00?style=for-the-badge&logo=openjdk&logoColor=white)](https://openjdk.org/)
 [![Spring Boot](https://img.shields.io/badge/Spring_Boot-3.5.16-6DB33F?style=for-the-badge&logo=spring-boot&logoColor=white)](https://spring.io/projects/spring-boot)
-[![Vue 3](https://img.shields.io/badge/Vue-3.5.13-4FC08D?style=for-the-badge&logo=vuedotjs&logoColor=white)](https://vuejs.org/)
+[![Vue 3](https://img.shields.io/badge/Vue-3.5.47-4FC08D?style=for-the-badge&logo=vuedotjs&logoColor=white)](https://vuejs.org/)
 [![Shadcn Vue](https://img.shields.io/badge/Shadcn_Vue-Reka_UI-000000?style=for-the-badge&logo=radixui&logoColor=white)](https://www.shadcn-vue.com/)
 [![Tailwind CSS](https://img.shields.io/badge/TailwindCSS-3.4.17-38B2AC?style=for-the-badge&logo=tailwind-css&logoColor=white)](https://tailwindcss.com/)
 [![MySQL](https://img.shields.io/badge/MySQL-8.4%20LTS-4479A1?style=for-the-badge&logo=mysql&logoColor=white)](https://www.mysql.com/)
@@ -77,7 +77,7 @@ VeloBus features the **Claude+ Warm Minimalist Enterprise Mobility** design syst
 | `operator-escrow` | **Operator: Fintech Escrow Dashboard** | 4 balances (`AVAILABLE`, `PENDING`, `LOCKED`, `DEBT`), immutable audit ledger, bank context isolation. |
 | `operator-trips` | **Operator: Trip Scheduling & Listing** | Direct integration with `GET & POST /api/v1/partners/trips`, Turnaround Buffer (&ge; 30m) invariant guard. |
 | `admin-reconciliation` | **Admin: Governance & VNPay Reconciliation** | Real-time IPN discrepancy alert, 2-tier commission, Audit Trail. |
-| `admin-withdrawals` | **Admin: Escrow Payout Governance** | Dual-approval workflow, Unknown Outcome Guard (`velobus_unknown_wdr_`), masked bank account PII. |
+| `admin-withdrawals` | **Admin: Escrow Payout Governance** | Single-admin approval with pessimistic locking, backend withdrawal idempotency, Unknown Outcome Guard (`velobus_unknown_wdr_`), masked bank account PII. |
 | `operator-fleet` | **Operator: Fleet & Schedules** | Turnaround Buffer guard, vehicle geometry & registration validation (1-100 seats). |
 | `digital-ticket` | **Customer: Digital E-Ticket** | Airline-style perforated ticket, HMAC-SHA256 encrypted QR Code. |
 
@@ -86,15 +86,16 @@ VeloBus features the **Claude+ Warm Minimalist Enterprise Mobility** design syst
 ## 🔒 Key Engineering & Concurrency Invariants
 
 1. **Zero Overbooking via Defense-in-Depth:**
-   - Distributed Lock: Redisson fair lock on `lock:trip:{tripId}:seat:{seatCode}` (10m TTL).
-   - Database Safeguard: MySQL composite unique index `uk_trip_seat_status` on `(trip_id, seat_code, status_active)`.
+   - Distributed Lock: Redis owner-token lease lock (`SETNX` + TTL + Lua CAS release) on `lock:trip:{tripId}:seat:{seatNumber}`.
+   - Database Safeguard: MySQL `seats` unique constraint `uq_trip_seat (trip_id, seat_number)` paired with InnoDB pessimistic row locking (`SELECT ... FOR UPDATE`) on physical seat records.
 2. **Turnaround Buffer (30 Minutes):**
    - Mandatory minimum 30-minute interval between consecutive trips for the same vehicle or driver to prevent fatigue and operational clashes.
 3. **Fail-Closed Security & Tenant Isolation:**
    - All partner operations enforce `findByIdAndOperatorId(id, operator.getId())` to eliminate Insecure Direct Object References (IDOR).
-   - Administrative actions require verified identity resolution with zero fallback defaults.
+   - Administrative and partner actions resolve identity strictly via `IdentityPort` from the authenticated `Principal` with zero numeric fallback defaults; Bearer JWT sessions are paired with strict CSP/XSS protections.
 4. **Idempotent Financial Settlement & Withdrawal Safety:**
    - VNPay IPN handler performs strict checksum validation (HMAC-SHA512), amount verification, and state transition idempotency.
+   - Partner withdrawal creation enforces `Idempotency-Key` validation (`withdrawal_requests.idempotency_key` unique constraint) under pessimistic wallet locking, and `OperatorWallet` fails fast on locked-balance invariant violations.
    - Admin withdrawal mutations persist recovery context before network dispatch; network errors surface Unknown Outcome Alerts with read-only server verification.
 5. **Real MySQL Concurrency Verification:**
    - Real database integration tests (`RealMySqlWithdrawalConcurrencyIT.java`) verify InnoDB row locking, Spring `@Transactional` proxy boundaries, and `@Version` optimistic locking under concurrent thread pools.

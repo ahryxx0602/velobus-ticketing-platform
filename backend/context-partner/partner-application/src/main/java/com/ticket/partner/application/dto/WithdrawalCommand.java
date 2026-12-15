@@ -31,4 +31,7 @@ public class WithdrawalCommand {
     @NotBlank(message = "Account holder name is required")
     @Size(max = 100, message = "Account holder name must not exceed 100 characters")
     private String accountHolderName;
+
+    @Size(max = 100, message = "Idempotency key must not exceed 100 characters")
+    private String idempotencyKey;
 }

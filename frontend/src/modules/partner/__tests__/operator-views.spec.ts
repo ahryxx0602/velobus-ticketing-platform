@@ -267,6 +267,80 @@ describe('Operator Portal Views & Business Logic Tests (Phase FE-02)', () => {
       expect(wrapper.vm.isUnknownOutcome).toBe(true)
       expect(wrapper.vm.pendingMutationContext?.amount).toBe(2500000)
     })
+
+    it('FIN-001: sends idempotencyKey and unlocks unknown outcome only when server echoes matching key', async () => {
+      const auth = useAuthStore()
+      auth.user = { id: 99, username: 'op_idem', role: 'ROLE_OPERATOR' } as any
+
+      let capturedKey = ''
+      vi.spyOn(partnerApi, 'requestWithdrawal').mockImplementation(async (payload: any, headerKey?: string) => {
+        capturedKey = headerKey || payload?.idempotencyKey || ''
+        throw Object.assign(new Error('Request timeout'), { code: 'ECONNABORTED' })
+      })
+
+      const withdrawalsSpy = vi.spyOn(partnerApi, 'getWithdrawals').mockResolvedValue({
+        success: true,
+        data: [
+          {
+            id: 801,
+            amount: 1000000,
+            bankName: 'ACB',
+            accountNumber: '****1111',
+            accountHolderName: 'TEST',
+            status: 'PENDING',
+            createdAt: new Date().toISOString()
+          }
+        ]
+      } as any)
+
+      const wrapper = mount(OperatorDashboardView, {
+        global: {
+          plugins: [pinia],
+          stubs: {
+            StatusBadge: true
+          }
+        }
+      })
+      await flushPromises()
+
+      await wrapper.find('[data-testid="btn-open-withdraw"]').trigger('click')
+      await flushPromises()
+      await wrapper.find('[data-testid="input-withdraw-amount"]').setValue(1000000)
+      await wrapper.find('[data-testid="input-withdraw-bank"]').setValue('ACB')
+      await wrapper.find('[data-testid="input-withdraw-account-number"]').setValue('998877661111')
+      await wrapper.find('[data-testid="input-withdraw-account-holder"]').setValue('TEST')
+      await wrapper.vm.confirmWithdrawSubmit()
+      await flushPromises()
+
+      expect(capturedKey.length).toBeGreaterThan(8)
+      expect(wrapper.vm.isUnknownOutcome).toBe(true)
+
+      // 1) Server response without matching idempotencyKey -> keep fail-closed lock
+      await wrapper.find('[data-testid="btn-verify-wallet-state"]').trigger('click')
+      await flushPromises()
+      expect(wrapper.vm.isUnknownOutcome).toBe(true)
+
+      // 2) Server echoes matching idempotencyKey -> unlock safely
+      withdrawalsSpy.mockResolvedValueOnce({
+        success: true,
+        data: [
+          {
+            id: 802,
+            amount: 1000000,
+            bankName: 'ACB',
+            accountNumber: '****1111',
+            accountHolderName: 'TEST',
+            idempotencyKey: capturedKey,
+            status: 'PENDING',
+            createdAt: new Date().toISOString()
+          }
+        ]
+      } as any)
+
+      await wrapper.find('[data-testid="btn-verify-wallet-state"]').trigger('click')
+      await flushPromises()
+      expect(wrapper.vm.isUnknownOutcome).toBe(false)
+    })
   })
 
   describe('FleetAndDriversView.vue', () => {

@@ -67,6 +67,7 @@ public final class PartnerMapper {
                 .adminNote(req.getAdminNote())
                 .processedByAdminId(req.getProcessedByAdminId())
                 .processedAt(req.getProcessedAt())
+                .idempotencyKey(req.getIdempotencyKey())
                 .createdAt(req.getCreatedAt())
                 .build();
     }

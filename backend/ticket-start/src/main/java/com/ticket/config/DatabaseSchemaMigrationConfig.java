@@ -55,12 +55,52 @@ public class DatabaseSchemaMigrationConfig {
             executeMigrations();
         }
 
+        private static final String MIGRATION_LOCK_NAME = "velobus_schema_migration";
+        private static final int MIGRATION_LOCK_TIMEOUT_SECONDS = 30;
+
         public void executeMigrations() throws Exception {
             try (Connection conn = dataSource.getConnection()) {
-                ensureSchemaVersionTable(conn);
-                applyV1BaselineIfAbsent(conn);
-                applyV2AddUserTokenVersionIfAbsent(conn);
-                applyV3AddBookingClientRequestIdIfAbsent(conn);
+                boolean mysqlAdvisoryLockAcquired = acquireMySqlAdvisoryLockIfSupported(conn);
+                try {
+                    ensureSchemaVersionTable(conn);
+                    applyV1BaselineIfAbsent(conn);
+                    applyV2AddUserTokenVersionIfAbsent(conn);
+                    applyV3AddBookingClientRequestIdIfAbsent(conn);
+                } finally {
+                    if (mysqlAdvisoryLockAcquired) {
+                        releaseMySqlAdvisoryLock(conn);
+                    }
+                }
+            }
+        }
+
+        private boolean acquireMySqlAdvisoryLockIfSupported(Connection conn) throws Exception {
+            String productName = conn.getMetaData().getDatabaseProductName();
+            if (productName == null || !productName.toLowerCase(java.util.Locale.ROOT).contains("mysql")) {
+                return false;
+            }
+            try (PreparedStatement ps = conn.prepareStatement("SELECT GET_LOCK(?, ?)")) {
+                ps.setString(1, MIGRATION_LOCK_NAME);
+                ps.setInt(2, MIGRATION_LOCK_TIMEOUT_SECONDS);
+                try (ResultSet rs = ps.executeQuery()) {
+                    if (rs.next() && rs.getInt(1) == 1 && !rs.wasNull()) {
+                        log.info("[DB-MIGRATION] Đã giữ MySQL advisory lock '{}'", MIGRATION_LOCK_NAME);
+                        return true;
+                    }
+                }
+            }
+            throw new IllegalStateException(
+                    "Could not acquire MySQL schema migration lock '" + MIGRATION_LOCK_NAME + "' within "
+                            + MIGRATION_LOCK_TIMEOUT_SECONDS + "s");
+        }
+
+        private void releaseMySqlAdvisoryLock(Connection conn) {
+            try (PreparedStatement ps = conn.prepareStatement("SELECT RELEASE_LOCK(?)")) {
+                ps.setString(1, MIGRATION_LOCK_NAME);
+                ps.executeQuery();
+                log.info("[DB-MIGRATION] Đã giải phóng MySQL advisory lock '{}'", MIGRATION_LOCK_NAME);
+            } catch (Exception e) {
+                log.warn("[DB-MIGRATION] Không thể giải phóng MySQL advisory lock '{}': {}", MIGRATION_LOCK_NAME, e.getMessage());
             }
         }
 

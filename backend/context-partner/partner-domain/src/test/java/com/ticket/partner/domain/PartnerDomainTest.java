@@ -162,6 +162,14 @@ class PartnerDomainTest {
         // Cannot withdraw if debt exists
         wallet.setDebtBalance(BigDecimal.valueOf(50000));
         assertThrows(BusinessException.class, () -> wallet.lockForWithdrawal(BigDecimal.valueOf(100000)));
+
+        // FIN-002: debitLocked & releaseLocked must throw BusinessException on invalid amount or insufficient locked balance
+        assertThrows(BusinessException.class, () -> wallet.debitLocked(null));
+        assertThrows(BusinessException.class, () -> wallet.debitLocked(BigDecimal.ZERO));
+        assertThrows(BusinessException.class, () -> wallet.debitLocked(BigDecimal.valueOf(1000)));
+        assertThrows(BusinessException.class, () -> wallet.releaseLocked(null));
+        assertThrows(BusinessException.class, () -> wallet.releaseLocked(BigDecimal.valueOf(-100)));
+        assertThrows(BusinessException.class, () -> wallet.releaseLocked(BigDecimal.valueOf(1000)));
     }
 
     @Test

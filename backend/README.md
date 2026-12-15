@@ -60,14 +60,14 @@ backend/
 
 ## 🔒 Concurrency & Distributed Invariants
 
-### 1. Two-Tier Seat Locking (Redisson + Database Constraint)
+### 1. Two-Tier Seat Locking (Redis Lease Lock + InnoDB Pessimistic Row Lock)
 To guarantee **Zero Overbooking** during high-demand booking spikes (flash sales, holiday rush):
-1. **Tier 1 (Redis Distributed Lock):** Redisson fair lock is acquired on `lock:trip:{tripId}:seat:{seatCode}` with lease TTL = 10 minutes.
-2. **Tier 2 (Database Defense-in-Depth):** The MySQL `booking_seats` table enforces a composite unique key:
+1. **Tier 1 (Redis Distributed Lock):** Redis owner-token lease lock (`SETNX` + TTL + Lua CAS delete) is acquired on `lock:trip:{tripId}:seat:{seatNumber}`.
+2. **Tier 2 (Database Defense-in-Depth):** The MySQL `seats` table enforces:
    ```sql
-   UNIQUE KEY `uk_trip_seat_status` (`trip_id`, `seat_code`, `status_active`)
+   UNIQUE KEY `uq_trip_seat` (`trip_id`, `seat_number`)
    ```
-   If Redis fails or partitions, the database rejects concurrent writes with `DuplicateKeyException`, triggering an automated rollback.
+   Combined with InnoDB pessimistic row locking (`SELECT ... FOR UPDATE`) on physical seat records inside the booking transaction so concurrent writes are serialized cleanly.
 
 ### 2. Turnaround Buffer (30 Minutes)
 Between successive trips assigned to the same vehicle or driver, the `PartnerCommandService` enforces an immutable 30-minute maintenance and turnaround buffer to prevent driver fatigue and vehicle scheduling collisions.

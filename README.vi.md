@@ -6,7 +6,7 @@
 
 [![Java 21](https://img.shields.io/badge/Java-21%20LTS-ED8B00?style=for-the-badge&logo=openjdk&logoColor=white)](https://openjdk.org/)
 [![Spring Boot](https://img.shields.io/badge/Spring_Boot-3.5.16-6DB33F?style=for-the-badge&logo=spring-boot&logoColor=white)](https://spring.io/projects/spring-boot)
-[![Vue 3](https://img.shields.io/badge/Vue-3.5.13-4FC08D?style=for-the-badge&logo=vuedotjs&logoColor=white)](https://vuejs.org/)
+[![Vue 3](https://img.shields.io/badge/Vue-3.5.47-4FC08D?style=for-the-badge&logo=vuedotjs&logoColor=white)](https://vuejs.org/)
 [![Shadcn Vue](https://img.shields.io/badge/Shadcn_Vue-Reka_UI-000000?style=for-the-badge&logo=radixui&logoColor=white)](https://www.shadcn-vue.com/)
 [![Tailwind CSS](https://img.shields.io/badge/TailwindCSS-3.4.17-38B2AC?style=for-the-badge&logo=tailwind-css&logoColor=white)](https://tailwindcss.com/)
 [![MySQL](https://img.shields.io/badge/MySQL-8.4%20LTS-4479A1?style=for-the-badge&logo=mysql&logoColor=white)](https://www.mysql.com/)
@@ -83,15 +83,16 @@ VeloBus áp dụng hệ thống thiết kế **Claude+ Warm Minimalist Enterpris
 ## 🔒 Các Bất Biến Nghiệp Vụ & Kỹ Thuật Trọng Yếu
 
 1. **Cam Kết Zero Overbooking (Phòng thủ 2 lớp):**
-   - Khóa phân tán: Redisson Fair Lock trên khóa `lock:trip:{tripId}:seat:{seatCode}` (TTL 10 phút).
-   - Ràng buộc tầng CSDL: Bảng `booking_seats` của MySQL thiết lập Unique Composite Index `uk_trip_seat_status` trên `(trip_id, seat_code, status_active)`.
+   - Khóa phân tán: Redis Owner-Token Lease Lock (`SETNX` + TTL + Lua CAS) trên khóa `lock:trip:{tripId}:seat:{seatNumber}`.
+   - Ràng buộc tầng CSDL: Bảng `seats` của MySQL thiết lập Unique Key `uq_trip_seat (trip_id, seat_number)` kết hợp khóa bi quan InnoDB (`SELECT ... FOR UPDATE`) trên bản ghi ghế vật lý.
 2. **Khoảng Đệm Vận Hành (Turnaround Buffer 30 Phút):**
    - Bắt buộc duy trì khoảng cách tối thiểu 30 phút giữa hai chuyến xe kế tiếp của cùng một xe hoặc một tài xế nhằm chống trùng lịch và bảo dưỡng phương tiện.
 3. **Bảo Mật Fail-Closed & Cô Lập Dữ Liệu Nhà Xe (Tenant Isolation):**
    - Mọi thao tác của nhà xe bắt buộc sử dụng `findByIdAndOperatorId(id, operator.getId())`, triệt tiêu lỗ hổng IDOR.
-   - Các hành động quản trị viên yêu cầu xác thực danh tính `Principal` nghiêm ngặt, tuyệt đối không dùng giá trị mặc định ngầm định.
+   - Các hành động quản trị viên và nhà xe phân giải danh tính nghiêm ngặt qua `IdentityPort` từ `Principal`, tuyệt đối không dùng fallback ngầm định; phiên Bearer JWT được bảo vệ kèm chính sách CSP/XSS nghiêm ngặt.
 4. **Quyết Toán Ký Quỹ Đảm Bảo Idempotency:**
    - Webhook IPN từ VNPay kiểm tra tính toàn vẹn chữ ký (HMAC-SHA512), số tiền thanh toán và chuyển trạng thái FSM an toàn ngay cả khi webhook bị gọi lặp lại.
+   - Luồng tạo lệnh rút tiền nhà xe áp dụng `Idempotency-Key` (ràng buộc unique `withdrawal_requests.idempotency_key`) dưới khóa bi quan trên ví; `OperatorWallet` ném ngoại lệ ngay khi vi phạm bất biến `lockedBalance` (không âm thầm clamp).
 
 ---
 

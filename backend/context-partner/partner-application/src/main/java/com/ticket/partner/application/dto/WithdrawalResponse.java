@@ -24,5 +24,6 @@ public class WithdrawalResponse {
     private String adminNote;
     private Long processedByAdminId;
     private LocalDateTime processedAt;
+    private String idempotencyKey;
     private LocalDateTime createdAt;
 }
