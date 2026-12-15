@@ -15,3 +15,8 @@ reason = "Spring Framework 6.2.19 is the final 6.2.x OSS release (fix is in Spri
 id = "GHSA-pc63-qcmh-9cmg"
 ignoreUntil = 2027-06-01
 reason = "Spring Framework 6.2.19 is the final 6.2.x OSS release (fix is in Spring 7.0.9 / Boot 4.x). VeloBus does not use XsltView or server-side MVC view resolution."
+
+[[IgnoredVulns]]
+id = "GHSA-549f-4rpc-3rw9"
+ignoreUntil = 2027-06-01
+reason = "Spring Framework 6.2.19 is the final 6.2.x OSS release (fix is in Spring 7.0.9 / Boot 4.x). VeloBus is a pure JSON REST API and does not render HTML view fragments via EscapedErrors/Errors.getFieldErrors()."
