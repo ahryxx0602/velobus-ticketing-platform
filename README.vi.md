@@ -5,26 +5,27 @@
 </p>
 
 [![Java 21](https://img.shields.io/badge/Java-21%20LTS-ED8B00?style=for-the-badge&logo=openjdk&logoColor=white)](https://openjdk.org/)
-[![Spring Boot](https://img.shields.io/badge/Spring_Boot-3.4.1-6DB33F?style=for-the-badge&logo=spring-boot&logoColor=white)](https://spring.io/projects/spring-boot)
+[![Spring Boot](https://img.shields.io/badge/Spring_Boot-3.5.16-6DB33F?style=for-the-badge&logo=spring-boot&logoColor=white)](https://spring.io/projects/spring-boot)
 [![Vue 3](https://img.shields.io/badge/Vue-3.5.13-4FC08D?style=for-the-badge&logo=vuedotjs&logoColor=white)](https://vuejs.org/)
-[![PrimeVue 4](https://img.shields.io/badge/PrimeVue-4.2.5-41B883?style=for-the-badge&logo=primevue&logoColor=white)](https://primevue.org/)
+[![Shadcn Vue](https://img.shields.io/badge/Shadcn_Vue-Reka_UI-000000?style=for-the-badge&logo=radixui&logoColor=white)](https://www.shadcn-vue.com/)
 [![Tailwind CSS](https://img.shields.io/badge/TailwindCSS-3.4.17-38B2AC?style=for-the-badge&logo=tailwind-css&logoColor=white)](https://tailwindcss.com/)
 [![MySQL](https://img.shields.io/badge/MySQL-8.4%20LTS-4479A1?style=for-the-badge&logo=mysql&logoColor=white)](https://www.mysql.com/)
 [![Redis](https://img.shields.io/badge/Redis-7.2-DC382D?style=for-the-badge&logo=redis&logoColor=white)](https://redis.io/)
 [![CI Pipeline](https://img.shields.io/badge/CI%2FCD-GitHub_Actions-2088FF?style=for-the-badge&logo=githubactions&logoColor=white)](.github/workflows/ci.yml)
-[![Tests](https://img.shields.io/badge/Tests-325%20Passed-success?style=for-the-badge&logo=junit5&logoColor=white)]()
+[![Tests](https://img.shields.io/badge/Tests-720%2B%20Passed-success?style=for-the-badge&logo=junit5&logoColor=white)]()
 
 Nền tảng thương mại điện tử phân phối vé xe khách liên tỉnh, điều phối đội xe và quyết toán ký quỹ (Fintech Escrow) đa đối tác cấp doanh nghiệp. Hệ thống được kiến trúc theo chuẩn mực **Kiến trúc Lục giác (Hexagonal / Clean Architecture)**, **Thiết kế hướng miền (DDD)**, và mô hình **Modular Monolith** hiện đại.
 
-Lấy cảm hứng từ các nền tảng hàng đầu thực tế như **Vexere** và **Shopee**, VeloBus giải quyết dứt điểm các bài toán hóc búa của hệ thống phân tán: **truy xuất danh mục dưới 20ms nhờ Redis Cache, cam kết tuyệt đối không bán trùng ghế (Zero Overbooking) qua Redisson kết hợp ràng buộc Database, cổng thanh toán VNPay xử lý lặp (Idempotent), tự động hóa quyết toán ví ký quỹ nhà xe và giao diện đa phân hệ chuẩn mực theo ngôn ngữ thiết kế Kinetic Executive**.
+Lấy cảm hứng từ các nền tảng hàng đầu thực tế như **Vexere** và **Shopee**, VeloBus giải quyết dứt điểm các bài toán hóc búa của hệ thống phân tán: **truy xuất danh mục dưới 20ms nhờ Redis Cache, cam kết tuyệt đối không bán trùng ghế (Zero Overbooking) qua Redisson kết hợp ràng buộc Database, cổng thanh toán VNPay xử lý lặp (Idempotent), tự động hóa quyết toán ví ký quỹ nhà xe và giao diện đa phân hệ chuẩn mực theo hệ thống thiết kế Claude+ Warm Minimalist Enterprise Mobility**.
 
 ---
 
 ## 📑 Tài Liệu Kiến Trúc Chuyên Sâu
 
 Vui lòng tham khảo tài liệu chuyên biệt của từng phân hệ:
-- ⚙️ **[Tài Liệu Kỹ Thuật Backend](backend/README.vi.md) ([English](backend/README.md)):** Thiết kế DDD, 8 Bounded Contexts, 33 Maven Modules, Khóa phân tán Redisson, Virtual Threads Java 21, và FSM.
-- 🖥️ **[Tài Liệu Kỹ Thuật Frontend](frontend/README.vi.md) ([English](frontend/README.md)):** Vue 3, PrimeVue 4, Tailwind CSS, Ngôn ngữ thiết kế Kinetic Executive, 3 Portals, và kiểm thử Playwright E2E.
+- ⚙️ **[Tài Liệu Kỹ Thuật Backend](backend/README.vi.md) ([English](backend/README.md)):** Thiết kế DDD, 6 Bounded Contexts (+ Shared Kernel & Bootstrap), 33 Maven Modules, Khóa phân tán Redisson, Virtual Threads Java 21, và FSM.
+- 🖥️ **[Tài Liệu Kỹ Thuật Frontend](frontend/README.vi.md) ([English](frontend/README.md)):** Vue 3.5, TypeScript, Reka UI, Shadcn Vue, Tailwind CSS, hệ thống thiết kế Claude+ Warm Minimalist Enterprise Mobility, 3 Portals, và kiểm thử Playwright E2E.
+- 🛠️ **[Sổ Tay Vận Hành & Staging Runbook](docs/RUNBOOK.md):** Triển khai Production, xoay vòng secrets, xử lý sự cố DB/Redis/Escrow, và quy trình kiểm thử VNPay IPN live trên Staging.
 
 ---
 
@@ -32,7 +33,7 @@ Vui lòng tham khảo tài liệu chuyên biệt của từng phân hệ:
 
 ```
 velobus-ticketing-platform/
-├── backend/                               # Lõi phân tán Spring Boot 3.4.1 + Java 21
+├── backend/                               # Lõi phân tán Spring Boot 3.5.16 + Java 21
 │   ├── shared-kernel/                     # Value Objects, Ngoại lệ lõi, Kiểu dữ liệu chung
 │   ├── context-identity/                  # Xác thực, JWT, Phân quyền RBAC, Quản trị người dùng
 │   ├── context-catalog/                   # Bến xe, Tuyến đường, Chuyến đi, Tầng Cache Redis
@@ -42,7 +43,7 @@ velobus-ticketing-platform/
 │   ├── context-partner/                   # Nhà xe đối tác, Quản lý đội xe & tài xế, Ví ký quỹ
 │   └── ticket-start/                      # Điểm khởi động và đóng gói toàn bộ Monolith
 │
-├── frontend/                              # Giao diện người dùng Vue 3 + PrimeVue 4 + Tailwind
+├── frontend/                              # Giao diện người dùng Vue 3 + TypeScript + Reka UI + Shadcn Vue + Tailwind CSS
 │   ├── src/app/                           # Khung giao diện (Khách, Nhà xe, Admin, Auth) & Router
 │   ├── src/modules/auth/                  # Đăng nhập, Đăng ký, Hồ sơ cá nhân & Mã OTP Telegram
 │   ├── src/modules/catalog-booking/       # Tra cứu, Sơ đồ ghế 2 tầng, Thanh toán VNPay, Vé điện tử
@@ -62,19 +63,20 @@ velobus-ticketing-platform/
 
 ---
 
-## 🎨 Hệ Thống Thiết Kế UI/UX
+## 🎨 Hệ Thống Thiết Kế UI/UX — Claude+ Warm Minimalist Enterprise Mobility
 
-VeloBus áp dụng ngôn ngữ thiết kế **Kinetic Executive**, được tối ưu cho các tác vụ vận hành chuyên sâu:
-- **Hệ màu chuẩn:** Brand Navy (`#142B4A`), Primary Blue (`#2563EB`), Accent Amber (`#F59E0B`), Nền Canvas (`#F8FAFC`).
-- **Typography:** Font chữ Inter định dạng nghiêm ngặt `font-variant-numeric: tabular-nums` ngăn chặn hiện tượng nhảy layout khi đồng hồ đếm ngược và bảng dữ liệu cập nhật theo thời gian thực.
+VeloBus áp dụng hệ thống thiết kế **Claude+ Warm Minimalist Enterprise Mobility**, tối ưu cho vận hành vận tải mật độ dữ liệu cao và minh bạch ví ký quỹ Fintech:
+- **Design Tokens:** Bảng màu Warm Minimalist (tương phản động chuẩn WCAG 2.1 AA &ge; 4.5:1), tùy biến theme runtime và hỗ trợ Light/Dark mode bền vững.
+- **Component Primitives:** Kiến trúc headless Reka UI & Shadcn Vue, TanStack Vue Table v9, Lucide Icons và hệ thống thông báo Sonner.
+- **Typography:** Kết hợp `Be Vietnam Pro` / `Outfit` (Hiển thị & Tiêu đề) và `Geist Mono` (Số liệu & Mốc thời gian) với chuẩn `tabular-nums` chống nhảy layout theo thời gian thực.
 
 | Mã Giao Diện | Vai Trò & Tên Giao Diện | Điểm Nhấn Kỹ Thuật Nghiệp Vụ |
 | :--- | :--- | :--- |
 | `seat-map` | **Khách hàng: Sơ đồ ghế 2 tầng** | Ma trận 40 ghế, đếm ngược giữ chỗ 10:00, tóm tắt đơn vé VNPay. |
-| `operator-escrow` | **Chủ xe: Fintech Escrow Dashboard** | 4 thẻ ví (`AVAILABLE`, `HOLDING`, `SETTLING`, `WITHDRAWN`), KYC Vietcombank. |
+| `operator-escrow` | **Chủ xe: Fintech Escrow Dashboard** | 4 số dư (`AVAILABLE`, `PENDING`, `LOCKED`, `DEBT`), sổ cái bất biến, cô lập ngữ cảnh ngân hàng. |
 | `admin-reconciliation` | **Admin: Governance & Đối Soát VNPay** | Cảnh báo IPN lệch đối soát thời gian thực, chiết khấu 2 cấp, Audit Trail. |
 | `operator-fleet` | **Chủ xe: Đội xe & Lập lịch** | Bất biến Turnaround Buffer (30 phút), ngăn kéo tạo chuyến thông minh. |
-| `0c0c51cfabda47c08fb8b230245acd33` | **Khách hàng: Thẻ lên xe điện tử** | Vé điện tử chuẩn hàng không, mã QR bảo mật mã hóa HMAC-SHA256. |
+| `digital-ticket` | **Khách hàng: Thẻ lên xe điện tử** | Vé điện tử chuẩn hàng không, mã QR bảo mật mã hóa HMAC-SHA256. |
 
 ---
 
@@ -93,18 +95,18 @@ VeloBus áp dụng ngôn ngữ thiết kế **Kinetic Executive**, được tố
 
 ---
 
-## 🧪 Hệ Thống Kiểm Thử Tự Động (325 Tests)
+## 🧪 Hệ Thống Kiểm Thử Tự Động (720+ Tests)
 
-Repository đảm bảo chất lượng với **325 bài kiểm thử tự động toàn diện**:
+Repository đảm bảo chất lượng với **hơn 720 bài kiểm thử tự động đa tầng**:
 
 ```
 ========================================================================================
-Sổ Cái Đo Lường Chất Lượng Tự Động VeloBus — Release Candidate (v1.0.0-rc.1)
+Sổ Cái Đo Lường Chất Lượng Tự Động VeloBus — Mainline Baseline Hiện Tại
 ========================================================================================
-Lớp 1: Kiểm Thử Backend Monorepo (JUnit 5 / Testcontainers / Spring Boot)
+Lớp 1: Kiểm Thử Backend Monorepo (JUnit 5 / Real MySQL 8.4 / Redis 7.2 / Spring Boot 3.5.16)
   - Số Lượng Maven Reactor Modules:    33 Modules (100% BUILD SUCCESS)
-  - Tổng Số Bài Kiểm Thử Monorepo:     243 Passed, 0 Failed, 0 Skipped
-  - Module ticket-start Đầu Não:       77 Passed, 0 Failed, 0 Skipped
+  - Kiểm Thử Unit & Controller (mvn test): 322 Passed, 0 Failed, 0 Skipped
+  - Module ticket-start (Unit Suites): 54 Passed, 0 Failed, 0 Skipped
   - Các Suite Tích Hợp Hạ Tầng Thật (Real MySQL 8.4 & Redis 7.2):
       • RealMySqlConcurrencyAndTransactionIT:   6 Passed, 0 Skipped
       • RealMySqlWithdrawalConcurrencyIT:      5 Passed, 0 Skipped (xử lý deadlock InnoDB 1213)
@@ -112,12 +114,12 @@ Lớp 1: Kiểm Thử Backend Monorepo (JUnit 5 / Testcontainers / Spring Boot)
       • GateB53CapabilityIT:                   7 Passed, 0 Skipped
       • Tổng Kiểm Thử Tích Hợp:               32 Passed, 0 Skipped (100% XANH)
 
-Lớp 2: Kiểm Thử Đơn Vị & Tĩnh Frontend (Vue 3.5 / Vitest / Happy-DOM)
-  - Số Lượng Test Suites:              18 Passed / 18 Suites (100% XANH)
-  - Tổng Số Bài Kiểm Thử Đơn Vị:       184 Passed, 0 Failed, 0 Skipped
+Lớp 2: Kiểm Thử Đơn Vị & Tĩnh Frontend (Vue 3.5 / TypeScript / Vitest / Happy-DOM)
+  - Số Lượng Test Suites:              19 Passed / 19 Suites (100% XANH)
+  - Tổng Số Bài Kiểm Thử Đơn Vị:       225 Passed, 0 Failed, 0 Skipped
   - Kiểm Tra Kiểu (vue-tsc --noEmit):  0 Lỗi (Strict TypeScript)
-  - Linter AST Design System:          0 Vi Phạm trên toàn bộ 18 màn hình nghiệp vụ
-  - Đóng Gói Production (vite build):  THÀNH CÔNG (Bundle index 436 kB, gzipped 145 kB)
+  - Linter AST Design System:          0 Vi Phạm trên toàn bộ 24 màn hình đã chuyển đổi
+  - Đóng Gói Production (vite build):  THÀNH CÔNG (Bundle index 167.37 kB, gzipped 56.59 kB)
 
 Lớp 3: Fullstack E2E Thật (Playwright kiểm thử trực tiếp Spring Boot, MySQL & Redis)
   - Hành Trình Khách Hàng:             1 Passed / 1 Test (9 bước xác thực toàn diện)
@@ -125,9 +127,13 @@ Lớp 3: Fullstack E2E Thật (Playwright kiểm thử trực tiếp Spring Boot
 
 Lớp 4: Playwright E2E Mocked (Hợp đồng API & Hồi quy biên)
   - Tổng Số Ca Đã Chạy:               177 Ca
-  - Số Ca Đạt Chuẩn:                  152 Passed
-  - Số Ca Tồn Đọng Selector Cũ:       25 Failed (do lệch selector từ các harness test cũ)
+  - Số Ca Đạt Chuẩn:                  177 Passed
+  - Tồn Đọng Lỗi:                     0 Failed
   - Bỏ Qua (Skipped):                 0 Skipped
+
+Lớp 5: Kiểm Toán Bảo Mật & Chuỗi Cung Ứng (scripts/run-security-scans.sh)
+  - OSV-Scanner (259 Maven + 311 NPM): 0 lỗ hổng chưa xử lý
+  - TruffleHog Git History Scan:       0 secret bị rò rỉ
 ========================================================================================
 ```
 

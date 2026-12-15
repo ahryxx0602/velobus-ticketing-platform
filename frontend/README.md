@@ -4,26 +4,24 @@
   🌐 <b><a href="README.md">English</a></b> | <b><a href="README.vi.md">Tiếng Việt</a></b>
 </p>
 
-[![Vue 3](https://img.shields.io/badge/Vue-3.5.13-4FC08D?style=for-the-badge&logo=vuedotjs&logoColor=white)](https://vuejs.org/)
+[![Vue 3](https://img.shields.io/badge/Vue-3.5-4FC08D?style=for-the-badge&logo=vuedotjs&logoColor=white)](https://vuejs.org/)
 [![Vite](https://img.shields.io/badge/Vite-6.0.5-646CFF?style=for-the-badge&logo=vite&logoColor=white)](https://vitejs.dev/)
-[![PrimeVue 4](https://img.shields.io/badge/PrimeVue-4.2.5-41B883?style=for-the-badge&logo=primevue&logoColor=white)](https://primevue.org/)
+[![Shadcn Vue](https://img.shields.io/badge/Shadcn_Vue-Reka_UI-000000?style=for-the-badge&logo=radixui&logoColor=white)](https://www.shadcn-vue.com/)
 [![Tailwind CSS](https://img.shields.io/badge/TailwindCSS-3.4.17-38B2AC?style=for-the-badge&logo=tailwind-css&logoColor=white)](https://tailwindcss.com/)
 [![Pinia](https://img.shields.io/badge/Pinia-2.3.0-FFE57F?style=for-the-badge&logo=pinia&logoColor=black)](https://pinia.vuejs.org/)
-[![Playwright](https://img.shields.io/badge/Playwright-E2E%20Tests%20(22%20Passed)-2EAD33?style=for-the-badge&logo=playwright&logoColor=white)](https://playwright.dev/)
-[![Vitest](https://img.shields.io/badge/Vitest-Unit%20Tests%20(60%20Passed)-729B1B?style=for-the-badge&logo=vitest&logoColor=white)](https://vitest.dev/)
+[![Playwright](https://img.shields.io/badge/Playwright-E2E%20Tests%20(177%20Passed)-2EAD33?style=for-the-badge&logo=playwright&logoColor=white)](https://playwright.dev/)
+[![Vitest](https://img.shields.io/badge/Vitest-Unit%20Tests%20(225%20Passed)-729B1B?style=for-the-badge&logo=vitest&logoColor=white)](https://vitest.dev/)
 
-A modern, high-performance web frontend for the **VeloBus** multi-tenant bus ticketing and logistics platform. Built on **Vue 3 (Composition API)**, **PrimeVue 4**, and **Tailwind CSS**, the interface translates rigorous enterprise business rules into an ultra-clean **Kinetic Executive** design system.
+A modern, high-performance web frontend for the **VeloBus** multi-tenant bus ticketing and logistics platform. Built on **Vue 3.5 (Composition API)**, **TypeScript**, **Reka UI / Shadcn Vue**, **TanStack Table v9**, and **Tailwind CSS**, the interface translates rigorous enterprise business rules into the **Claude+ Warm Minimalist Enterprise Mobility** design system.
 
 ---
 
 ## 🎨 UI/UX Design System
 
-The interface implements the **Kinetic Executive** design system, engineered for clarity, readability, and data-dense mobility operations:
-- **Brand Navy (`#142B4A`):** Core brand anchors, Admin/Operator navigation sidebars, and high-impact structural panels.
-- **Primary Blue (`#2563EB`):** Main interactive CTAs, seat selection active states, and checkout progressions.
-- **Accent Amber (`#F59E0B`):** Urgency states, boarding warnings, and turnaround buffer indicators.
-- **Canvas (`#F8FAFC`):** Glare-free, calm surface background.
-- **Typography:** Inter with strict OpenType `font-variant-numeric: tabular-nums` for currency, countdown timers, and schedule matrices.
+The interface implements the **Claude+ Warm Minimalist Enterprise Mobility** design system, engineered for clarity, WCAG 2.1 AA dynamic contrast (&ge; 4.5:1), and data-dense mobility operations:
+- **Design Primitives:** Reka UI & Shadcn Vue headless components, TanStack Table v9, Lucide Icons, and Vue Sonner toasts (100% migrated from legacy PrimeVue).
+- **Theme Engine:** Runtime CSS variable customizer (`public/theme-init.js` + `useTheme.ts`) supporting Light/Dark mode, density modes, and brand color presets.
+- **Typography:** `Be Vietnam Pro` / `Outfit` & `Geist Mono` with strict OpenType `font-variant-numeric: tabular-nums` for currency, countdown timers, and schedule matrices.
 
 ### Core Screen Architecture & Capabilities
 The application delivers five mission-critical user interfaces across three portals:
@@ -84,13 +82,13 @@ frontend/src/
 ### Unit & Composable Tests (Vitest)
 ```bash
 npm run test:unit
-# Output: 29/29 tests passed across 6 test suites (1.03s)
+# Output: 225/225 tests passed across 19 test suites
 ```
 
 ### End-to-End & Visual Regression Tests (Playwright)
 ```bash
 npm run test:e2e
-# Output: 21/21 tests passed across Chromium, Mobile (375x667), Tablet (768x1024), Desktop (1440x900)
+# Output: 177/177 tests passed across Chromium, Mobile (375x667), Tablet (768x1024), Desktop (1440x900)
 ```
 
 ---

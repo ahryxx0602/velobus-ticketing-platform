@@ -4,26 +4,24 @@
   🌐 <b><a href="README.md">English</a></b> | <b><a href="README.vi.md">Tiếng Việt</a></b>
 </p>
 
-[![Vue 3](https://img.shields.io/badge/Vue-3.5.13-4FC08D?style=for-the-badge&logo=vuedotjs&logoColor=white)](https://vuejs.org/)
+[![Vue 3](https://img.shields.io/badge/Vue-3.5-4FC08D?style=for-the-badge&logo=vuedotjs&logoColor=white)](https://vuejs.org/)
 [![Vite](https://img.shields.io/badge/Vite-6.0.5-646CFF?style=for-the-badge&logo=vite&logoColor=white)](https://vitejs.dev/)
-[![PrimeVue 4](https://img.shields.io/badge/PrimeVue-4.2.5-41B883?style=for-the-badge&logo=primevue&logoColor=white)](https://primevue.org/)
+[![Shadcn Vue](https://img.shields.io/badge/Shadcn_Vue-Reka_UI-000000?style=for-the-badge&logo=radixui&logoColor=white)](https://www.shadcn-vue.com/)
 [![Tailwind CSS](https://img.shields.io/badge/TailwindCSS-3.4.17-38B2AC?style=for-the-badge&logo=tailwind-css&logoColor=white)](https://tailwindcss.com/)
 [![Pinia](https://img.shields.io/badge/Pinia-2.3.0-FFE57F?style=for-the-badge&logo=pinia&logoColor=black)](https://pinia.vuejs.org/)
-[![Playwright](https://img.shields.io/badge/Playwright-E2E%20Tests%20(22%20Passed)-2EAD33?style=for-the-badge&logo=playwright&logoColor=white)](https://playwright.dev/)
-[![Vitest](https://img.shields.io/badge/Vitest-Unit%20Tests%20(60%20Passed)-729B1B?style=for-the-badge&logo=vitest&logoColor=white)](https://vitest.dev/)
+[![Playwright](https://img.shields.io/badge/Playwright-E2E%20Tests%20(177%20Passed)-2EAD33?style=for-the-badge&logo=playwright&logoColor=white)](https://playwright.dev/)
+[![Vitest](https://img.shields.io/badge/Vitest-Unit%20Tests%20(225%20Passed)-729B1B?style=for-the-badge&logo=vitest&logoColor=white)](https://vitest.dev/)
 
-Giao diện web hiện đại, hiệu năng cao của nền tảng bán vé xe khách liên tỉnh và quản trị đội xe đa đối tác **VeloBus**. Được xây dựng trên nền tảng **Vue 3 (Composition API)**, **PrimeVue 4**, và **Tailwind CSS**, hệ thống chuyển hóa các quy chuẩn nghiệp vụ phức tạp thành ngôn ngữ thiết kế **Kinetic Executive** chuẩn mực.
+Giao diện web hiện đại, hiệu năng cao của nền tảng bán vé xe khách liên tỉnh và quản trị đội xe đa đối tác **VeloBus**. Được xây dựng trên nền tảng **Vue 3.5 (Composition API)**, **TypeScript**, **Reka UI / Shadcn Vue**, **TanStack Table v9** và **Tailwind CSS**, hệ thống chuyển hóa các quy chuẩn nghiệp vụ phức tạp thành hệ thống thiết kế **Claude+ Warm Minimalist Enterprise Mobility**.
 
 ---
 
 ## 🎨 Hệ Thống Thiết Kế UI/UX
 
-Giao diện áp dụng ngôn ngữ thiết kế **Kinetic Executive** tối ưu hóa cho các thao tác nghiệp vụ vận hành mật độ cao:
-- **Brand Navy (`#142B4A`):** Màu thương hiệu chủ đạo, sidebar điều hướng của Admin và Nhà xe, các khối thông tin cấu trúc lớn.
-- **Primary Blue (`#2563EB`):** Nút hành động chính (CTA), trạng thái ghế đang chọn, các bước thanh toán.
-- **Accent Amber (`#F59E0B`):** Cảnh báo khẩn cấp, đếm ngược giữ chỗ dưới 2 phút, cảnh báo vi phạm khoảng đệm 30 phút.
-- **Canvas (`#F8FAFC`):** Nền làm việc êm dịu, không gây chói mắt.
-- **Typography:** Phông chữ Inter áp dụng quy chuẩn bắt buộc `font-variant-numeric: tabular-nums` cho toàn bộ số tiền, đồng hồ đếm ngược và bảng dữ liệu.
+Giao diện áp dụng hệ thống thiết kế **Claude+ Warm Minimalist Enterprise Mobility**, tối ưu cho vận hành mật độ dữ liệu cao và tương phản động chuẩn WCAG 2.1 AA (&ge; 4.5:1):
+- **Design Primitives:** Kiến trúc headless Reka UI & Shadcn Vue, TanStack Table v9, Lucide Icons và Vue Sonner (đã gỡ bỏ hoàn toàn PrimeVue).
+- **Theme Engine:** Tùy biến theme runtime (`public/theme-init.js` + `useTheme.ts`) hỗ trợ Light/Dark mode, mật độ hiển thị và bảng màu thương hiệu.
+- **Typography:** `Be Vietnam Pro` / `Outfit` và `Geist Mono` với chuẩn `font-variant-numeric: tabular-nums` cho toàn bộ số tiền, đồng hồ đếm ngược và bảng dữ liệu.
 
 ### Danh Sách Giao Diện Cốt Lõi
 Hệ thống cung cấp 5 màn hình nghiệp vụ trọng yếu trải rộng trên 3 phân hệ:
@@ -84,13 +82,13 @@ frontend/src/
 ### Kiểm Thử Unit & Composables (Vitest)
 ```bash
 npm run test:unit
-# Kết quả: 29/29 tests PASS trên 6 test suites (1.03s)
+# Kết quả: 225/225 tests PASS trên 19 test suites
 ```
 
 ### Kiểm Thử End-to-End & Trực Quan Đa Kích Thước Màn Hình (Playwright)
 ```bash
 npm run test:e2e
-# Kết quả: 21/21 tests PASS trên Chromium, Mobile (375x667), Tablet (768x1024), Desktop (1440x900)
+# Kết quả: 177/177 tests PASS trên Chromium, Mobile (375x667), Tablet (768x1024), Desktop (1440x900)
 ```
 
 ---

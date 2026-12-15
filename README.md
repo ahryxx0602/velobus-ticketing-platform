@@ -5,14 +5,14 @@
 </p>
 
 [![Java 21](https://img.shields.io/badge/Java-21%20LTS-ED8B00?style=for-the-badge&logo=openjdk&logoColor=white)](https://openjdk.org/)
-[![Spring Boot](https://img.shields.io/badge/Spring_Boot-3.4.1-6DB33F?style=for-the-badge&logo=spring-boot&logoColor=white)](https://spring.io/projects/spring-boot)
+[![Spring Boot](https://img.shields.io/badge/Spring_Boot-3.5.16-6DB33F?style=for-the-badge&logo=spring-boot&logoColor=white)](https://spring.io/projects/spring-boot)
 [![Vue 3](https://img.shields.io/badge/Vue-3.5.13-4FC08D?style=for-the-badge&logo=vuedotjs&logoColor=white)](https://vuejs.org/)
 [![Shadcn Vue](https://img.shields.io/badge/Shadcn_Vue-Reka_UI-000000?style=for-the-badge&logo=radixui&logoColor=white)](https://www.shadcn-vue.com/)
 [![Tailwind CSS](https://img.shields.io/badge/TailwindCSS-3.4.17-38B2AC?style=for-the-badge&logo=tailwind-css&logoColor=white)](https://tailwindcss.com/)
 [![MySQL](https://img.shields.io/badge/MySQL-8.4%20LTS-4479A1?style=for-the-badge&logo=mysql&logoColor=white)](https://www.mysql.com/)
 [![Redis](https://img.shields.io/badge/Redis-7.2-DC382D?style=for-the-badge&logo=redis&logoColor=white)](https://redis.io/)
 [![CI Pipeline](https://img.shields.io/badge/CI%2FCD-GitHub_Actions-2088FF?style=for-the-badge&logo=githubactions&logoColor=white)](.github/workflows/ci.yml)
-[![Tests](https://img.shields.io/badge/Tests-426%2B%20Passed-success?style=for-the-badge&logo=junit5&logoColor=white)]()
+[![Tests](https://img.shields.io/badge/Tests-720%2B%20Passed-success?style=for-the-badge&logo=junit5&logoColor=white)]()
 
 An enterprise-grade, high-concurrency multi-tenant ticket booking and fleet mobility marketplace built with **Hexagonal / Clean Architecture**, **Domain-Driven Design (DDD)**, and **Modern Modular Monolith** patterns. 
 
@@ -23,8 +23,9 @@ Inspired by real-world mobility leaders such as **Vexere** and **Shopee**, the p
 ## 📑 Dedicated Architecture Documentation
 
 For granular technical specifications, please consult the sub-system documentation:
-- ⚙️ **[Backend Core Documentation](backend/README.md) ([Tiếng Việt](backend/README.vi.md)):** Domain-Driven Design, 8 Bounded Contexts, 33 Maven Modules, Redisson Locks, Virtual Threads, and FSM.
-- 🖥️ **[Frontend Interface Documentation](frontend/README.md) ([Tiếng Việt](frontend/README.vi.md)):** Vue 3, Reka UI, Shadcn Vue, Tailwind CSS, Claude+ Warm Minimalist Enterprise Mobility Design System, 3 Portals, and Playwright E2E suites.
+- ⚙️ **[Backend Core Documentation](backend/README.md) ([Tiếng Việt](backend/README.vi.md)):** Domain-Driven Design, 6 Bounded Contexts (+ Shared Kernel & Bootstrap), 33 Maven Modules, Redisson Locks, Virtual Threads, and FSM.
+- 🖥️ **[Frontend Interface Documentation](frontend/README.md) ([Tiếng Việt](frontend/README.vi.md)):** Vue 3.5, TypeScript, Reka UI, Shadcn Vue, Tailwind CSS, Claude+ Warm Minimalist Enterprise Mobility Design System, 3 Portals, and Playwright E2E suites.
+- 🛠️ **[Operations & Staging Runbook](docs/RUNBOOK.md):** Production deployment, secret rotation, DB/Redis recovery, Escrow troubleshooting, and Staging live VNPay IPN verification.
 
 ---
 
@@ -32,7 +33,7 @@ For granular technical specifications, please consult the sub-system documentati
 
 ```
 velobus-ticketing-platform/
-├── backend/                               # Spring Boot 3.4.1 + Java 21 Distributed Core
+├── backend/                               # Spring Boot 3.5.16 + Java 21 Distributed Core
 │   ├── shared-kernel/                     # Core Value Objects, Domain Exceptions, Common Types
 │   ├── context-identity/                  # Auth, JWT, RBAC, User Management
 │   ├── context-catalog/                   # Stations, Routes, Trips, Caching Layer
@@ -106,12 +107,12 @@ The repository enforces end-to-end quality and mathematical rigor with multi-lay
 
 ```
 ========================================================================================
-VeloBus Automated Quality Ledger — Release Candidate (v1.0.0-rc.1)
+VeloBus Automated Quality Ledger — Current Mainline Baseline
 ========================================================================================
-Layer 1: Backend Monorepo Tests (JUnit 5 / Testcontainers / Spring Boot)
+Layer 1: Backend Monorepo Tests (JUnit 5 / Real MySQL 8.4 / Redis 7.2 / Spring Boot 3.5.16)
   - Monorepo Reactor Modules:          33 Modules (100% BUILD SUCCESS)
-  - Total Monorepo Tests:              243 Passed, 0 Failed, 0 Skipped
-  - Core ticket-start Tests:           77 Passed, 0 Failed, 0 Skipped
+  - Unit & Controller Tests (mvn test): 322 Passed, 0 Failed, 0 Skipped
+  - Core ticket-start Unit Suites:     54 Passed, 0 Failed, 0 Skipped
   - Mandatory Real Infrastructure Suites (Real MySQL 8.4 & Redis 7.2):
       • RealMySqlConcurrencyAndTransactionIT:   6 Passed, 0 Skipped
       • RealMySqlWithdrawalConcurrencyIT:      5 Passed, 0 Skipped (InnoDB deadlock 1213 safe)
@@ -119,12 +120,12 @@ Layer 1: Backend Monorepo Tests (JUnit 5 / Testcontainers / Spring Boot)
       • GateB53CapabilityIT:                   7 Passed, 0 Skipped
       • Integration Total:                    32 Passed, 0 Skipped (100% GREEN)
 
-Layer 2: Frontend Unit & Static Verification (Vue 3.5 / Vitest / Happy-DOM)
-  - Unit Test Suites:                  18 Passed / 18 Total (100% GREEN)
-  - Total Unit Tests:                  184 Passed, 0 Failed, 0 Skipped
+Layer 2: Frontend Unit & Static Verification (Vue 3.5 / TypeScript / Vitest / Happy-DOM)
+  - Unit Test Suites:                  19 Passed / 19 Total (100% GREEN)
+  - Total Unit Tests:                  225 Passed, 0 Failed, 0 Skipped
   - Type-Check (vue-tsc --noEmit):      0 Errors (Strict TypeScript)
-  - Design System AST Linter:          0 Violations across 18 migrated business views
-  - Production Bundle (vite build):    SUCCESS (436 kB index chunk, gzipped 145 kB)
+  - Design System AST Linter:          0 Violations across 24 migrated views
+  - Production Bundle (vite build):    SUCCESS (167.37 kB index chunk, gzipped 56.59 kB)
 
 Layer 3: Real Fullstack E2E (Playwright against real Spring Boot, MySQL & Redis)
   - Fullstack Journey:                 1 Passed / 1 Test (9 verification steps)
@@ -132,9 +133,13 @@ Layer 3: Real Fullstack E2E (Playwright against real Spring Boot, MySQL & Redis)
 
 Layer 4: Mocked Playwright E2E (Contract & Edge-case Regression)
   - Executed Tests:                    177 Executed
-  - Passing Tests:                     152 Passed
-  - Residual Failures:                 25 Failed (legacy test harness selector divergence)
+  - Passing Tests:                     177 Passed
+  - Residual Failures:                 0 Failed
   - Skipped:                           0 Skipped
+
+Layer 5: Security & Supply-Chain Gate (scripts/run-security-scans.sh)
+  - OSV-Scanner (259 Maven + 311 NPM): 0 unmitigated vulnerabilities
+  - TruffleHog Git History Scan:       0 verified secrets
 ========================================================================================
 ```
 

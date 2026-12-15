@@ -541,4 +541,85 @@ class PartnerApplicationTest {
         assertEquals(30, queryService.getTurnaroundBufferMinutes()); // fallback on invalid value
         assertEquals(4, queryService.getEscrowSettlementDelayHours());
     }
+
+    @Test
+    @DisplayName("TENANT-ISO-01: Cross-tenant IDOR attempts across Partner vehicles, drivers, trips, wallet & banners are blocked")
+    void testPartnerApiTenantIsolationAcrossAllResources() {
+        Long userAId = 10L;
+        Long operatorAId = 1L;
+        Long foreignVehicleId = 999L;
+        Long foreignDriverId = 888L;
+
+        BusOperator operatorA = BusOperator.builder()
+                .id(operatorAId).userId(userAId).status(OperatorStatus.ACTIVE).build();
+        when(operatorRepository.findByUserId(userAId)).thenReturn(Optional.of(operatorA));
+
+        // 1. Cross-tenant Vehicle mutations must be rejected using findByIdAndOperatorId
+        when(vehicleRepository.findByIdAndOperatorId(foreignVehicleId, operatorAId)).thenReturn(Optional.empty());
+        VehicleCommand vehicleCmd = new VehicleCommand();
+        vehicleCmd.setPlateNumber("51B-999.99");
+        vehicleCmd.setModelName("Thaco");
+        vehicleCmd.setVehicleType(VehicleType.LIMOUSINE);
+        vehicleCmd.setTotalSeats(34);
+
+        BusinessException updateVehicleEx = assertThrows(BusinessException.class,
+                () -> commandService.updateVehicle(userAId, foreignVehicleId, vehicleCmd));
+        assertEquals("VEHICLE_NOT_FOUND", updateVehicleEx.getCode());
+
+        assertThrows(BusinessException.class,
+                () -> commandService.setVehicleMaintenance(userAId, foreignVehicleId));
+        assertThrows(BusinessException.class,
+                () -> commandService.activateVehicle(userAId, foreignVehicleId));
+
+        // 2. Cross-tenant Driver mutation must be rejected
+        when(driverRepository.findByIdAndOperatorId(foreignDriverId, operatorAId)).thenReturn(Optional.empty());
+        DriverCommand driverCmd = new DriverCommand();
+        driverCmd.setFullName("Driver B");
+        driverCmd.setPhone("0901234567");
+        driverCmd.setLicenseNumber("FC-999999");
+
+        BusinessException updateDriverEx = assertThrows(BusinessException.class,
+                () -> commandService.updateDriver(userAId, foreignDriverId, driverCmd));
+        assertEquals("DRIVER_NOT_FOUND", updateDriverEx.getCode());
+
+        // 3. Cross-tenant Trip creation with another operator's vehicle must be rejected
+        CreatePartnerTripCommand tripCmd = new CreatePartnerTripCommand();
+        tripCmd.setTripCode("IDOR-01");
+        tripCmd.setVehicleId(foreignVehicleId);
+        tripCmd.setDepartureStationId(1L);
+        tripCmd.setArrivalStationId(2L);
+        tripCmd.setDepartureTime(LocalDateTime.now().plusDays(1));
+        tripCmd.setArrivalTime(LocalDateTime.now().plusDays(1).plusHours(3));
+        tripCmd.setBasePrice(new BigDecimal("250000"));
+
+        BusinessException createTripEx = assertThrows(BusinessException.class,
+                () -> commandService.createTrip(userAId, tripCmd));
+        assertEquals("VEHICLE_NOT_FOUND", createTripEx.getCode());
+
+        // 4. All Partner read queries must strictly scope by operatorA's ID derived from Principal
+        when(vehicleRepository.findByOperatorId(operatorAId)).thenReturn(List.of());
+        when(driverRepository.findByOperatorId(operatorAId)).thenReturn(List.of());
+        when(walletRepository.findByOperatorId(operatorAId)).thenReturn(Optional.empty());
+        when(transactionRepository.findByOperatorId(operatorAId)).thenReturn(List.of());
+        when(withdrawalRepository.findByOperatorId(operatorAId)).thenReturn(List.of());
+        when(bannerRepository.findByOperatorId(operatorAId)).thenReturn(List.of());
+        when(partnerCatalogPort.findOperatorTrips(operatorAId, null, foreignVehicleId, 0, 10))
+                .thenReturn(com.ticket.shared.dto.PageResponse.of(List.of(), 0, 10, 0));
+
+        queryService.getMyVehicles(userAId);
+        queryService.getMyDrivers(userAId);
+        queryService.getMyWallet(userAId);
+        queryService.getMyWalletTransactions(userAId);
+        queryService.getMyWithdrawalRequests(userAId);
+        queryService.getMyBanners(userAId);
+        queryService.getMyTrips(userAId, null, foreignVehicleId, 0, 10);
+
+        verify(vehicleRepository).findByOperatorId(operatorAId);
+        verify(driverRepository).findByOperatorId(operatorAId);
+        verify(walletRepository).findByOperatorId(operatorAId);
+        verify(transactionRepository).findByOperatorId(operatorAId);
+        verify(withdrawalRepository).findByOperatorId(operatorAId);
+        verify(bannerRepository).findByOperatorId(operatorAId);
+        verify(partnerCatalogPort).findOperatorTrips(operatorAId, null, foreignVehicleId, 0, 10);
+    }
 }

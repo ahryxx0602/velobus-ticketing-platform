@@ -54,7 +54,7 @@ services:
       retries: 5
 
   # ----------------------------------------------------------------------------
-  # 3. BACKEND: Spring Boot 3.4.1 (Java 21)
+  # 3. BACKEND: Spring Boot 3.5.16 (Java 21)
   # ----------------------------------------------------------------------------
   ticket-backend:
     build:
@@ -87,7 +87,7 @@ services:
       - ticket-network
 
   # ----------------------------------------------------------------------------
-  # 4. FRONTEND: Vue 3 + Tailwind + PrimeVue 4 + Nginx Alpine
+  # 4. FRONTEND: Vue 3 + TypeScript + Reka UI + Tailwind CSS + Nginx Alpine
   # ----------------------------------------------------------------------------
   ticket-frontend:
     build:

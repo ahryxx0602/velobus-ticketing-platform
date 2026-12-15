@@ -73,7 +73,7 @@ services:
         max-file: "3"
 
   # ----------------------------------------------------------------------------
-  # 3. BACKEND SERVICE: Spring Boot 3.4.1 (Java 21) - Production Profile
+  # 3. BACKEND SERVICE: Spring Boot 3.5.16 (Java 21) - Production Profile
   # ----------------------------------------------------------------------------
   ticket-backend:
     build:
@@ -142,7 +142,7 @@ services:
         max-file: "3"
 
   # ----------------------------------------------------------------------------
-  # 4. FRONTEND GATEWAY: Vue 3 + Tailwind + PrimeVue 4 + Nginx Alpine
+  # 4. FRONTEND GATEWAY: Vue 3 + TypeScript + Reka UI + Tailwind CSS + Nginx Alpine
   # ----------------------------------------------------------------------------
   ticket-frontend:
     build:
