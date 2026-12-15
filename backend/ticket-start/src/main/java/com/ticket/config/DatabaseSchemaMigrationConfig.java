@@ -66,6 +66,7 @@ public class DatabaseSchemaMigrationConfig {
                     applyV1BaselineIfAbsent(conn);
                     applyV2AddUserTokenVersionIfAbsent(conn);
                     applyV3AddBookingClientRequestIdIfAbsent(conn);
+                    applyV4ScopeWithdrawalIdempotencyKeyPerOperatorIfAbsent(conn);
                 } finally {
                     if (mysqlAdvisoryLockAcquired) {
                         releaseMySqlAdvisoryLock(conn);
@@ -236,6 +237,93 @@ public class DatabaseSchemaMigrationConfig {
             boolean colOk = columnExists(conn, "bookings", "client_request_id");
             boolean idxOk = uniqueIndexExists(conn, "bookings", "uk_booking_user_client_request", java.util.List.of("user_id", "client_request_id"));
             return colOk && idxOk;
+        }
+
+        /**
+         * V4: Chuyển ràng buộc unique của `withdrawal_requests.idempotency_key` từ phạm vi toàn bảng
+         * sang phạm vi từng nhà xe `(operator_id, idempotency_key)` để đúng mô hình multi-tenant.
+         */
+        private void applyV4ScopeWithdrawalIdempotencyKeyPerOperatorIfAbsent(Connection conn) throws Exception {
+            if (isVersionApplied(conn, "V4")) {
+                return;
+            }
+            if (!tableExists(conn, "withdrawal_requests") || !columnExists(conn, "withdrawal_requests", "idempotency_key")) {
+                return;
+            }
+
+            if (!uniqueIndexExists(conn, "withdrawal_requests", "uk_withdrawal_operator_idempotency",
+                    java.util.List.of("operator_id", "idempotency_key"))) {
+                validateNoDuplicateWithdrawalIdempotencyKeys(conn);
+                try (Statement stmt = conn.createStatement()) {
+                    stmt.execute("ALTER TABLE withdrawal_requests ADD CONSTRAINT uk_withdrawal_operator_idempotency UNIQUE (operator_id, idempotency_key)");
+                    log.info("[DB MIGRATION] Applied V4: Added composite unique constraint uk_withdrawal_operator_idempotency");
+                }
+            }
+
+            java.util.List<String> legacyGlobalIndexes = findSingleColumnUniqueIndexes(conn, "withdrawal_requests", "idempotency_key");
+            for (String legacyIndex : legacyGlobalIndexes) {
+                if ("uk_withdrawal_operator_idempotency".equalsIgnoreCase(legacyIndex)
+                        || "PRIMARY".equalsIgnoreCase(legacyIndex)
+                        || !legacyIndex.matches("[A-Za-z0-9_]+")) {
+                    continue;
+                }
+                try (Statement stmt = conn.createStatement()) {
+                    stmt.execute("ALTER TABLE withdrawal_requests DROP INDEX `" + legacyIndex + "`");
+                    log.info("[DB MIGRATION] Applied V4: Dropped global unique index '{}' on withdrawal_requests.idempotency_key", legacyIndex);
+                }
+            }
+
+            boolean compositeOk = uniqueIndexExists(conn, "withdrawal_requests", "uk_withdrawal_operator_idempotency",
+                    java.util.List.of("operator_id", "idempotency_key"));
+            boolean legacyGone = findSingleColumnUniqueIndexes(conn, "withdrawal_requests", "idempotency_key").isEmpty();
+            if (!compositeOk || !legacyGone) {
+                throw new IllegalStateException("[DB MIGRATION] Verification failed for V4: withdrawal_requests idempotency_key scope mismatch");
+            }
+
+            recordVersion(conn, "V4", "Scope withdrawal_requests idempotency_key unique constraint per operator", "v4-withdrawal-operator-idempotency-sha256");
+            log.info("[DB MIGRATION] Recorded V4 migration in schema_version_history");
+        }
+
+        private void validateNoDuplicateWithdrawalIdempotencyKeys(Connection conn) throws Exception {
+            String checkSql = """
+                    SELECT COUNT(*) FROM (
+                        SELECT operator_id, idempotency_key, COUNT(*) as cnt
+                        FROM withdrawal_requests
+                        WHERE idempotency_key IS NOT NULL
+                        GROUP BY operator_id, idempotency_key
+                        HAVING cnt > 1
+                    ) duplicates
+                    """;
+            try (Statement stmt = conn.createStatement();
+                 ResultSet rs = stmt.executeQuery(checkSql)) {
+                if (rs.next() && rs.getInt(1) > 0) {
+                    throw new IllegalStateException("Cannot apply V4 migration: found duplicate (operator_id, idempotency_key) entries in withdrawal_requests");
+                }
+            }
+        }
+
+        private java.util.List<String> findSingleColumnUniqueIndexes(Connection conn, String tableName, String columnName) throws Exception {
+            String sql = """
+                    SELECT index_name
+                    FROM information_schema.statistics
+                    WHERE table_schema = DATABASE()
+                      AND LOWER(table_name) = LOWER(?)
+                      AND non_unique = 0
+                      AND UPPER(index_name) <> 'PRIMARY'
+                    GROUP BY index_name
+                    HAVING COUNT(*) = 1 AND MAX(LOWER(column_name)) = LOWER(?)
+                    """;
+            java.util.List<String> indexes = new java.util.ArrayList<>();
+            try (PreparedStatement ps = conn.prepareStatement(sql)) {
+                ps.setString(1, tableName);
+                ps.setString(2, columnName);
+                try (ResultSet rs = ps.executeQuery()) {
+                    while (rs.next()) {
+                        indexes.add(rs.getString(1));
+                    }
+                }
+            }
+            return indexes;
         }
 
         private boolean isVersionApplied(Connection conn, String version) throws Exception {

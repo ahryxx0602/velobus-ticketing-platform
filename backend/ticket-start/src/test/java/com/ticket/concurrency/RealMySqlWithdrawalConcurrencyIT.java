@@ -494,4 +494,62 @@ class RealMySqlWithdrawalConcurrencyIT {
         assertThat(finalWallet.getAvailableBalance()).isEqualByComparingTo(BigDecimal.valueOf(47000000));
         assertThat(finalWallet.getLockedBalance()).isEqualByComparingTo(BigDecimal.valueOf(23000000));
     }
+
+    @Test
+    @DisplayName("FQA-01.7: Distinct operators can reuse the same Idempotency-Key independently")
+    void testDistinctOperatorsCanUseSameIdempotencyKey() {
+        String sharedKey = "wdr-shared-tenant-" + UUID.randomUUID();
+        String uid2 = UUID.randomUUID().toString().substring(0, 8);
+        Long user2Id = Math.abs((long) uid2.hashCode());
+        if (user2Id.equals(testUserId)) {
+            user2Id += 1;
+        }
+
+        BusOperatorJpaEntity op2 = BusOperatorJpaEntity.builder()
+                .userId(user2Id)
+                .businessName("CONG TY VAN TAI B " + uid2.toUpperCase())
+                .brandName("Nha Xe B " + uid2.toUpperCase())
+                .taxCode("1" + (100000000 + Math.abs(uid2.hashCode() % 900000000)))
+                .contactPhone("097" + (1000000 + Math.abs(uid2.hashCode() % 9000000)))
+                .contactEmail("operator_b_" + uid2 + "@velobus.vn")
+                .commissionRate(BigDecimal.valueOf(10.0))
+                .status(OperatorStatus.ACTIVE)
+                .build();
+        op2 = operatorRepository.save(op2);
+
+        OperatorWalletJpaEntity wallet2 = OperatorWalletJpaEntity.builder()
+                .operatorId(op2.getId())
+                .availableBalance(BigDecimal.valueOf(10000000))
+                .pendingSettlementBalance(BigDecimal.ZERO)
+                .lockedBalance(BigDecimal.ZERO)
+                .debtBalance(BigDecimal.ZERO)
+                .currency("VND")
+                .version(0L)
+                .build();
+        walletRepository.save(wallet2);
+
+        WithdrawalCommand cmd1 = WithdrawalCommand.builder()
+                .amount(BigDecimal.valueOf(1000000))
+                .bankName("Vietcombank")
+                .accountNumber("0123456789")
+                .accountHolderName("OPERATOR A")
+                .idempotencyKey(sharedKey)
+                .build();
+        WithdrawalCommand cmd2 = WithdrawalCommand.builder()
+                .amount(BigDecimal.valueOf(2000000))
+                .bankName("Techcombank")
+                .accountNumber("9876543210")
+                .accountHolderName("OPERATOR B")
+                .idempotencyKey(sharedKey)
+                .build();
+
+        WithdrawalResponse resp1 = commandService.requestWithdrawal(testUserId, cmd1);
+        WithdrawalResponse resp2 = commandService.requestWithdrawal(user2Id, cmd2);
+
+        assertThat(resp1.getId()).isNotNull();
+        assertThat(resp2.getId()).isNotNull();
+        assertThat(resp2.getId()).isNotEqualTo(resp1.getId());
+        assertThat(resp1.getOperatorId()).isEqualTo(testOperatorId);
+        assertThat(resp2.getOperatorId()).isEqualTo(op2.getId());
+    }
 }

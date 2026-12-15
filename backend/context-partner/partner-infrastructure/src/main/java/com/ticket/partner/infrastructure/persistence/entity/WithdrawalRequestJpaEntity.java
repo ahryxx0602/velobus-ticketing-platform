@@ -10,7 +10,15 @@ import java.math.BigDecimal;
 import java.time.LocalDateTime;
 
 @Entity
-@Table(name = "withdrawal_requests")
+@Table(
+        name = "withdrawal_requests",
+        uniqueConstraints = {
+                @UniqueConstraint(
+                        name = "uk_withdrawal_operator_idempotency",
+                        columnNames = {"operator_id", "idempotency_key"}
+                )
+        }
+)
 @Getter
 @Setter
 @Builder
@@ -50,7 +58,7 @@ public class WithdrawalRequestJpaEntity {
     @Column(name = "processed_at")
     private LocalDateTime processedAt;
 
-    @Column(name = "idempotency_key", length = 100, unique = true)
+    @Column(name = "idempotency_key", length = 100)
     private String idempotencyKey;
 
     @CreationTimestamp

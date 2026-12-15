@@ -266,9 +266,10 @@ CREATE TABLE IF NOT EXISTS withdrawal_requests (
     admin_note VARCHAR(500) NULL,
     processed_by_admin_id BIGINT NULL,
     processed_at DATETIME NULL,
-    idempotency_key VARCHAR(100) NULL UNIQUE,
+    idempotency_key VARCHAR(100) NULL,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    UNIQUE KEY uk_withdrawal_operator_idempotency (operator_id, idempotency_key),
     INDEX idx_withdrawal_operator (operator_id),
     INDEX idx_withdrawal_status (status),
     FOREIGN KEY (operator_id) REFERENCES bus_operators(id)
