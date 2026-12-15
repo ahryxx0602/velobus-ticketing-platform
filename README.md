@@ -123,7 +123,7 @@ Layer 1: Backend Monorepo Tests (JUnit 5 / Real MySQL 8.4 / Redis 7.2 / Spring B
 
 Layer 2: Frontend Unit & Static Verification (Vue 3.5 / TypeScript / Vitest / Happy-DOM)
   - Unit Test Suites:                  19 Passed / 19 Total (100% GREEN)
-  - Total Unit Tests:                  225 Passed, 0 Failed, 0 Skipped
+  - Total Unit Tests:                  227 Passed, 0 Failed, 0 Skipped
   - Type-Check (vue-tsc --noEmit):      0 Errors (Strict TypeScript)
   - Design System AST Linter:          0 Violations across 24 migrated views
   - Production Bundle (vite build):    SUCCESS (167.37 kB index chunk, gzipped 56.59 kB)

@@ -220,6 +220,7 @@ async function setupOperatorMocks(page, options = {}) {
         bankName: payload.bankName,
         accountNumber: payload.accountNumber,
         accountHolderName: payload.accountHolderName,
+        idempotencyKey: payload.idempotencyKey || route.request().headers()['idempotency-key'] || null,
         status: 'PENDING',
         adminNote: null,
         processedByAdminId: null,
@@ -884,6 +885,7 @@ test.describe('Gate B4: Controlled Operator Pilot & Financial Contract Integrati
     let postCount = 0
     await page.route('**/api/v1/partners/wallet/withdraw', async (route) => {
       postCount++
+      const payload = route.request().postDataJSON() || {}
       await new Promise(r => setTimeout(r, 200))
       await route.fulfill({
         status: 201,
@@ -895,6 +897,7 @@ test.describe('Gate B4: Controlled Operator Pilot & Financial Contract Integrati
           bankName: 'Vietcombank',
           accountNumber: '0071001234567',
           accountHolderName: 'CONG TY HOANG LONG',
+          idempotencyKey: payload.idempotencyKey || route.request().headers()['idempotency-key'] || null,
           status: 'PENDING'
         })
       })
@@ -984,6 +987,7 @@ test.describe('Gate B4: Controlled Operator Pilot & Financial Contract Integrati
 
     // Withdraw POST succeeds
     await page.route('**/api/v1/partners/wallet/withdraw', async (route) => {
+      const payload = route.request().postDataJSON() || {}
       // Then subsequent GET wallet will fail
       await page.route('**/api/v1/partners/wallet', async (wRoute) => {
         if (wRoute.request().method() === 'GET') {
@@ -1000,6 +1004,7 @@ test.describe('Gate B4: Controlled Operator Pilot & Financial Contract Integrati
           bankName: 'Vietcombank',
           accountNumber: '0071001234567',
           accountHolderName: 'CONG TY HOANG LONG',
+          idempotencyKey: payload.idempotencyKey || route.request().headers()['idempotency-key'] || null,
           status: 'PENDING'
         })
       })

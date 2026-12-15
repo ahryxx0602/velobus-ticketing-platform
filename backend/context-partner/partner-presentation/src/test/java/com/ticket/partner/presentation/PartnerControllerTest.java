@@ -130,12 +130,61 @@ class PartnerControllerTest {
 
         mockMvc.perform(post("/api/v1/partners/wallet/withdraw")
                         .principal(mockPrincipal)
+                        .header("Idempotency-Key", "wdr-ctrl-key-1")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(json))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.success").value(true))
                 .andExpect(jsonPath("$.data.amount").value(500000))
                 .andExpect(jsonPath("$.data.status").value("PENDING"));
+    }
+
+    @Test
+    @DisplayName("FIN-001-B: POST /api/v1/partners/wallet/withdraw - Rejects missing Idempotency-Key")
+    void testRequestWithdrawalMissingIdempotencyKey() throws Exception {
+        String json = """
+                {
+                    "amount": 500000,
+                    "bankName": "Vietcombank",
+                    "accountNumber": "0123456789",
+                    "accountHolderName": "NGUYEN VAN A"
+                }
+                """;
+
+        jakarta.servlet.ServletException ex = org.junit.jupiter.api.Assertions.assertThrows(
+                jakarta.servlet.ServletException.class,
+                () -> mockMvc.perform(post("/api/v1/partners/wallet/withdraw")
+                        .principal(mockPrincipal)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(json)));
+        com.ticket.shared.exception.BusinessException be =
+                (com.ticket.shared.exception.BusinessException) ex.getCause();
+        org.junit.jupiter.api.Assertions.assertEquals("IDEMPOTENCY_KEY_REQUIRED", be.getCode());
+    }
+
+    @Test
+    @DisplayName("FIN-001-B: POST /api/v1/partners/wallet/withdraw - Rejects mismatched header and body Idempotency-Key")
+    void testRequestWithdrawalMismatchedIdempotencyKey() throws Exception {
+        String json = """
+                {
+                    "amount": 500000,
+                    "bankName": "Vietcombank",
+                    "accountNumber": "0123456789",
+                    "accountHolderName": "NGUYEN VAN A",
+                    "idempotencyKey": "body-key-1"
+                }
+                """;
+
+        jakarta.servlet.ServletException ex = org.junit.jupiter.api.Assertions.assertThrows(
+                jakarta.servlet.ServletException.class,
+                () -> mockMvc.perform(post("/api/v1/partners/wallet/withdraw")
+                        .principal(mockPrincipal)
+                        .header("Idempotency-Key", "header-key-2")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(json)));
+        com.ticket.shared.exception.BusinessException be =
+                (com.ticket.shared.exception.BusinessException) ex.getCause();
+        org.junit.jupiter.api.Assertions.assertEquals("IDEMPOTENCY_KEY_MISMATCH", be.getCode());
     }
 
     @Test

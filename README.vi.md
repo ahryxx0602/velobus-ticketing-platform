@@ -117,7 +117,7 @@ Lớp 1: Kiểm Thử Backend Monorepo (JUnit 5 / Real MySQL 8.4 / Redis 7.2 / S
 
 Lớp 2: Kiểm Thử Đơn Vị & Tĩnh Frontend (Vue 3.5 / TypeScript / Vitest / Happy-DOM)
   - Số Lượng Test Suites:              19 Passed / 19 Suites (100% XANH)
-  - Tổng Số Bài Kiểm Thử Đơn Vị:       225 Passed, 0 Failed, 0 Skipped
+  - Tổng Số Bài Kiểm Thử Đơn Vị:       227 Passed, 0 Failed, 0 Skipped
   - Kiểm Tra Kiểu (vue-tsc --noEmit):  0 Lỗi (Strict TypeScript)
   - Linter AST Design System:          0 Vi Phạm trên toàn bộ 24 màn hình đã chuyển đổi
   - Đóng Gói Production (vite build):  THÀNH CÔNG (Bundle index 167.37 kB, gzipped 56.59 kB)

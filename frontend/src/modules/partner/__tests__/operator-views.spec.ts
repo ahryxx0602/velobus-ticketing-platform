@@ -341,6 +341,47 @@ describe('Operator Portal Views & Business Logic Tests (Phase FE-02)', () => {
       await flushPromises()
       expect(wrapper.vm.isUnknownOutcome).toBe(false)
     })
+
+    it('FE-001: keeps fail-closed unknown outcome lock when success response omits or mismatches idempotencyKey', async () => {
+      const auth = useAuthStore()
+      auth.user = { id: 99, username: 'op_idem_check', role: 'ROLE_OPERATOR' } as any
+
+      vi.spyOn(partnerApi, 'requestWithdrawal').mockResolvedValueOnce({
+        success: true,
+        data: {
+          id: 901,
+          amount: 1000000,
+          bankName: 'ACB',
+          accountNumber: '****1111',
+          accountHolderName: 'TEST',
+          idempotencyKey: 'wrong-key-from-server',
+          status: 'PENDING',
+          createdAt: new Date().toISOString()
+        }
+      } as any)
+
+      const wrapper = mount(OperatorDashboardView, {
+        global: {
+          plugins: [pinia],
+          stubs: {
+            StatusBadge: true
+          }
+        }
+      })
+      await flushPromises()
+
+      await wrapper.find('[data-testid="btn-open-withdraw"]').trigger('click')
+      await flushPromises()
+      await wrapper.find('[data-testid="input-withdraw-amount"]').setValue(1000000)
+      await wrapper.find('[data-testid="input-withdraw-bank"]').setValue('ACB')
+      await wrapper.find('[data-testid="input-withdraw-account-number"]').setValue('998877661111')
+      await wrapper.find('[data-testid="input-withdraw-account-holder"]').setValue('TEST')
+      await wrapper.vm.confirmWithdrawSubmit()
+      await flushPromises()
+
+      expect(wrapper.vm.isUnknownOutcome).toBe(true)
+      expect(wrapper.vm.withdrawError).toContain('Idempotency-Key')
+    })
   })
 
   describe('FleetAndDriversView.vue', () => {

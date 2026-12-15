@@ -242,18 +242,16 @@ public class PartnerCommandServiceImpl implements PartnerCommandService {
         OperatorWallet wallet = walletRepository.findByOperatorIdForUpdate(operator.getId())
                 .orElseThrow(() -> new BusinessException("WALLET_NOT_FOUND", "Operator wallet not found"));
 
-        if (idempotencyKey != null) {
-            var existingOpt = withdrawalRepository.findByOperatorIdAndIdempotencyKey(operator.getId(), idempotencyKey);
-            if (existingOpt.isPresent()) {
-                WithdrawalRequest existing = existingOpt.get();
-                if (!matchesWithdrawalPayload(existing, cmd)) {
-                    throw new BusinessException("IDEMPOTENCY_KEY_PAYLOAD_MISMATCH",
-                            "Idempotency key was already used with a different withdrawal payload");
-                }
-                log.info("[WITHDRAWAL IDEMPOTENCY] Replaying existing withdrawal #{} for operator ID={} and key={}",
-                        existing.getId(), operator.getId(), idempotencyKey);
-                return PartnerMapper.toResponse(existing);
+        var existingOpt = withdrawalRepository.findByOperatorIdAndIdempotencyKey(operator.getId(), idempotencyKey);
+        if (existingOpt.isPresent()) {
+            WithdrawalRequest existing = existingOpt.get();
+            if (!matchesWithdrawalPayload(existing, cmd)) {
+                throw new BusinessException("IDEMPOTENCY_KEY_PAYLOAD_MISMATCH",
+                        "Idempotency key was already used with a different withdrawal payload");
             }
+            log.info("[WITHDRAWAL IDEMPOTENCY] Replaying existing withdrawal #{} for operator ID={} and key={}",
+                    existing.getId(), operator.getId(), idempotencyKey);
+            return PartnerMapper.toResponse(existing);
         }
 
         // Domain invariant: Kiểm tra số dư và chuyển sang locked_balance (ADR-13)
@@ -290,7 +288,7 @@ public class PartnerCommandServiceImpl implements PartnerCommandService {
 
     private String normalizeIdempotencyKey(String rawKey) {
         if (rawKey == null || rawKey.isBlank()) {
-            return null;
+            throw new BusinessException("IDEMPOTENCY_KEY_REQUIRED", "Idempotency key is required for withdrawal requests");
         }
         String trimmed = rawKey.trim();
         if (trimmed.length() > 100) {

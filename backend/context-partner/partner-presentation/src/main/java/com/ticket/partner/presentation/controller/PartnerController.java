@@ -5,6 +5,7 @@ import com.ticket.partner.application.usecase.PartnerCommandService;
 import com.ticket.partner.application.usecase.PartnerQueryService;
 import com.ticket.partner.domain.port.PartnerIdentityPort;
 import com.ticket.shared.dto.ApiResponse;
+import com.ticket.shared.exception.BusinessException;
 import com.ticket.shared.exception.ForbiddenException;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -177,10 +178,25 @@ public class PartnerController {
             @Valid @RequestBody WithdrawalCommand cmd
     ) {
         Long userId = getUserId(principal);
-        if ((cmd.getIdempotencyKey() == null || cmd.getIdempotencyKey().isBlank())
-                && idempotencyKeyHeader != null && !idempotencyKeyHeader.isBlank()) {
-            cmd.setIdempotencyKey(idempotencyKeyHeader.trim());
+        String bodyKey = cmd.getIdempotencyKey() != null && !cmd.getIdempotencyKey().isBlank()
+                ? cmd.getIdempotencyKey().trim()
+                : null;
+        String headerKey = idempotencyKeyHeader != null && !idempotencyKeyHeader.isBlank()
+                ? idempotencyKeyHeader.trim()
+                : null;
+
+        if (bodyKey != null && headerKey != null && !bodyKey.equals(headerKey)) {
+            throw new BusinessException("IDEMPOTENCY_KEY_MISMATCH",
+                    "Idempotency-Key header does not match request body idempotencyKey");
         }
+
+        String resolvedKey = headerKey != null ? headerKey : bodyKey;
+        if (resolvedKey == null) {
+            throw new BusinessException("IDEMPOTENCY_KEY_REQUIRED",
+                    "Idempotency-Key header or body idempotencyKey is required");
+        }
+        cmd.setIdempotencyKey(resolvedKey);
+
         WithdrawalResponse response = commandService.requestWithdrawal(userId, cmd);
         return ResponseEntity.status(HttpStatus.CREATED).body(ApiResponse.ok(response));
     }

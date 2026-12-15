@@ -167,6 +167,7 @@ class PartnerApplicationTest {
                 .bankName("Vietcombank")
                 .accountNumber("123456789")
                 .accountHolderName("NGUYEN VAN A")
+                .idempotencyKey("wdr-init-1")
                 .build();
 
         WithdrawalRequest savedReq = WithdrawalRequest.builder()
@@ -277,6 +278,28 @@ class PartnerApplicationTest {
 
         BusinessException ex = assertThrows(BusinessException.class, () -> commandService.requestWithdrawal(10L, cmd));
         assertEquals("IDEMPOTENCY_KEY_PAYLOAD_MISMATCH", ex.getCode());
+    }
+
+    @Test
+    @DisplayName("FIN-001-B: Withdrawal - Missing idempotency key throws IDEMPOTENCY_KEY_REQUIRED")
+    void testRequestWithdrawalRequiresIdempotencyKey() {
+        BusOperator activeOp = BusOperator.builder()
+                .id(1L)
+                .userId(10L)
+                .status(OperatorStatus.ACTIVE)
+                .build();
+        when(operatorRepository.findByUserId(10L)).thenReturn(Optional.of(activeOp));
+
+        WithdrawalCommand cmd = WithdrawalCommand.builder()
+                .amount(BigDecimal.valueOf(400000))
+                .bankName("Vietcombank")
+                .accountNumber("123456789")
+                .accountHolderName("NGUYEN VAN A")
+                .build();
+
+        BusinessException ex = assertThrows(BusinessException.class, () -> commandService.requestWithdrawal(10L, cmd));
+        assertEquals("IDEMPOTENCY_KEY_REQUIRED", ex.getCode());
+        verify(walletRepository, never()).findByOperatorIdForUpdate(any());
     }
 
     @Test

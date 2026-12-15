@@ -76,7 +76,8 @@ public class DatabaseSchemaMigrationConfig {
 
         private boolean acquireMySqlAdvisoryLockIfSupported(Connection conn) throws Exception {
             String productName = conn.getMetaData().getDatabaseProductName();
-            if (productName == null || !productName.toLowerCase(java.util.Locale.ROOT).contains("mysql")) {
+            String lowerProduct = productName != null ? productName.toLowerCase(java.util.Locale.ROOT) : "";
+            if (!lowerProduct.contains("mysql") && !lowerProduct.contains("mariadb")) {
                 return false;
             }
             try (PreparedStatement ps = conn.prepareStatement("SELECT GET_LOCK(?, ?)")) {

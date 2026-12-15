@@ -1,7 +1,10 @@
 package com.ticket.concurrency;
 
 import com.ticket.TicketApplication;
+import com.ticket.partner.application.dto.WithdrawalCommand;
+import com.ticket.partner.application.dto.WithdrawalResponse;
 import com.ticket.partner.application.usecase.PartnerAdminService;
+import com.ticket.partner.application.usecase.PartnerCommandService;
 import com.ticket.partner.domain.model.OperatorStatus;
 import com.ticket.partner.domain.model.WithdrawalStatus;
 import com.ticket.partner.infrastructure.persistence.entity.BusOperatorJpaEntity;
@@ -55,6 +58,9 @@ class RealMySqlWithdrawalConcurrencyIT {
     private PartnerAdminService adminService;
 
     @Autowired
+    private PartnerCommandService commandService;
+
+    @Autowired
     private SpringDataBusOperatorRepository operatorRepository;
 
     @Autowired
@@ -73,6 +79,7 @@ class RealMySqlWithdrawalConcurrencyIT {
     private JdbcTemplate jdbcTemplate;
 
     private Long testOperatorId;
+    private Long testUserId;
     private Long testWalletId;
 
     @BeforeAll
@@ -104,6 +111,7 @@ class RealMySqlWithdrawalConcurrencyIT {
                 .build();
         op = operatorRepository.save(op);
         testOperatorId = op.getId();
+        testUserId = op.getUserId();
 
         OperatorWalletJpaEntity wallet = OperatorWalletJpaEntity.builder()
                 .operatorId(testOperatorId)
@@ -427,5 +435,63 @@ class RealMySqlWithdrawalConcurrencyIT {
                 .filter(t -> t.getOperatorId().equals(testOperatorId))
                 .count();
         assertThat(finalTxCount).isEqualTo(initialTxCount);
+    }
+
+    @Test
+    @DisplayName("FIN-001-A / FIN-004: Concurrent duplicate withdrawal with same Idempotency-Key creates 1 record and replays cleanly on MySQL")
+    void testConcurrentDuplicateWithdrawalSameIdempotencyKey() throws Exception {
+        String idempotencyKey = "wdr-concurrent-" + UUID.randomUUID();
+        BigDecimal withdrawAmount = BigDecimal.valueOf(3000000);
+
+        long initialWdrCount = withdrawalRepository.findByOperatorIdOrderByCreatedAtDesc(testOperatorId).size();
+        long initialTxCount = transactionRepository.findAll().stream()
+                .filter(t -> t.getOperatorId().equals(testOperatorId))
+                .count();
+
+        int threads = 2;
+        ExecutorService executor = Executors.newFixedThreadPool(threads);
+        CountDownLatch readyLatch = new CountDownLatch(threads);
+        CountDownLatch startLatch = new CountDownLatch(1);
+        List<Future<WithdrawalResponse>> futures = new ArrayList<>();
+
+        for (int i = 0; i < threads; i++) {
+            futures.add(executor.submit(() -> {
+                readyLatch.countDown();
+                startLatch.await();
+                WithdrawalCommand cmd = WithdrawalCommand.builder()
+                        .amount(withdrawAmount)
+                        .bankName("Vietcombank")
+                        .accountNumber("0123456789")
+                        .accountHolderName("NGUYEN VAN CONCURRENCY")
+                        .idempotencyKey(idempotencyKey)
+                        .build();
+                return commandService.requestWithdrawal(testUserId, cmd);
+            }));
+        }
+
+        readyLatch.await(5, TimeUnit.SECONDS);
+        startLatch.countDown();
+        executor.shutdown();
+        assertThat(executor.awaitTermination(10, TimeUnit.SECONDS)).isTrue();
+
+        WithdrawalResponse resp1 = futures.get(0).get(5, TimeUnit.SECONDS);
+        WithdrawalResponse resp2 = futures.get(1).get(5, TimeUnit.SECONDS);
+
+        assertThat(resp1.getId()).isNotNull();
+        assertThat(resp2.getId()).isEqualTo(resp1.getId());
+        assertThat(resp1.getIdempotencyKey()).isEqualTo(idempotencyKey);
+        assertThat(resp2.getIdempotencyKey()).isEqualTo(idempotencyKey);
+
+        long finalWdrCount = withdrawalRepository.findByOperatorIdOrderByCreatedAtDesc(testOperatorId).size();
+        assertThat(finalWdrCount).isEqualTo(initialWdrCount + 1);
+
+        long finalTxCount = transactionRepository.findAll().stream()
+                .filter(t -> t.getOperatorId().equals(testOperatorId))
+                .count();
+        assertThat(finalTxCount).isEqualTo(initialTxCount + 1);
+
+        OperatorWalletJpaEntity finalWallet = walletRepository.findById(testWalletId).orElseThrow();
+        assertThat(finalWallet.getAvailableBalance()).isEqualByComparingTo(BigDecimal.valueOf(47000000));
+        assertThat(finalWallet.getLockedBalance()).isEqualByComparingTo(BigDecimal.valueOf(23000000));
     }
 }

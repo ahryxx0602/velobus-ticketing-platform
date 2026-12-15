@@ -379,6 +379,11 @@ async function confirmWithdrawSubmit() {
       throw new Error('Withdrawal amount mismatch')
     }
 
+    if (!data.idempotencyKey || data.idempotencyKey !== payload.idempotencyKey) {
+      recordUnknownOutcome(payload, 'Phản hồi rút tiền từ máy chủ thiếu hoặc không khớp Idempotency-Key.')
+      throw new Error('Idempotency key mismatch')
+    }
+
     const statusText = data.status === 'PENDING'
       ? 'Đang chờ Admin duyệt chi (Trạng thái: PENDING)'
       : data.status === 'APPROVED'
@@ -418,7 +423,8 @@ async function confirmWithdrawSubmit() {
       errMsg.includes('chưa xác định') ||
       errMsg.includes('Malformed') ||
       errMsg.includes('Incomplete') ||
-      errMsg.includes('mismatch')
+      errMsg.includes('mismatch') ||
+      errMsg.includes('Idempotency')
 
     if (isTimeoutOrNetwork) {
       if (!isUnknownOutcome.value) {
