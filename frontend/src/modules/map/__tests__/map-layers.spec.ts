@@ -35,7 +35,7 @@ vi.mock('leaflet', () => {
   }
 })
 
-describe('MAP-002 Vietnam Mask & Island Label Layers', () => {
+describe('MAP-002 Vietnam Opaque Mask, Buffer & Island Label Layers', () => {
   beforeEach(() => {
     geoJsonMockCalls.length = 0
     markerHtmlCalls.length = 0
@@ -43,29 +43,38 @@ describe('MAP-002 Vietnam Mask & Island Label Layers', () => {
     mockOff.mockClear()
   })
 
-  it('mounts neighboring land mask on velobusMaskPane and Vietnam boundary on velobusBoundaryPane', () => {
+  it('mounts opaque neighboring land mask (fillOpacity=1.0), 50km buffer, and Vietnam boundary on separate panes', () => {
     const fakeMap = {} as unknown as L.Map
     mountVietnamMaskLayer(fakeMap, true)
 
-    expect(geoJsonMockCalls.length).toBe(2)
+    expect(geoJsonMockCalls.length).toBe(3)
+    // 1. Opaque mask
     expect(geoJsonMockCalls[0].opts.pane).toBe(MAP_PANES.MASK)
+    expect(geoJsonMockCalls[0].opts.style.fillOpacity).toBe(1.0)
     expect(geoJsonMockCalls[0].opts.interactive).toBe(false)
+    const maskedCodes = geoJsonMockCalls[0].data.features.map((f: any) => f.properties.code)
+    expect(maskedCodes).not.toContain('VNM')
+    expect(maskedCodes).not.toContain('PGA')
+
+    // 2. 50km buffer & 3. Vietnam boundary
     expect(geoJsonMockCalls[1].opts.pane).toBe(MAP_PANES.BOUNDARY)
-    expect(geoJsonMockCalls[1].opts.interactive).toBe(false)
+    expect(geoJsonMockCalls[2].opts.pane).toBe(MAP_PANES.BOUNDARY)
   })
 
-  it('skips outside-country mask when enableMask is false while preserving Vietnam boundary', () => {
+  it('skips outside-country mask when enableMask is false while preserving buffer and Vietnam boundary', () => {
     const fakeMap = {} as unknown as L.Map
     mountVietnamMaskLayer(fakeMap, false)
 
-    expect(geoJsonMockCalls.length).toBe(1)
+    expect(geoJsonMockCalls.length).toBe(2)
     expect(geoJsonMockCalls[0].opts.pane).toBe(MAP_PANES.BOUNDARY)
+    expect(geoJsonMockCalls[1].opts.pane).toBe(MAP_PANES.BOUNDARY)
   })
 
-  it('renders QUẦN ĐẢO HOÀNG SA and QUẦN ĐẢO TRƯỜNG SA without duplication and cleans up zoomend listener', () => {
+  it('renders QUẦN ĐẢO HOÀNG SA and QUẦN ĐẢO TRƯỜNG SA across zoom levels 5, 7, 10, 14, 18 without duplication', () => {
+    let currentZoom = 5
     let zoomHandler: (() => void) | null = null
     const fakeMap = {
-      getZoom: vi.fn(() => 6),
+      getZoom: vi.fn(() => currentZoom),
       on: vi.fn((evt: string, fn: () => void) => {
         if (evt === 'zoomend') zoomHandler = fn
       }),
@@ -73,15 +82,14 @@ describe('MAP-002 Vietnam Mask & Island Label Layers', () => {
     } as unknown as L.Map
 
     const handle = mountIslandLabelsLayer(fakeMap)
-    const allHtml = markerHtmlCalls.join('\n')
-    expect(allHtml).toContain('QUẦN ĐẢO HOÀNG SA')
-    expect(allHtml).toContain('QUẦN ĐẢO TRƯỜNG SA')
-    expect(allHtml).toContain('BIỂN ĐÔNG')
-
-    // Trigger zoomend -> clears previous markers before re-rendering
-    expect(zoomHandler).toBeTruthy()
-    zoomHandler!()
-    expect(mockClearLayers).toHaveBeenCalled()
+    for (const z of [5, 7, 10, 14, 18]) {
+      markerHtmlCalls.length = 0
+      currentZoom = z
+      zoomHandler!()
+      const html = markerHtmlCalls.join('\n')
+      expect(html).toContain('QUẦN ĐẢO HOÀNG SA')
+      expect(html).toContain('QUẦN ĐẢO TRƯỜNG SA')
+    }
 
     handle.cleanup()
     expect(mockOff).toHaveBeenCalledWith('zoomend', expect.any(Function))

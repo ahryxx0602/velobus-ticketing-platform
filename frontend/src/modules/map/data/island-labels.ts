@@ -27,7 +27,7 @@ export const VIETNAM_ISLAND_LABELS: IslandLabelConfig[] = [
       longitude: 112.0
     },
     minZoom: 5,
-    maxZoom: 14,
+    maxZoom: 18,
     keyIslands: [
       { name: 'Đảo Hoàng Sa', latitude: 16.5333, longitude: 111.6167 },
       { name: 'Đảo Phú Lâm', latitude: 16.8333, longitude: 112.3333 },
@@ -43,7 +43,7 @@ export const VIETNAM_ISLAND_LABELS: IslandLabelConfig[] = [
       longitude: 114.3
     },
     minZoom: 5,
-    maxZoom: 14,
+    maxZoom: 18,
     keyIslands: [
       { name: 'Đảo Trường Sa Lớn', latitude: 8.6442, longitude: 111.9197 },
       { name: 'Đảo Song Tử Tây', latitude: 11.4289, longitude: 114.3317 },
