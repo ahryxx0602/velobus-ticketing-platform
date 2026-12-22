@@ -1,10 +1,12 @@
 package com.ticket.notification.infrastructure.telegram;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.ticket.notification.domain.model.TelegramAccountLink;
 import com.ticket.notification.domain.port.TelegramAccountLinkRepository;
 import com.ticket.notification.domain.port.TelegramBotPort;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.http.MediaType;
 import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
@@ -23,6 +25,7 @@ public class TelegramBotAdapter implements TelegramBotPort {
 
     private final TelegramBotProperties properties;
     private final TelegramAccountLinkRepository telegramAccountLinkRepository;
+    private final ObjectMapper objectMapper = new ObjectMapper();
 
     private RestClient restClient;
 
@@ -51,28 +54,66 @@ public class TelegramBotAdapter implements TelegramBotPort {
 
         // Tự động chia nhỏ tin nhắn nếu dài hơn 3500 ký tự (chống trần 4096 ký tự của Telegram)
         if (text.length() <= MAX_MESSAGE_LENGTH) {
-            sendSingleMessage(chatId, text);
+            sendSingleMessage(chatId, text, null);
         } else {
             int start = 0;
             while (start < text.length()) {
                 int end = Math.min(start + MAX_MESSAGE_LENGTH, text.length());
-                sendSingleMessage(chatId, text.substring(start, end));
+                sendSingleMessage(chatId, text.substring(start, end), null);
                 start = end;
             }
         }
     }
 
-    private void sendSingleMessage(Long chatId, String text) {
+    @Override
+    public void sendMessageWithInlineKeyboard(
+            Long chatId,
+            String text,
+            List<List<Map<String, String>>> inlineKeyboard) {
+        if (chatId == null || text == null || text.trim().isEmpty()) {
+            return;
+        }
+        if (!properties.isEnabled()) {
+            log.info("[MOCK TELEGRAM] Telegram disabled. Mock inline keyboard message to chatId: {}\nContent:\n{}", chatId, text);
+            return;
+        }
+        Map<String, Object> replyMarkup = (inlineKeyboard != null && !inlineKeyboard.isEmpty())
+                ? Map.of("inline_keyboard", inlineKeyboard)
+                : null;
+        sendSingleMessage(chatId, text, replyMarkup);
+    }
+
+    @Override
+    public void answerCallbackQuery(String callbackQueryId) {
+        if (!properties.isEnabled() || callbackQueryId == null || callbackQueryId.isBlank()) {
+            return;
+        }
+        try {
+            String url = TELEGRAM_API_BASE + properties.getBotToken() + "/answerCallbackQuery";
+            String payload = objectMapper.writeValueAsString(Map.of("callback_query_id", callbackQueryId));
+            getRestClient().post()
+                    .uri(url)
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .body(payload)
+                    .retrieve()
+                    .toBodilessEntity();
+        } catch (Exception ex) {
+            log.debug("[TELEGRAM CALLBACK] Failed to answer callbackQueryId={}: {}", callbackQueryId, ex.getMessage());
+        }
+    }
+
+    private void sendSingleMessage(Long chatId, String text, Map<String, Object> replyMarkup) {
         try {
             String url = TELEGRAM_API_BASE + properties.getBotToken() + "/sendMessage";
-            Map<String, Object> body = Map.of(
-                    "chat_id", chatId,
-                    "text", text
-            );
+            Map<String, Object> bodyMap = replyMarkup != null
+                    ? Map.of("chat_id", chatId, "text", text, "reply_markup", replyMarkup)
+                    : Map.of("chat_id", chatId, "text", text);
+            String payload = objectMapper.writeValueAsString(bodyMap);
 
             getRestClient().post()
                     .uri(url)
-                    .body(body)
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .body(payload)
                     .retrieve()
                     .toBodilessEntity();
 

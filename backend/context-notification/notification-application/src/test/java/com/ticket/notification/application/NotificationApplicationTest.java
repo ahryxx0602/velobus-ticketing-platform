@@ -167,12 +167,20 @@ class NotificationApplicationTest {
                 "ROLE_ADMIN".equals(link.getRole()) &&
                 link.isActive()
         ));
-        verify(telegramBotPort).sendMessage(eq(999888L), contains("Liên kết thành công"));
+        verify(telegramBotPort).sendMessageWithInlineKeyboard(eq(999888L), contains("đã được xác minh"), any());
     }
 
     @Test
     @DisplayName("Process Telegram /ve with matching phone should return booking details")
     void testProcessTelegramUpdate_LookupSuccess() {
+        when(telegramAccountLinkRepository.findByTelegramChatId(999888L)).thenReturn(Optional.of(
+                TelegramAccountLink.builder()
+                        .userId(1L)
+                        .telegramChatId(999888L)
+                        .role("ROLE_CUSTOMER")
+                        .active(true)
+                        .build()
+        ));
         NotificationBookingPort.BookingDetailsSnapshot booking = new NotificationBookingPort.BookingDetailsSnapshot(
                 10L, "BKG_123456", 1L, 5L, "CONFIRMED", BigDecimal.valueOf(500000), "0912345678", LocalDateTime.now(), List.of("A01", "A02")
         );
@@ -371,5 +379,101 @@ class NotificationApplicationTest {
         var method = NotificationCommandServiceImpl.class.getMethod("execute", int.class, int.class);
         assertNull(method.getAnnotation(org.springframework.transaction.annotation.Transactional.class),
                 "execute(maxRetries, batchSize) must not hold a single DB transaction across SMTP/FCM network calls");
+    }
+
+    @Test
+    @DisplayName("Telegram verification-first: /start unlinked shows link buttons; /start <TOKEN> links ROLE_CUSTOMER and shows user menu")
+    void telegramBot_verificationFirstAndCustomerMenu() {
+        NotificationIdentityPort.UserProfileSnapshot customer = new NotificationIdentityPort.UserProfileSnapshot(
+                55L, "khachhang1", "kh@velobus.vn", "Nguyen Khach", "0901234567", "ROLE_CUSTOMER", false
+        );
+        when(notificationIdentityPort.getUserProfile(55L)).thenReturn(Optional.of(customer));
+        when(telegramLinkTokenPort.generateToken(eq(55L), eq("ROLE_CUSTOMER"), eq("khachhang1"), any(Duration.class)))
+                .thenReturn("CUST8888");
+
+        GenerateLinkTokenResponse tokenRes = service.execute(55L);
+        assertEquals("CUST8888", tokenRes.token());
+
+        // 1. Unlinked /start -> shows verification inline keyboard buttons
+        when(telegramAccountLinkRepository.findByTelegramChatId(777L)).thenReturn(Optional.empty());
+        service.execute(new TelegramInboundUpdateDto(1L, 777L, "/start", "khach", 777L));
+        verify(telegramBotPort).sendMessageWithInlineKeyboard(eq(777L), contains("xác minh danh tính"), anyList());
+
+        // 2. Deep-link /start CUST8888 -> verifies token, saves link, and shows verified user menu
+        when(telegramLinkTokenPort.verifyAndConsumeToken("CUST8888"))
+                .thenReturn(Optional.of(new TelegramLinkTokenPort.LinkTokenPayload(55L, "ROLE_CUSTOMER", "khachhang1")));
+        when(telegramAccountLinkRepository.save(any(TelegramAccountLink.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        service.execute(new TelegramInboundUpdateDto(2L, 777L, "/start CUST8888", "khach", 777L));
+        verify(telegramBotPort).sendMessageWithInlineKeyboard(eq(777L), contains("Nguyen Khach"), anyList());
+
+        // 3. Callback CB_MY_NOTIFICATIONS for verified user
+        TelegramAccountLink activeLink = TelegramAccountLink.builder()
+                .userId(55L).telegramChatId(777L).role("ROLE_CUSTOMER").active(true).build();
+        when(telegramAccountLinkRepository.findByTelegramChatId(777L)).thenReturn(Optional.of(activeLink));
+        when(notificationRepository.findByUserId(55L, 0, 5)).thenReturn(List.of());
+
+        service.execute(new TelegramInboundUpdateDto(3L, 777L, null, "khach", 777L, "cbq-1", "CB_MY_NOTIFICATIONS"));
+        verify(telegramBotPort).sendMessage(eq(777L), contains("chưa có thông báo"));
+    }
+
+    @Test
+    @DisplayName("Telegram RBAC: ROLE_CUSTOMER can view own tickets and is blocked from operator trips and admin stats")
+    void telegramBot_customerRole_canViewMyTickets_andBlockedFromOperatorTripsAndStats() {
+        TelegramAccountLink customerLink = TelegramAccountLink.builder()
+                .userId(55L).telegramChatId(777L).role("ROLE_CUSTOMER").active(true).build();
+        when(telegramAccountLinkRepository.findByTelegramChatId(777L)).thenReturn(Optional.of(customerLink));
+        when(notificationBookingPort.getBookingsByUserId(55L, 5)).thenReturn(List.of(
+                new NotificationBookingPort.BookingDetailsSnapshot(
+                        101L, "BKG_CUST_01", 55L, 10L, "CONFIRMED",
+                        BigDecimal.valueOf(350000), "0901234567", LocalDateTime.now().plusHours(5), List.of("A01", "A02")
+                )
+        ));
+
+        service.execute(new TelegramInboundUpdateDto(10L, 777L, null, "khach", 777L, "cbq-10", "CB_MY_TICKETS"));
+        verify(telegramBotPort).sendMessage(eq(777L), contains("BKG_CUST_01"));
+
+        service.execute(new TelegramInboundUpdateDto(11L, 777L, null, "khach", 777L, "cbq-11", "CB_OPERATOR_TRIPS"));
+        service.execute(new TelegramInboundUpdateDto(12L, 777L, null, "khach", 777L, "cbq-12", "CB_TRIP_DETAIL:10"));
+        service.execute(new TelegramInboundUpdateDto(13L, 777L, null, "khach", 777L, "cbq-13", "CB_STATS"));
+
+        verify(telegramBotPort, times(2)).sendMessage(eq(777L), contains("Quản trị viên hoặc Đối tác Nhà xe"));
+        verify(telegramBotPort).sendMessage(eq(777L), contains("Quản trị viên cấp cao"));
+        verify(notificationBookingPort, never()).getTripsForOperatorUser(anyLong(), anyInt());
+        verify(notificationBookingPort, never()).getTripForInspection(anyLong(), anyLong(), anyBoolean());
+    }
+
+    @Test
+    @DisplayName("Telegram RBAC: ROLE_OPERATOR can inspect own trips & passengers, blocked from foreign trip and system stats")
+    void telegramBot_operatorRole_canInspectOwnTrips_andBlockedFromForeignTripAndStats() {
+        TelegramAccountLink operatorLink = TelegramAccountLink.builder()
+                .userId(88L).telegramChatId(888L).role("ROLE_OPERATOR").active(true).build();
+        when(telegramAccountLinkRepository.findByTelegramChatId(888L)).thenReturn(Optional.of(operatorLink));
+
+        NotificationBookingPort.OperatorTripSnapshot ownTrip = new NotificationBookingPort.OperatorTripSnapshot(
+                10L, 5L, "TRIP-SG-DL-01", "BX Miền Đông", "BX Đà Lạt",
+                LocalDateTime.of(2026, 12, 25, 22, 0), 34, 2, "SCHEDULED"
+        );
+        when(notificationBookingPort.getTripsForOperatorUser(88L, 8)).thenReturn(List.of(ownTrip));
+        when(notificationBookingPort.getTripForInspection(10L, 88L, false)).thenReturn(Optional.of(ownTrip));
+        when(notificationBookingPort.getConfirmedBookingsByTripId(10L, 30)).thenReturn(List.of(
+                new NotificationBookingPort.BookingDetailsSnapshot(
+                        201L, "BKG_TRIP_01", 55L, 10L, "CONFIRMED",
+                        BigDecimal.valueOf(350000), "0909888777", LocalDateTime.now(), List.of("A01", "A02")
+                )
+        ));
+        when(notificationBookingPort.getTripForInspection(99L, 88L, false)).thenReturn(Optional.empty());
+
+        service.execute(new TelegramInboundUpdateDto(20L, 888L, null, "op1", 888L, "cbq-20", "CB_OPERATOR_TRIPS"));
+        verify(telegramBotPort).sendMessageWithInlineKeyboard(eq(888L), contains("TRIP-SG-DL-01"), anyList());
+
+        service.execute(new TelegramInboundUpdateDto(21L, 888L, null, "op1", 888L, "cbq-21", "CB_TRIP_DETAIL:10"));
+        verify(telegramBotPort).sendMessage(eq(888L), contains("BKG_TRIP_01"));
+
+        service.execute(new TelegramInboundUpdateDto(22L, 888L, null, "op1", 888L, "cbq-22", "CB_TRIP_DETAIL:99"));
+        verify(telegramBotPort).sendMessage(eq(888L), contains("không có quyền xem chuyến xe này"));
+
+        service.execute(new TelegramInboundUpdateDto(23L, 888L, null, "op1", 888L, "cbq-23", "CB_STATS"));
+        verify(telegramBotPort).sendMessage(eq(888L), contains("Quản trị viên cấp cao"));
     }
 }
