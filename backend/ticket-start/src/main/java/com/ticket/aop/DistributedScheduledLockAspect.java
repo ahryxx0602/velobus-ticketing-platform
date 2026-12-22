@@ -2,6 +2,7 @@ package com.ticket.aop;
 
 import com.ticket.shared.annotation.DistributedScheduledLock;
 import io.micrometer.core.instrument.MeterRegistry;
+import jakarta.annotation.PreDestroy;
 import lombok.extern.slf4j.Slf4j;
 import org.aspectj.lang.ProceedingJoinPoint;
 import org.aspectj.lang.annotation.Around;
@@ -19,7 +20,12 @@ import org.springframework.stereotype.Component;
 import java.time.Duration;
 import java.util.Collections;
 import java.util.UUID;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 
 /**
  * AOP Aspect thực thi khóa phân tán Redis (Owner-Token Lease Lock: SETNX + TTL + Lua CAS)
@@ -46,6 +52,16 @@ public class DistributedScheduledLockAspect {
     private final ObjectProvider<RedissonClient> redissonClientProvider;
     private final ObjectProvider<MeterRegistry> meterRegistryProvider;
     private final boolean lockEnabled;
+    private final ScheduledExecutorService heartbeatExecutor = Executors.newSingleThreadScheduledExecutor(r -> {
+        Thread t = new Thread(r, "scheduler-lock-heartbeat");
+        t.setDaemon(true);
+        return t;
+    });
+
+    @PreDestroy
+    public void shutdownHeartbeat() {
+        heartbeatExecutor.shutdownNow();
+    }
 
     public DistributedScheduledLockAspect(
             ObjectProvider<RedissonClient> redissonClientProvider,
@@ -98,11 +114,56 @@ public class DistributedScheduledLockAspect {
 
         long acquiredAtNanos = System.nanoTime();
         incrementCounter("velobus.scheduler.lock.acquired", rawKey, "ok");
+        AtomicInteger renewCount = new AtomicInteger(0);
+        ScheduledFuture<?> heartbeatFuture = scheduleHeartbeat(redissonClient, lockKey, rawKey, ownerToken, leaseSeconds, renewCount);
         try {
             return pjp.proceed();
         } finally {
-            releaseOrHoldLock(redissonClient, lockKey, rawKey, ownerToken, leaseSeconds, minHoldSeconds, acquiredAtNanos);
+            if (heartbeatFuture != null) {
+                heartbeatFuture.cancel(false);
+            }
+            releaseOrHoldLock(redissonClient, lockKey, rawKey, ownerToken, leaseSeconds, minHoldSeconds, acquiredAtNanos, renewCount.get());
         }
+    }
+
+    private ScheduledFuture<?> scheduleHeartbeat(RedissonClient redissonClient,
+                                                 String lockKey,
+                                                 String rawKey,
+                                                 String ownerToken,
+                                                 long leaseSeconds,
+                                                 AtomicInteger renewCount) {
+        long leaseMs = leaseSeconds * 1000L;
+        long intervalMs = Math.max(200L, leaseMs / 3L);
+        AtomicReference<ScheduledFuture<?>> futureRef = new AtomicReference<>();
+        ScheduledFuture<?> future = heartbeatExecutor.scheduleAtFixedRate(() -> {
+            try {
+                Object res = redissonClient.getScript(StringCodec.INSTANCE).eval(
+                        RScript.Mode.READ_WRITE,
+                        LUA_CAS_PEXPIRE,
+                        RScript.ReturnType.INTEGER,
+                        Collections.singletonList(lockKey),
+                        ownerToken,
+                        String.valueOf(leaseMs)
+                );
+                long extended = res instanceof Number n ? n.longValue() : 0L;
+                if (extended > 0L) {
+                    renewCount.incrementAndGet();
+                    incrementCounter("velobus.scheduler.lock.heartbeat.renewed", rawKey, "ok");
+                } else {
+                    log.warn("[SCHEDULER-LOCK] Heartbeat lost ownership for lock '{}' — stopping renewal.", lockKey);
+                    incrementCounter("velobus.scheduler.lock.heartbeat.lost", rawKey, "ownership_lost");
+                    ScheduledFuture<?> f = futureRef.get();
+                    if (f != null) {
+                        f.cancel(false);
+                    }
+                }
+            } catch (RuntimeException ex) {
+                log.warn("[SCHEDULER-LOCK] Heartbeat renewal error for lock '{}': {}", lockKey, ex.getMessage());
+                incrementCounter("velobus.scheduler.lock.error", rawKey, "heartbeat_error");
+            }
+        }, intervalMs, intervalMs, TimeUnit.MILLISECONDS);
+        futureRef.set(future);
+        return future;
     }
 
     private void releaseOrHoldLock(RedissonClient redissonClient,
@@ -111,10 +172,11 @@ public class DistributedScheduledLockAspect {
                                    String ownerToken,
                                    long leaseSeconds,
                                    long minHoldSeconds,
-                                   long acquiredAtNanos) {
+                                   long acquiredAtNanos,
+                                   int renewCount) {
         try {
             long elapsedMs = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - acquiredAtNanos);
-            if (elapsedMs >= leaseSeconds * 1000L) {
+            if (elapsedMs >= leaseSeconds * 1000L && renewCount == 0) {
                 log.warn("[SCHEDULER-LOCK] Execution for lock '{}' exceeded leaseSeconds={}s (elapsed={}ms); lock may have expired mid-run.",
                         lockKey, leaseSeconds, elapsedMs);
                 incrementCounter("velobus.scheduler.lock.lease_exceeded", rawKey, "lease_timeout");
