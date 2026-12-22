@@ -254,6 +254,44 @@ class Phase1AopAspectsTest {
         assertEquals(1L, errTimer.count());
     }
 
+    @Test
+    @DisplayName("ISSUE-004: DistributedScheduledLockAspect renews lease via Lua CAS pexpire heartbeat during long execution")
+    void distributedLock_whenLongRunning_shouldRenewLeaseViaHeartbeatAndCasDelete() throws Throwable {
+        SimpleMeterRegistry registry = new SimpleMeterRegistry();
+        when(redissonProvider.getIfAvailable()).thenReturn(redissonClient);
+        when(meterRegistryProvider.getIfAvailable()).thenReturn(registry);
+        when(redissonClient.getBucket("lock:scheduler:long-job", StringCodec.INSTANCE)).thenReturn(bucket);
+        when(bucket.setIfAbsent(anyString(), eq(Duration.ofSeconds(1)))).thenReturn(true);
+        when(redissonClient.getScript(StringCodec.INSTANCE)).thenReturn(rScript);
+        when(rScript.eval(eq(RScript.Mode.READ_WRITE), contains("pexpire"), eq(RScript.ReturnType.INTEGER), anyList(), any(), any()))
+                .thenReturn(1L);
+        when(pjp.proceed()).thenAnswer(inv -> {
+            Thread.sleep(550L);
+            return "finished";
+        });
+
+        DistributedScheduledLockAspect aspect =
+                new DistributedScheduledLockAspect(redissonProvider, meterRegistryProvider, true);
+
+        Object result = aspect.aroundScheduled(pjp, lockAnnotation("long-job", 1, 0));
+
+        assertEquals("finished", result);
+        verify(rScript, atLeastOnce()).eval(
+                eq(RScript.Mode.READ_WRITE),
+                contains("pexpire"),
+                eq(RScript.ReturnType.INTEGER),
+                eq(List.of("lock:scheduler:long-job")),
+                anyString(),
+                eq("1000"));
+        verify(rScript, times(1)).eval(
+                eq(RScript.Mode.READ_WRITE),
+                contains("del"),
+                eq(RScript.ReturnType.INTEGER),
+                eq(List.of("lock:scheduler:long-job")),
+                anyString());
+        assertTrue(registry.counter("velobus.scheduler.lock.heartbeat.renewed", "lock", "long-job", "reason", "ok").count() >= 1.0);
+    }
+
     private DistributedScheduledLock lockAnnotation(String key, long leaseSeconds, long minHoldSeconds) {
         return new DistributedScheduledLock() {
             @Override public Class<DistributedScheduledLock> annotationType() { return DistributedScheduledLock.class; }

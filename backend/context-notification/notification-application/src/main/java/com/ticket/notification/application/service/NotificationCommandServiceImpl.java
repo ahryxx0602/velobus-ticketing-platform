@@ -435,7 +435,6 @@ public class NotificationCommandServiceImpl implements
     }
 
     @Override
-    @Transactional
     public int execute(int maxRetries, int batchSize) {
         List<Notification> failedList = notificationRepository.findFailedNotificationsForRetry(
                 maxRetries, LocalDateTime.now(), batchSize
