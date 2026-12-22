@@ -16,6 +16,9 @@ services:
     volumes:
       - mysql_prod_data:/var/lib/mysql
       - ./environment/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    command:
+      - --character-set-server=utf8mb4
+      - --collation-server=utf8mb4_unicode_ci
     networks:
       - ticket-network
     healthcheck:

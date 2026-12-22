@@ -1,4 +1,5 @@
 -- Database Initialization Script for Ticket Booking
+SET NAMES utf8mb4;
 CREATE DATABASE IF NOT EXISTS ticket_booking_db CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 USE ticket_booking_db;
 
