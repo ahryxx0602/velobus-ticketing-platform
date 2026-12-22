@@ -28,6 +28,10 @@ import {
   AlertDialogAction
 } from '@/components/ui/alert-dialog'
 import { partnerApi } from '@/modules/partner/api'
+import { isOperatorNotFoundError } from '@/modules/partner/composables/useOperatorProfileGuard'
+import OperatorProfileMissingAlert from '@/modules/partner/components/OperatorProfileMissingAlert.vue'
+
+const missingOperatorProfile = ref(false)
 import { useAuthStore } from '@/modules/auth/store'
 import { toast } from 'vue-sonner'
 import {
@@ -120,6 +124,9 @@ async function fetchWallet() {
       restoreUnknownWithdrawOutcome()
     }
   } catch (err) {
+    if (isOperatorNotFoundError(err)) {
+      missingOperatorProfile.value = true
+    }
     walletError.value = err?.message || 'Không thể tải thông tin ví nhà xe từ máy chủ Backend'
     walletData.value = null
   } finally {
@@ -135,6 +142,9 @@ async function fetchTransactions() {
     const items = res?.data || res || []
     transactionsList.value = Array.isArray(items) ? items : []
   } catch (err) {
+    if (isOperatorNotFoundError(err)) {
+      missingOperatorProfile.value = true
+    }
     transactionsError.value = err?.message || 'Không thể tải lịch sử giao dịch từ máy chủ Backend'
     transactionsList.value = []
   } finally {
@@ -151,6 +161,9 @@ async function fetchWithdrawals() {
     withdrawalsList.value = Array.isArray(items) ? items : []
     return { success: true, items: withdrawalsList.value }
   } catch (err) {
+    if (isOperatorNotFoundError(err)) {
+      missingOperatorProfile.value = true
+    }
     withdrawalsError.value = err?.message || 'Không thể tải danh sách lệnh rút tiền từ máy chủ Backend'
     withdrawalsList.value = []
     return { success: false, error: withdrawalsError.value }
@@ -533,7 +546,7 @@ const transactionColumns = [
         'div',
         {
           class: [
-            'text-right font-mono font-bold text-xs tabular-nums whitespace-nowrap',
+            'text-right font-bold text-xs tabular-nums whitespace-nowrap',
             isPositive ? 'text-status-success ' : 'text-status-danger '
           ]
         },
@@ -548,7 +561,7 @@ const transactionColumns = [
       const bal = row.original.balanceAfter
       return h(
         'div',
-        { class: 'text-right font-mono font-medium text-xs tabular-nums text-foreground whitespace-nowrap' },
+        { class: 'text-right font-medium text-xs tabular-nums text-foreground whitespace-nowrap' },
         bal !== undefined && bal !== null ? `${formatCurrency(bal)} đ` : '—'
       )
     }
@@ -565,7 +578,7 @@ const transactionColumns = [
     accessorKey: 'description',
     header: 'Diễn Giải',
     cell: ({ row }) => {
-      return h('span', { class: 'text-xs text-muted-foreground line-clamp-1 max-w-[220px]' }, row.original.description || '—')
+      return h('span', { class: 'text-xs text-muted-foreground line-clamp-1 max-w-[220px]', title: row.original.description || '' }, row.original.description || '—')
     }
   }
 ]
@@ -573,6 +586,7 @@ const transactionColumns = [
 
 <template>
   <div class="space-y-6">
+    <OperatorProfileMissingAlert v-if="missingOperatorProfile" />
     <!-- Header -->
     <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
       <div>
@@ -643,7 +657,7 @@ const transactionColumns = [
           </div>
         </CardHeader>
         <CardContent class="space-y-1">
-          <p class="text-2xl font-extrabold text-status-success tabular-nums font-mono whitespace-nowrap" data-testid="available-balance">
+          <p class="text-[26px] font-extrabold tracking-[-0.03em] text-status-success tabular-nums whitespace-nowrap" data-testid="available-balance">
             {{ formatCurrency(availableBalance) }}<span v-if="availableBalance !== null" class="text-xs font-bold ml-1">đ</span>
           </p>
           <p class="text-[12px] text-muted-foreground">
@@ -663,7 +677,7 @@ const transactionColumns = [
           </div>
         </CardHeader>
         <CardContent class="space-y-1">
-          <p class="text-2xl font-extrabold text-status-warning tabular-nums font-mono whitespace-nowrap" data-testid="pending-settlement-balance">
+          <p class="text-[26px] font-extrabold tracking-[-0.03em] text-status-warning tabular-nums whitespace-nowrap" data-testid="pending-settlement-balance">
             {{ formatCurrency(pendingSettlementBalance) }}<span v-if="pendingSettlementBalance !== null" class="text-xs font-bold ml-1">đ</span>
           </p>
           <p class="text-[12px] text-muted-foreground">
@@ -711,7 +725,7 @@ const transactionColumns = [
         </CardHeader>
         <CardContent class="space-y-1">
           <p
-            class="text-2xl font-extrabold tabular-nums font-mono whitespace-nowrap"
+            class="text-[26px] font-extrabold tracking-[-0.03em] tabular-nums whitespace-nowrap"
             :class="debtBalance && Number(debtBalance) > 0 ? 'text-destructive' : 'text-foreground'"
             data-testid="total-withdrawn"
           >
@@ -792,7 +806,7 @@ const transactionColumns = [
           <div class="p-3 rounded-lg border border-primary/20 bg-primary/10 text-foreground space-y-1">
             <div class="flex justify-between font-medium">
               <span>Số dư khả dụng hiện tại:</span>
-              <strong class="text-primary tabular-nums font-mono">{{ formatCurrency(availableBalance) }} đ</strong>
+              <strong class="text-primary tabular-nums">{{ formatCurrency(availableBalance) }} đ</strong>
             </div>
             <p class="text-[12px] text-muted-foreground">
               Khoản tiền rút sẽ được chuyển sang trạng thái KHÓA (LOCKED) và chờ Admin giải ngân.
@@ -906,7 +920,7 @@ const transactionColumns = [
             <div class="p-3 rounded-lg bg-muted/60 border border-border space-y-1.5 text-foreground">
               <div class="flex justify-between">
                 <span class="text-muted-foreground">Số tiền yêu cầu rút:</span>
-                <strong class="font-mono text-primary text-sm">{{ formatCurrency(withdrawAmount) }} đ</strong>
+                <strong class="text-primary tabular-nums text-sm">{{ formatCurrency(withdrawAmount) }} đ</strong>
               </div>
               <div class="flex justify-between">
                 <span class="text-muted-foreground">Ngân hàng:</span>

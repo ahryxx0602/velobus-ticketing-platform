@@ -597,6 +597,7 @@ function getPositionLabel(pos) {
                   </div>
                   <a
                     :href="b.targetUrl"
+                    :title="b.targetUrl"
                     target="_blank"
                     rel="noopener noreferrer"
                     class="inline-flex items-center gap-1 text-[12px] font-mono text-primary hover:underline max-w-[200px] truncate mt-0.5"

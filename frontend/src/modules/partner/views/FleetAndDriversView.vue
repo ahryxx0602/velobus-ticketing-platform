@@ -1,7 +1,11 @@
 <script setup>
 import { ref, computed, onMounted } from 'vue'
 import { partnerApi } from '../api'
+import { isOperatorNotFoundError } from '../composables/useOperatorProfileGuard'
+import OperatorProfileMissingAlert from '../components/OperatorProfileMissingAlert.vue'
 import { toast } from 'vue-sonner'
+
+const missingOperatorProfile = ref(false)
 import {
   Truck,
   Users,
@@ -71,6 +75,11 @@ async function fetchVehicles() {
     }
     vehicles.value = data.filter(v => v && v.id != null)
   } catch (err) {
+    if (isOperatorNotFoundError(err)) {
+      missingOperatorProfile.value = true
+      vehiclesError.value = 'Tài khoản chưa có hồ sơ Nhà xe.'
+      return
+    }
     vehiclesError.value = err?.response?.data?.message || err?.message || 'Không thể tải danh sách phương tiện'
     toast.error('Lỗi khi tải danh sách phương tiện: ' + vehiclesError.value)
   } finally {
@@ -262,6 +271,11 @@ async function fetchDrivers() {
     }
     drivers.value = data.filter(d => d && d.id != null)
   } catch (err) {
+    if (isOperatorNotFoundError(err)) {
+      missingOperatorProfile.value = true
+      driversError.value = 'Tài khoản chưa có hồ sơ Nhà xe.'
+      return
+    }
     driversError.value = err?.response?.data?.message || err?.message || 'Không thể tải danh sách tài xế'
     toast.error('Lỗi khi tải danh sách tài xế: ' + driversError.value)
   } finally {
@@ -375,6 +389,7 @@ onMounted(() => {
 
 <template>
   <div class="space-y-6">
+    <OperatorProfileMissingAlert v-if="missingOperatorProfile" />
     <!-- Header -->
     <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-2 border-b border-border">
       <div>

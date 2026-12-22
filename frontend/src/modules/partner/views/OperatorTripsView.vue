@@ -1,8 +1,12 @@
 <script setup>
 import { ref, computed, onMounted } from 'vue'
 import { partnerApi } from '../api'
+import { isOperatorNotFoundError } from '../composables/useOperatorProfileGuard'
+import OperatorProfileMissingAlert from '../components/OperatorProfileMissingAlert.vue'
 import { catalogBookingApi } from '@/modules/catalog-booking/api'
 import { toast } from 'vue-sonner'
+
+const missingOperatorProfile = ref(false)
 import {
   Calendar,
   Clock,
@@ -127,6 +131,11 @@ async function fetchMetadata() {
     vehicles.value = Array.isArray(vList) ? vList : []
     stations.value = Array.isArray(sList) ? sList : []
   } catch (err) {
+    if (isOperatorNotFoundError(err)) {
+      missingOperatorProfile.value = true
+      metadataError.value = 'Tài khoản chưa có hồ sơ Nhà xe.'
+      return
+    }
     metadataError.value = err?.response?.data?.message || err?.message || 'Không thể nạp dữ liệu bến xe hoặc đội xe'
     toast.error(metadataError.value)
   } finally {
@@ -187,6 +196,11 @@ async function fetchTrips(page = currentPage.value) {
     }
   } catch (err) {
     if (currentGen !== tripQueryGeneration.value) return
+    if (isOperatorNotFoundError(err)) {
+      missingOperatorProfile.value = true
+      tripsError.value = 'Tài khoản chưa có hồ sơ Nhà xe.'
+      return
+    }
     tripsError.value = err?.response?.data?.message || err?.message || 'Không thể tải danh sách chuyến xe từ máy chủ'
     toast.error(tripsError.value)
   } finally {
@@ -354,6 +368,7 @@ onMounted(async () => {
 
 <template>
   <div class="space-y-6">
+    <OperatorProfileMissingAlert v-if="missingOperatorProfile" />
     <!-- Header -->
     <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-2 border-b border-border">
       <div>

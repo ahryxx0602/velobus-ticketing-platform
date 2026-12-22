@@ -265,7 +265,7 @@ const reconciliationColumns = [
     header: () => h('div', { class: 'text-right' }, 'Số Tiền'),
     cell: ({ row }) => {
       const item = row.original
-      return h('div', { class: 'text-right font-mono font-bold tabular-nums whitespace-nowrap' }, [
+      return h('div', { class: 'text-right font-bold tabular-nums whitespace-nowrap' }, [
         formatCurrency(item.amount || item.vnpayAmount),
         h('span', { class: 'text-muted-foreground ml-1 font-normal text-[12px]' }, 'đ')
       ])

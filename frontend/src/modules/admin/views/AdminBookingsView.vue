@@ -360,7 +360,7 @@ const bookingColumns = [
     header: () => h('div', { class: 'text-right' }, 'Tổng Tiền'),
     cell: ({ row }) => {
       const amt = row.original.totalAmount
-      return h('div', { class: 'text-right font-mono font-bold tabular-nums whitespace-nowrap text-xs' }, [
+      return h('div', { class: 'text-right font-bold tabular-nums whitespace-nowrap text-xs' }, [
         formatVnd(amt),
         h('span', { class: 'text-muted-foreground ml-1 font-normal text-[12px]' }, 'đ')
       ])
@@ -504,7 +504,7 @@ const bookingColumns = [
                 Đơn vé: <strong class="text-foreground font-mono">{{ selectedBookingForRefund?.bookingReference }}</strong>
               </p>
               <p>
-                Số tiền hoàn: <strong class="text-destructive font-mono text-sm">{{ formatVnd(selectedBookingForRefund?.totalAmount) }} đ (100%)</strong>
+                Số tiền hoàn: <strong class="text-destructive tabular-nums text-sm">{{ formatVnd(selectedBookingForRefund?.totalAmount) }} đ (100%)</strong>
               </p>
               <p class="text-muted-foreground leading-relaxed">
                 Lệnh này sẽ hoàn tiền 100% về tài khoản của hành khách, thu hồi số dư tương ứng từ ví ký quỹ Escrow của nhà xe, và ghi nhận kiểm toán bắt buộc.
