@@ -103,9 +103,25 @@ public class ReconciliationJobService {
         validateUtf8TextCsv(bytes);
         String sha256 = computeSha256(bytes);
 
-        if (runRepository.findByFileChecksumSha256(sha256).isPresent()) {
-            throw new BusinessException("RECONCILIATION_FILE_ALREADY_PROCESSED",
-                    "Tệp sao kê CSV này (SHA-256=" + sha256.substring(0, 12) + "...) đã được tiếp nhận trước đó");
+        var existingOpt = runRepository.findByFileChecksumSha256(sha256);
+        if (existingOpt.isPresent()) {
+            ReconciliationRunJpaEntity existing = existingOpt.get();
+            if (!"FAILED".equalsIgnoreCase(existing.getStatus())) {
+                throw new BusinessException("RECONCILIATION_FILE_ALREADY_PROCESSED",
+                        "Tệp sao kê CSV này (SHA-256=" + sha256.substring(0, 12) + "...) đã được tiếp nhận trước đó");
+            }
+            restoreCsvIfMissing(existing.getStoragePath(), bytes);
+            String dispatchOwner = UUID.randomUUID().toString();
+            LocalDateTime leaseUntil = LocalDateTime.now().plusSeconds(DISPATCH_LEASE_SECONDS);
+            int claimed = runRepository.claimFailedRunForRestart(existing.getId(), dispatchOwner, leaseUntil);
+            if (claimed == 0) {
+                throw new ConflictException("RECONCILIATION_RESTART_CONFLICT",
+                        "Đợt đối soát #" + existing.getId() + " đã được một yêu cầu khác tiếp nhận xử lý");
+            }
+            ReconciliationRunJpaEntity claimedRun = runRepository.findById(existing.getId())
+                    .orElseThrow(() -> new EntityNotFoundException("ReconciliationRun", existing.getId()));
+            launchJobWithFencing(claimedRun, dispatchOwner);
+            return toDto(claimedRun);
         }
 
         Path targetPath = storeCsvSafely(bytes);
@@ -221,6 +237,22 @@ public class ReconciliationJobService {
             runRepository.markFailedIfQueuedByOwner(run.getId(), dispatchOwner, safeMsg);
             throw new BusinessException("RECONCILIATION_LAUNCH_FAILED",
                     "Không thể khởi chạy đợt đối soát #" + run.getId() + ": " + safeMsg);
+        }
+    }
+
+    private void restoreCsvIfMissing(String storagePath, byte[] bytes) {
+        try {
+            Path dir = Path.of(storageDir).toAbsolutePath().normalize();
+            Path target = Path.of(storagePath).toAbsolutePath().normalize();
+            if (!target.startsWith(dir)) {
+                throw new BusinessException("INVALID_STORAGE_PATH", "Đường dẫn lưu trữ không hợp lệ");
+            }
+            if (!Files.exists(target)) {
+                Files.createDirectories(dir);
+                Files.write(target, bytes);
+            }
+        } catch (IOException ex) {
+            throw new BusinessException("CSV_STORAGE_ERROR", "Không thể khôi phục tệp CSV đối soát: " + ex.getMessage());
         }
     }
 
