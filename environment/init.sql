@@ -124,6 +124,7 @@ CREATE TABLE IF NOT EXISTS payments (
     updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
     INDEX idx_pay_booking (booking_id),
     INDEX idx_pay_status_created (status, created_at),
+    INDEX idx_pay_method_status_paytime (payment_method, status, payment_time),
     INDEX idx_pay_ref (payment_reference)
 );
 
@@ -428,6 +429,8 @@ CREATE TABLE IF NOT EXISTS reconciliation_runs (
     storage_path VARCHAR(500) NOT NULL,
     triggered_by VARCHAR(100) NOT NULL,
     batch_job_execution_id BIGINT NULL,
+    dispatch_owner VARCHAR(64) NULL,
+    dispatch_lease_until DATETIME NULL,
     status VARCHAR(30) NOT NULL,
     total_rows INT NOT NULL DEFAULT 0,
     matched_count INT NOT NULL DEFAULT 0,
