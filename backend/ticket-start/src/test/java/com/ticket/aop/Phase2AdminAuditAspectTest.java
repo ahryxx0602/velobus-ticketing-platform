@@ -26,6 +26,7 @@ import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
+import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
@@ -167,6 +168,17 @@ class Phase2AdminAuditAspectTest {
     }
 
     record DummyPasswordRequest(String newPassword, String reason) {}
+    record DummyPiiRequest(
+            Long userId,
+            String status,
+            String email,
+            String phone,
+            String fullName,
+            String address,
+            String taxCode,
+            String bankName,
+            String accountHolderName,
+            String note) {}
     record DummyResult(String code) {}
 
     static class DummyAdminService {
@@ -177,5 +189,62 @@ class Phase2AdminAuditAspectTest {
         public String approveWithdrawal(Long withdrawalId, String note) {
             return "OK";
         }
+
+        public String updatePartner(Long id, DummyPiiRequest request) {
+            return "OK";
+        }
+    }
+
+    @Test
+    @DisplayName("ISSUE-005 & ISSUE-006: Captures actorUserId from Authentication details and redacts all PII fields")
+    void auditSuccess_shouldCaptureActorUserIdAndRedactAllPiiFields() throws Throwable {
+        UsernamePasswordAuthenticationToken auth = new UsernamePasswordAuthenticationToken(
+                "ops_admin",
+                "N/A",
+                List.of(new SimpleGrantedAuthority("ROLE_ADMIN"))
+        );
+        auth.setDetails(Map.of("userId", 9001L));
+        SecurityContextHolder.getContext().setAuthentication(auth);
+        when(objectMapperProvider.getIfAvailable(any())).thenReturn(new ObjectMapper());
+
+        DummyPiiRequest req = new DummyPiiRequest(
+                9001L,
+                "ACTIVE",
+                "owner@velobus.vn",
+                "0901234567",
+                "Nguyen Van A",
+                "123 Le Loi, Q1",
+                "0312345678",
+                "Vietcombank",
+                "NGUYEN VAN A",
+                "Internal private note"
+        );
+        DummyAdminService target = new DummyAdminService();
+        when(pjp.getTarget()).thenReturn(target);
+        when(pjp.getSignature()).thenReturn(signature);
+        when(signature.getMethod()).thenReturn(DummyAdminService.class.getMethod("updatePartner", Long.class, DummyPiiRequest.class));
+        when(pjp.getArgs()).thenReturn(new Object[]{55L, req});
+        when(pjp.proceed()).thenReturn("OK");
+
+        AdminAuditAspect aspect = new AdminAuditAspect(auditLogWriter, meterRegistryProvider, objectMapperProvider);
+        aspect.auditAdminAction(pjp, auditable("PARTNER_UPDATE", "OPERATOR", "#id", true));
+
+        ArgumentCaptor<AdminAuditLogJpaEntity> captor = ArgumentCaptor.forClass(AdminAuditLogJpaEntity.class);
+        verify(auditLogWriter, times(1)).write(captor.capture());
+
+        AdminAuditLogJpaEntity saved = captor.getValue();
+        assertEquals(9001L, saved.getActorUserId(), "ISSUE-005: actorUserId must be populated from Authentication details");
+
+        String summary = saved.getSummaryJson();
+        assertNotNull(summary);
+        assertTrue(summary.contains("ACTIVE"), "Safe allowlisted status should remain visible");
+        assertFalse(summary.contains("owner@velobus.vn"), "email must be redacted");
+        assertFalse(summary.contains("0901234567"), "phone must be redacted");
+        assertFalse(summary.contains("Nguyen Van A"), "fullName must be redacted");
+        assertFalse(summary.contains("123 Le Loi, Q1"), "address must be redacted");
+        assertFalse(summary.contains("0312345678"), "taxCode must be redacted");
+        assertFalse(summary.contains("Vietcombank"), "bankName must be redacted");
+        assertFalse(summary.contains("NGUYEN VAN A"), "accountHolderName must be redacted");
+        assertFalse(summary.contains("Internal private note"), "free-text note must be redacted");
     }
 }
