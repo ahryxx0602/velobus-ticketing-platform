@@ -224,9 +224,10 @@ public class VnpayReconciliationJobConfig {
     }
 
     @Bean
-    public Step detectMissingAtVnpayStep() {
+    public Step detectMissingAtVnpayStep(
+            @org.springframework.beans.factory.annotation.Qualifier("detectMissingAtVnpayTasklet") Tasklet detectMissingAtVnpayTasklet) {
         return new StepBuilder("detectMissingAtVnpayStep", jobRepository)
-                .tasklet(detectMissingAtVnpayTasklet(null, null, null), transactionManager)
+                .tasklet(detectMissingAtVnpayTasklet, transactionManager)
                 .build();
     }
 
@@ -281,9 +282,10 @@ public class VnpayReconciliationJobConfig {
     }
 
     @Bean
-    public Step finalizeReconciliationStep() {
+    public Step finalizeReconciliationStep(
+            @org.springframework.beans.factory.annotation.Qualifier("finalizeReconciliationTasklet") Tasklet finalizeReconciliationTasklet) {
         return new StepBuilder("finalizeReconciliationStep", jobRepository)
-                .tasklet(finalizeReconciliationTasklet(null), transactionManager)
+                .tasklet(finalizeReconciliationTasklet, transactionManager)
                 .build();
     }
 
