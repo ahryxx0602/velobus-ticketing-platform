@@ -15,6 +15,8 @@ export interface StationDto {
   name: string
   city: string
   address?: string
+  latitude?: number | null
+  longitude?: number | null
 }
 
 export interface TripSummaryDto {
@@ -26,6 +28,10 @@ export interface TripSummaryDto {
   arrivalCity: string
   departureStation: string
   arrivalStation: string
+  departureLatitude?: number | null
+  departureLongitude?: number | null
+  arrivalLatitude?: number | null
+  arrivalLongitude?: number | null
   departureTime: string
   arrivalTime: string
   operatorName: string

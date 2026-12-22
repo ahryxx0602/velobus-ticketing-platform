@@ -15,6 +15,9 @@ export const catalogBookingApi = {
   searchTrips(params?: Record<string, any>, config?: AxiosRequestConfig) {
     return httpClient.get('/catalog/trips', { ...config, params })
   },
+  getTripDetail(tripId: number | string) {
+    return httpClient.get(`/catalog/trips/${tripId}`)
+  },
   getTripSeats(tripId: number | string) {
     return httpClient.get(`/catalog/trips/${tripId}/seats`)
   },

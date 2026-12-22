@@ -4,6 +4,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { toast } from 'vue-sonner'
 import { useAuthStore } from '@/modules/auth/store'
 import SeatMap2Deck from '@/shared/components/SeatMap2Deck.vue'
+import TripRouteMap from '@/shared/components/map/TripRouteMap.vue'
 import { useCountdown } from '@/shared/composables/useCountdown'
 import { catalogBookingApi } from '../api'
 import { validateBookingResponse } from '../utils/booking-validator'
@@ -73,7 +74,21 @@ const trip = ref(initialTrip ? {
   coachType: initialTrip.transportType || 'Xe khách',
   vehiclePlate: initialTrip.plate || '',
   duration: initialTrip.duration || '',
-  basePrice: Number(initialTrip.basePrice) || 0
+  basePrice: Number(initialTrip.basePrice) || 0,
+  departureStation: {
+    code: initialTrip.departureStationCode,
+    name: initialTrip.departureStationName || initialTrip.departureStation,
+    city: initialTrip.departureCity,
+    latitude: initialTrip.departureLatitude ?? null,
+    longitude: initialTrip.departureLongitude ?? null
+  },
+  arrivalStation: {
+    code: initialTrip.arrivalStationCode,
+    name: initialTrip.arrivalStationName || initialTrip.arrivalStation,
+    city: initialTrip.arrivalCity,
+    latitude: initialTrip.arrivalLatitude ?? null,
+    longitude: initialTrip.arrivalLongitude ?? null
+  }
 } : {
   id: tripId.value,
   tripCode: `TRIP-${tripId.value}`,
@@ -83,7 +98,9 @@ const trip = ref(initialTrip ? {
   coachType: 'Xe khách',
   vehiclePlate: '',
   duration: '',
-  basePrice: 0
+  basePrice: 0,
+  departureStation: null,
+  arrivalStation: null
 })
 
 // Countdown Hook (Server expiresAt sync)
@@ -261,6 +278,43 @@ async function verifyHoldServerState() {
     toast.error('Không thể kết nối đến máy chủ để xác minh giữ chỗ: ' + (err?.message || 'Tiếp tục KHÓA thao tác để đảm bảo an toàn.'))
   } finally {
     isVerifyingHoldState.value = false
+  }
+}
+
+async function fetchTripDetailIfNeeded() {
+  if (!tripId.value) return
+  if (trip.value.departureStation?.latitude != null && trip.value.arrivalStation?.latitude != null) {
+    return
+  }
+  try {
+    const res = await catalogBookingApi.getTripDetail(tripId.value)
+    const dto = res?.data?.data !== undefined ? res.data.data : res?.data
+    if (dto && dto.id) {
+      trip.value = {
+        ...trip.value,
+        tripCode: dto.tripCode || trip.value.tripCode,
+        route: `${dto.departureStationName || dto.departureStationCode || 'Điểm đi'} → ${dto.arrivalStationName || dto.arrivalStationCode || 'Điểm đến'}`,
+        departureTime: dto.departureTime || trip.value.departureTime,
+        coachType: dto.transportType || trip.value.coachType,
+        basePrice: Number(dto.basePrice) || trip.value.basePrice,
+        departureStation: {
+          code: dto.departureStationCode,
+          name: dto.departureStationName,
+          city: dto.departureCity,
+          latitude: dto.departureLatitude ?? null,
+          longitude: dto.departureLongitude ?? null
+        },
+        arrivalStation: {
+          code: dto.arrivalStationCode,
+          name: dto.arrivalStationName,
+          city: dto.arrivalCity,
+          latitude: dto.arrivalLatitude ?? null,
+          longitude: dto.arrivalLongitude ?? null
+        }
+      }
+    }
+  } catch (err) {
+    console.warn('Could not load trip detail fallback for route map:', err)
   }
 }
 
@@ -589,7 +643,7 @@ function formatCurrency(val) {
 }
 
 onMounted(async () => {
-  await Promise.all([fetchTripSeats(), fetchAvailability()])
+  await Promise.all([fetchTripDetailIfNeeded(), fetchTripSeats(), fetchAvailability()])
 
   // 1. Restore pending seat intent after returning from login
   try {
@@ -822,6 +876,11 @@ onMounted(async () => {
           :base-price="trip.basePrice"
           :max-selectable="10"
           @toggle-seat="onToggleSeat"
+        />
+
+        <TripRouteMap
+          :departure="trip.departureStation"
+          :arrival="trip.arrivalStation"
         />
       </div>
 

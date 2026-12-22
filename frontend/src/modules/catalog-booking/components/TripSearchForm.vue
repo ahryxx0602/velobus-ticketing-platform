@@ -65,11 +65,11 @@ const departureCity = ref<string>(props.initialDepartureCity || 'Hà Nội')
 const arrivalCity = ref<string>(props.initialArrivalCity || 'Đà Nẵng')
 
 function parseInitialDate(dateStr?: string) {
-  if (!dateStr) return todayDate
+  if (!dateStr || dateStr === 'ALL') return null
   try {
     return parseDate(dateStr)
   } catch (_) {
-    return todayDate
+    return null
   }
 }
 
@@ -93,7 +93,7 @@ watch(
 watch(
   () => props.initialDepartureDate,
   (val) => {
-    if (val) selectedDate.value = parseInitialDate(val)
+    selectedDate.value = parseInitialDate(val)
   }
 )
 
@@ -133,11 +133,17 @@ function handleSwap() {
 }
 
 function formatDateDisplay(d: any) {
-  if (!d) return 'Chọn ngày đi'
+  if (!d) return 'Tất cả các ngày'
   const day = String(d.day).padStart(2, '0')
   const month = String(d.month).padStart(2, '0')
   const year = d.year
   return `${day}/${month}/${year}`
+}
+
+function clearSelectedDate() {
+  selectedDate.value = null
+  isDatePickerOpen.value = false
+  searchError.value = ''
 }
 
 function handleDateSelect(val: any) {
@@ -173,17 +179,15 @@ function validateAndSubmit() {
     return
   }
 
-  if (!selectedDate.value) {
-    searchError.value = 'Vui lòng chọn ngày khởi hành'
-    return
-  }
-
-  // PRE-04: Validate departure date is not in the past (Timezone-safe)
-  const isoDate = selectedDate.value.toString()
-  const todayIso = todayDate.toString()
-  if (isoDate < todayIso) {
-    searchError.value = 'Ngày khởi hành không được ở trong quá khứ'
-    return
+  let isoDate = ''
+  if (selectedDate.value) {
+    // PRE-04: Validate departure date is not in the past (Timezone-safe)
+    isoDate = selectedDate.value.toString()
+    const todayIso = todayDate.toString()
+    if (isoDate < todayIso) {
+      searchError.value = 'Ngày khởi hành không được ở trong quá khứ'
+      return
+    }
   }
 
   emits('search', {
@@ -293,6 +297,19 @@ function validateAndSubmit() {
               :min-value="(todayDate as any)"
               @update:model-value="handleDateSelect"
             />
+            <div class="border-t border-border p-2 flex justify-between items-center bg-muted/20">
+              <span class="text-[11px] text-muted-foreground px-1">Không giới hạn 1 ngày</span>
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                class="h-7 px-2 text-xs font-semibold text-primary"
+                data-testid="clear-departure-date-btn"
+                @click="clearSelectedDate"
+              >
+                Tất cả các ngày
+              </Button>
+            </div>
           </PopoverContent>
         </Popover>
       </div>
