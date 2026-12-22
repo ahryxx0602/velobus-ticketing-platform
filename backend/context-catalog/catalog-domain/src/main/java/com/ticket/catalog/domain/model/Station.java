@@ -6,6 +6,8 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
 
+import java.math.BigDecimal;
+
 @Getter
 @Setter
 @Builder
@@ -16,4 +18,6 @@ public class Station {
     private String code;
     private String name;
     private String city;
+    private BigDecimal latitude;
+    private BigDecimal longitude;
 }

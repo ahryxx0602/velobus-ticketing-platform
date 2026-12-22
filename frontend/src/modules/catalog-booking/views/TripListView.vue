@@ -57,8 +57,11 @@ function getTodayIsoDate() {
 }
 
 function normalizeDate(dateVal) {
+  if (!dateVal || String(dateVal).trim() === '') {
+    return ''
+  }
   const todayIso = getTodayIsoDate()
-  if (!dateVal || dateVal < todayIso) {
+  if (dateVal < todayIso) {
     return todayIso
   }
   return dateVal
@@ -94,7 +97,7 @@ async function fetchTrips() {
     const params = {
       departureCity: departureCity.value,
       arrivalCity: arrivalCity.value,
-      departureDate: departureDate.value
+      ...(departureDate.value ? { departureDate: departureDate.value } : {})
     }
 
     const res = await executeTripSearch(params)
@@ -172,28 +175,40 @@ watch(
 
     if (newFrom && newFrom !== departureCity.value) departureCity.value = newFrom
     if (newTo && newTo !== arrivalCity.value) arrivalCity.value = newTo
-    if (newDate && newDate !== departureDate.value) departureDate.value = newDate
+    if (newDate !== departureDate.value) departureDate.value = newDate
 
     fetchTrips()
   }
 )
 
+function clearDateFilter() {
+  onHeaderSearchSubmit({
+    departureCity: departureCity.value,
+    arrivalCity: arrivalCity.value,
+    departureDate: ''
+  })
+}
+
 function onHeaderSearchSubmit({ departureCity: from, arrivalCity: to, departureDate: date }) {
   isEditingSearch.value = false
   departureCity.value = from
   arrivalCity.value = to
-  departureDate.value = date
+  departureDate.value = date || ''
+
+  const query = {
+    departureCity: from,
+    arrivalCity: to,
+    from,
+    to
+  }
+  if (date) {
+    query.departureDate = date
+    query.date = date
+  }
 
   router.push({
     path: '/search',
-    query: {
-      departureCity: from,
-      arrivalCity: to,
-      departureDate: date,
-      from,
-      to,
-      date
-    }
+    query
   })
 }
 
@@ -342,9 +357,20 @@ function toggleTimeSlot(slot) {
           </h1>
 
           <p class="text-sm text-muted-foreground flex items-center gap-2 flex-wrap pt-1">
-            <span class="flex items-center gap-1">
+            <span class="flex items-center gap-1.5">
               <Calendar class="w-3.5 h-3.5 text-muted-foreground" />
-              <span>Ngày đi: <strong class="text-foreground" data-testid="summary-date">{{ departureDate }}</strong></span>
+              <span>Ngày đi: <strong class="text-foreground" data-testid="summary-date">{{ departureDate || 'Tất cả các ngày (7 ngày tới)' }}</strong></span>
+              <button
+                v-if="departureDate"
+                type="button"
+                data-testid="btn-clear-date-filter"
+                @click="clearDateFilter"
+                class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full border border-border bg-muted/50 hover:bg-muted text-[11px] font-medium text-foreground transition-colors"
+                title="Xem tất cả các ngày"
+              >
+                <X class="w-3 h-3" />
+                <span>Xem tất cả ngày</span>
+              </button>
             </span>
             <span class="hidden sm:inline text-border">•</span>
             <span v-if="!isLoading && !searchError">

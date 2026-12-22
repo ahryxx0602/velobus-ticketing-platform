@@ -89,7 +89,7 @@ public class NotificationController {
     }
 
     @PostMapping("/telegram/link-token")
-    @PreAuthorize("hasAnyRole('ADMIN','OPERATOR')")
+    @PreAuthorize("hasAnyRole('CUSTOMER','ADMIN','OPERATOR')")
     public ResponseEntity<ApiResponse<GenerateLinkTokenResponse>> generateTelegramLinkToken(Principal principal) {
         Long userId = getUserId(principal);
         GenerateLinkTokenResponse response = generateTelegramLinkTokenUseCase.execute(userId);

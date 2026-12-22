@@ -151,3 +151,10 @@ out/
 
 ### VS Code ###
 .vscode/
+
+# Self-hosted OSRM binary datasets (MAP-001)
+infrastructure/osrm/data/*.osm.pbf
+infrastructure/osrm/data/*.osrm*
+infrastructure/osrm/data/DATASET_DOWNLOADED_AT.txt
+infrastructure/osrm/.env
+environment/seed-realistic-data.sql

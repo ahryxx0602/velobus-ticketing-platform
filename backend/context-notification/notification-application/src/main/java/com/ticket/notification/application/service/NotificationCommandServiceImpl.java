@@ -48,6 +48,9 @@ public class NotificationCommandServiceImpl implements
     private final NotificationBookingPort notificationBookingPort;
     private final NotificationIdentityPort notificationIdentityPort;
 
+    @org.springframework.beans.factory.annotation.Value("${app.notification.telegram.bot-username:ahryxx_bot}")
+    private String telegramBotUsername = "ahryxx_bot";
+
     @Override
     @Transactional
     public void execute(RegisterDeviceTokenCommand command) {
@@ -91,18 +94,21 @@ public class NotificationCommandServiceImpl implements
         }
 
         String role = user.role();
-        if (!"ROLE_ADMIN".equals(role) && !"ROLE_OPERATOR".equals(role)) {
-            throw new ForbiddenException("INSUFFICIENT_PERMISSIONS", "Only Admin or Operator can link Telegram Bot");
+        if (!"ROLE_CUSTOMER".equals(role) && !"ROLE_ADMIN".equals(role) && !"ROLE_OPERATOR".equals(role)) {
+            throw new ForbiddenException("INSUFFICIENT_PERMISSIONS", "Unsupported role for Telegram Bot linking: " + role);
         }
 
         Duration ttl = Duration.ofMinutes(10);
         String token = telegramLinkTokenPort.generateToken(userId, role, user.username(), ttl);
         LocalDateTime expiresAt = LocalDateTime.now().plus(ttl);
+        String botHandle = telegramBotUsername != null && !telegramBotUsername.isBlank()
+                ? (telegramBotUsername.startsWith("@") ? telegramBotUsername : "@" + telegramBotUsername)
+                : "@ahryxx_bot";
 
         return new GenerateLinkTokenResponse(
                 token,
                 expiresAt,
-                "@TicketBookingBot",
+                botHandle,
                 "Mở Telegram Bot, gõ: /link " + token + " (Hạn sử dụng: 10 phút)"
         );
     }
@@ -110,36 +116,304 @@ public class NotificationCommandServiceImpl implements
     @Override
     @Transactional
     public void execute(TelegramInboundUpdateDto update) {
-        if (update.chatId() == null || update.messageText() == null) {
+        if (update.chatId() == null) {
+            return;
+        }
+        Long chatId = update.chatId();
+
+        if (update.callbackData() != null && !update.callbackData().isBlank()) {
+            handleTelegramCallback(chatId, update.callbackData().trim());
+            return;
+        }
+
+        if (update.messageText() == null) {
             return;
         }
 
         String text = update.messageText().trim();
-        Long chatId = update.chatId();
-
         if (text.startsWith("/start")) {
-            handleTelegramStart(chatId);
+            String[] parts = text.split("\\s+", 2);
+            if (parts.length == 2 && !parts[1].isBlank()) {
+                handleTelegramLink(chatId, "/link " + parts[1].trim());
+            } else {
+                handleTelegramStart(chatId);
+            }
         } else if (text.startsWith("/link")) {
             handleTelegramLink(chatId, text);
         } else if (text.startsWith("/ve")) {
             handleTelegramLookup(chatId, text);
+        } else if (text.startsWith("/my_tickets")) {
+            handleMyTickets(chatId);
+        } else if (text.startsWith("/trips")) {
+            handleOperatorTrips(chatId);
         } else if (text.startsWith("/stats")) {
             handleTelegramStats(chatId);
         } else {
-            telegramBotPort.sendMessage(chatId, "Lệnh không hợp lệ. Gõ /start để xem hướng dẫn.");
+            handleTelegramStart(chatId);
         }
     }
 
+    private void handleTelegramCallback(Long chatId, String data) {
+        if (data.startsWith("CB_TRIP_DETAIL:")) {
+            try {
+                Long tripId = Long.parseLong(data.substring("CB_TRIP_DETAIL:".length()).trim());
+                handleTripDetail(chatId, tripId);
+            } catch (NumberFormatException ex) {
+                telegramBotPort.sendMessage(chatId, "⚠️ Mã chuyến xe không hợp lệ.");
+            }
+            return;
+        }
+        switch (data) {
+            case "CB_LINK_GUIDE" -> sendLinkGuide(chatId);
+            case "CB_CHECK_STATUS" -> handleTelegramStart(chatId);
+            case "CB_MY_TICKETS" -> handleMyTickets(chatId);
+            case "CB_OPERATOR_TRIPS" -> handleOperatorTrips(chatId);
+            case "CB_LOOKUP_GUIDE" -> {
+                if (getActiveLink(chatId).isEmpty()) {
+                    sendUnverifiedMenu(chatId);
+                    return;
+                }
+                telegramBotPort.sendMessage(chatId,
+                        "🎫 Để tra cứu thông tin vé xe, vui lòng nhắn theo cú pháp:\n/ve <MãVé> <SốĐiệnThoại>\nVí dụ: /ve BKG_123456 0912345678");
+            }
+            case "CB_MY_NOTIFICATIONS" -> handleMyNotifications(chatId);
+            case "CB_STATS" -> handleTelegramStats(chatId);
+            case "CB_UNLINK" -> handleTelegramUnlink(chatId);
+            default -> handleTelegramStart(chatId);
+        }
+    }
+
+    private Optional<TelegramAccountLink> getActiveLink(Long chatId) {
+        return telegramAccountLinkRepository.findByTelegramChatId(chatId)
+                .filter(TelegramAccountLink::isActive);
+    }
+
     private void handleTelegramStart(Long chatId) {
+        Optional<TelegramAccountLink> activeLinkOpt = getActiveLink(chatId);
+        if (activeLinkOpt.isEmpty()) {
+            sendUnverifiedMenu(chatId);
+            return;
+        }
+        sendVerifiedMenu(chatId, activeLinkOpt.get());
+    }
+
+    private void sendUnverifiedMenu(Long chatId) {
         String msg = """
-                👋 Chào mừng bạn đến với Ticket Booking Bot!
-                
-                📌 Các lệnh hỗ trợ:
-                - /ve <MãVé> <SốĐiệnThoại>: Tra cứu thông tin vé xe
-                - /link <MãToken>: Liên kết tài khoản Quản trị viên / Chủ nhà xe
-                - /stats: Xem báo cáo thống kê nhanh (Dành cho Quản trị viên)
-                """;
-        telegramBotPort.sendMessage(chatId, msg);
+                👋 Chào mừng bạn đến với VeloBus Bot!
+
+                🔐 Để xác minh danh tính và bảo vệ thông tin vé, vui lòng liên kết Telegram với tài khoản VeloBus của bạn trước khi sử dụng các chức năng.""";
+        List<List<Map<String, String>>> keyboard = List.of(
+                List.of(Map.of("text", "🔗 Hướng dẫn liên kết tài khoản", "callback_data", "CB_LINK_GUIDE")),
+                List.of(Map.of("text", "🔄 Kiểm tra trạng thái xác minh", "callback_data", "CB_CHECK_STATUS"))
+        );
+        telegramBotPort.sendMessageWithInlineKeyboard(chatId, msg, keyboard);
+    }
+
+    private void sendLinkGuide(Long chatId) {
+        String msg = """
+                📌 Cách liên kết tài khoản VeloBus với Telegram:
+                1. Đăng nhập tài khoản của bạn trên web VeloBus.
+                2. Mở mục Thông báo / Hồ sơ → chọn "Liên kết Telegram" để lấy mã Token (hiệu lực 10 phút).
+                3. Nhấn "Mở Telegram" trên web hoặc nhắn trực tiếp tại đây:
+                   /link <MãToken>""";
+        List<List<Map<String, String>>> keyboard = List.of(
+                List.of(Map.of("text", "🔄 Tôi đã liên kết, kiểm tra ngay", "callback_data", "CB_CHECK_STATUS"))
+        );
+        telegramBotPort.sendMessageWithInlineKeyboard(chatId, msg, keyboard);
+    }
+
+    private void sendVerifiedMenu(Long chatId, TelegramAccountLink link) {
+        String displayName = notificationIdentityPort.getUserProfile(link.getUserId())
+                .map(u -> u.fullName() != null && !u.fullName().isBlank() ? u.fullName() : u.username())
+                .orElse("Thành viên VeloBus");
+        String roleLabel = switch (link.getRole()) {
+            case "ROLE_ADMIN" -> "Quản trị viên";
+            case "ROLE_OPERATOR" -> "Đối tác Nhà xe";
+            default -> "Khách hàng";
+        };
+        String msg = String.format("""
+                ✅ Xin chào %s (%s)!
+                Tài khoản Telegram của bạn đã được xác minh. Vui lòng chọn chức năng bên dưới:""",
+                displayName, roleLabel);
+
+        List<List<Map<String, String>>> keyboard = new ArrayList<>();
+        if ("ROLE_OPERATOR".equals(link.getRole())) {
+            keyboard.add(List.of(
+                    Map.of("text", "🚌 Chuyến xe của tôi", "callback_data", "CB_OPERATOR_TRIPS"),
+                    Map.of("text", "🎫 Vé của tôi", "callback_data", "CB_MY_TICKETS")
+            ));
+            keyboard.add(List.of(
+                    Map.of("text", "🔍 Tra cứu vé xe", "callback_data", "CB_LOOKUP_GUIDE"),
+                    Map.of("text", "📋 Lịch sử thông báo", "callback_data", "CB_MY_NOTIFICATIONS")
+            ));
+        } else if ("ROLE_ADMIN".equals(link.getRole())) {
+            keyboard.add(List.of(
+                    Map.of("text", "🚌 Quản lý chuyến xe", "callback_data", "CB_OPERATOR_TRIPS"),
+                    Map.of("text", "📊 Thống kê hệ thống", "callback_data", "CB_STATS")
+            ));
+            keyboard.add(List.of(
+                    Map.of("text", "🔍 Tra cứu vé xe", "callback_data", "CB_LOOKUP_GUIDE"),
+                    Map.of("text", "📋 Lịch sử thông báo", "callback_data", "CB_MY_NOTIFICATIONS")
+            ));
+        } else {
+            keyboard.add(List.of(
+                    Map.of("text", "🎫 Vé của tôi", "callback_data", "CB_MY_TICKETS"),
+                    Map.of("text", "🔍 Tra cứu vé xe", "callback_data", "CB_LOOKUP_GUIDE")
+            ));
+            keyboard.add(List.of(
+                    Map.of("text", "📋 Lịch sử thông báo", "callback_data", "CB_MY_NOTIFICATIONS")
+            ));
+        }
+        keyboard.add(List.of(
+                Map.of("text", "🔓 Hủy liên kết Telegram", "callback_data", "CB_UNLINK")
+        ));
+        telegramBotPort.sendMessageWithInlineKeyboard(chatId, msg, keyboard);
+    }
+
+    private void handleMyTickets(Long chatId) {
+        Optional<TelegramAccountLink> linkOpt = getActiveLink(chatId);
+        if (linkOpt.isEmpty()) {
+            sendUnverifiedMenu(chatId);
+            return;
+        }
+        List<NotificationBookingPort.BookingDetailsSnapshot> bookings =
+                notificationBookingPort.getBookingsByUserId(linkOpt.get().getUserId(), 5);
+        if (bookings.isEmpty()) {
+            telegramBotPort.sendMessage(chatId, "🎫 Bạn chưa có vé nào trên hệ thống VeloBus.");
+            return;
+        }
+        StringBuilder sb = new StringBuilder("🎫 5 VÉ GẦN NHẤT CỦA BẠN:\n\n");
+        for (NotificationBookingPort.BookingDetailsSnapshot b : bookings) {
+            String seats = (b.seatNumbers() != null && !b.seatNumbers().isEmpty())
+                    ? String.join(", ", b.seatNumbers())
+                    : "Chưa xếp";
+            sb.append(String.format("• %s [%s]\n  Ghế: %s | Tổng tiền: %,.0f VND\n",
+                    b.bookingReference(), b.status(), seats, b.totalAmount()));
+        }
+        telegramBotPort.sendMessage(chatId, sb.toString().trim());
+    }
+
+    private void handleOperatorTrips(Long chatId) {
+        Optional<TelegramAccountLink> linkOpt = getActiveLink(chatId);
+        if (linkOpt.isEmpty()) {
+            sendUnverifiedMenu(chatId);
+            return;
+        }
+        TelegramAccountLink link = linkOpt.get();
+        boolean isAdmin = "ROLE_ADMIN".equals(link.getRole());
+        boolean isOperator = "ROLE_OPERATOR".equals(link.getRole());
+        if (!isAdmin && !isOperator) {
+            telegramBotPort.sendMessage(chatId, "⛔ Chức năng này chỉ dành cho Quản trị viên hoặc Đối tác Nhà xe.");
+            return;
+        }
+
+        List<NotificationBookingPort.OperatorTripSnapshot> trips = isAdmin
+                ? notificationBookingPort.getAllRecentTrips(8)
+                : notificationBookingPort.getTripsForOperatorUser(link.getUserId(), 8);
+
+        if (trips.isEmpty()) {
+            telegramBotPort.sendMessage(chatId, "🚌 Hiện chưa có chuyến xe nào được ghi nhận.");
+            return;
+        }
+
+        StringBuilder msg = new StringBuilder(isAdmin
+                ? "🚌 DANH SÁCH CHUYẾN XE GẦN ĐÂY (ADMIN):\nChọn chuyến bên dưới để xem danh sách hành khách:\n"
+                : "🚌 CHUYẾN XE CỦA NHÀ XE BẠN:\nChọn chuyến bên dưới để xem danh sách hành khách:\n");
+        List<List<Map<String, String>>> keyboard = new ArrayList<>();
+        for (NotificationBookingPort.OperatorTripSnapshot t : trips) {
+            String depTime = t.departureTime() != null ? t.departureTime().toString().replace("T", " ") : "N/A";
+            String label = String.format("%s | %s → %s (%d/%d ghế)",
+                    t.tripCode(), t.departureStationName(), t.arrivalStationName(), t.bookedSeats(), t.totalSeats());
+            msg.append(String.format("\n• %s (%s) [%s]", label, depTime, t.status()));
+            keyboard.add(List.of(Map.of(
+                    "text", "📋 " + t.tripCode() + " (" + t.bookedSeats() + "/" + t.totalSeats() + " ghế)",
+                    "callback_data", "CB_TRIP_DETAIL:" + t.tripId()
+            )));
+        }
+        telegramBotPort.sendMessageWithInlineKeyboard(chatId, msg.toString(), keyboard);
+    }
+
+    private void handleTripDetail(Long chatId, Long tripId) {
+        Optional<TelegramAccountLink> linkOpt = getActiveLink(chatId);
+        if (linkOpt.isEmpty()) {
+            sendUnverifiedMenu(chatId);
+            return;
+        }
+        TelegramAccountLink link = linkOpt.get();
+        boolean isAdmin = "ROLE_ADMIN".equals(link.getRole());
+        boolean isOperator = "ROLE_OPERATOR".equals(link.getRole());
+        if (!isAdmin && !isOperator) {
+            telegramBotPort.sendMessage(chatId, "⛔ Chức năng này chỉ dành cho Quản trị viên hoặc Đối tác Nhà xe.");
+            return;
+        }
+
+        Optional<NotificationBookingPort.OperatorTripSnapshot> tripOpt =
+                notificationBookingPort.getTripForInspection(tripId, link.getUserId(), isAdmin);
+        if (tripOpt.isEmpty()) {
+            telegramBotPort.sendMessage(chatId, "⛔ Không tìm thấy chuyến xe hoặc bạn không có quyền xem chuyến xe này.");
+            return;
+        }
+
+        NotificationBookingPort.OperatorTripSnapshot trip = tripOpt.get();
+        List<NotificationBookingPort.BookingDetailsSnapshot> bookings =
+                notificationBookingPort.getConfirmedBookingsByTripId(tripId, 30);
+
+        String depTime = trip.departureTime() != null ? trip.departureTime().toString().replace("T", " ") : "N/A";
+        StringBuilder sb = new StringBuilder(String.format("""
+                🚌 CHI TIẾT CHUYẾN %s
+                - Tuyến: %s → %s
+                - Khởi hành: %s
+                - Trạng thái: %s
+                - Ghế đã xác nhận: %d/%d
+                """,
+                trip.tripCode(), trip.departureStationName(), trip.arrivalStationName(),
+                depTime, trip.status(), trip.bookedSeats(), trip.totalSeats()));
+
+        if (bookings.isEmpty()) {
+            sb.append("\n📭 Chưa có vé đã xác nhận (CONFIRMED) trên chuyến này.");
+        } else {
+            sb.append("\n👥 DANH SÁCH VÉ ĐÃ XÁC NHẬN:\n");
+            for (NotificationBookingPort.BookingDetailsSnapshot b : bookings) {
+                String seats = (b.seatNumbers() != null && !b.seatNumbers().isEmpty())
+                        ? String.join(", ", b.seatNumbers())
+                        : "N/A";
+                String phone = b.customerPhone() != null && !b.customerPhone().isBlank() ? b.customerPhone() : "Chưa có SĐT";
+                sb.append(String.format("• %s | Ghế: %s | SĐT: %s\n", b.bookingReference(), seats, phone));
+            }
+        }
+        telegramBotPort.sendMessage(chatId, sb.toString().trim());
+    }
+
+    private void handleMyNotifications(Long chatId) {
+        Optional<TelegramAccountLink> linkOpt = getActiveLink(chatId);
+        if (linkOpt.isEmpty()) {
+            sendUnverifiedMenu(chatId);
+            return;
+        }
+        List<Notification> recent = notificationRepository.findByUserId(linkOpt.get().getUserId(), 0, 5);
+        if (recent.isEmpty()) {
+            telegramBotPort.sendMessage(chatId, "📭 Bạn chưa có thông báo nào trên hệ thống.");
+            return;
+        }
+        StringBuilder sb = new StringBuilder("📋 5 thông báo gần nhất của bạn:\n\n");
+        for (Notification n : recent) {
+            sb.append("• ").append(n.getSubject() != null ? n.getSubject() : n.getType().name())
+                    .append(" [").append(n.getStatus().name()).append("]\n");
+        }
+        telegramBotPort.sendMessage(chatId, sb.toString().trim());
+    }
+
+    private void handleTelegramUnlink(Long chatId) {
+        Optional<TelegramAccountLink> linkOpt = getActiveLink(chatId);
+        if (linkOpt.isEmpty()) {
+            sendUnverifiedMenu(chatId);
+            return;
+        }
+        TelegramAccountLink link = linkOpt.get();
+        link.deactivate();
+        telegramAccountLinkRepository.save(link);
+        telegramBotPort.sendMessage(chatId, "🔓 Đã hủy liên kết tài khoản Telegram khỏi VeloBus.");
+        sendUnverifiedMenu(chatId);
     }
 
     private void handleTelegramLink(Long chatId, String text) {
@@ -166,29 +440,34 @@ public class NotificationCommandServiceImpl implements
             return;
         }
 
-        Optional<TelegramAccountLink> existing = telegramAccountLinkRepository.findByTelegramChatId(chatId);
         LocalDateTime now = LocalDateTime.now();
-        if (existing.isPresent()) {
-            TelegramAccountLink link = existing.get();
-            link.setUserId(payload.userId());
-            link.setRole(payload.role());
-            link.activate(now);
-            telegramAccountLinkRepository.save(link);
-        } else {
-            TelegramAccountLink link = TelegramAccountLink.builder()
-                    .userId(payload.userId())
-                    .telegramChatId(chatId)
-                    .role(payload.role())
-                    .active(true)
-                    .linkedAt(now)
-                    .build();
-            telegramAccountLinkRepository.save(link);
-        }
-
-        telegramBotPort.sendMessage(chatId, "✅ Liên kết thành công!\nTài khoản: " + payload.username() + "\nVai trò: " + payload.role());
+        telegramAccountLinkRepository.findByTelegramChatId(chatId).ifPresentOrElse(
+                existing -> {
+                    existing.setUserId(payload.userId());
+                    existing.setRole(payload.role());
+                    existing.activate(now);
+                    TelegramAccountLink saved = telegramAccountLinkRepository.save(existing);
+                    sendVerifiedMenu(chatId, saved != null ? saved : existing);
+                },
+                () -> {
+                    TelegramAccountLink link = TelegramAccountLink.builder()
+                            .userId(payload.userId())
+                            .telegramChatId(chatId)
+                            .role(payload.role())
+                            .active(true)
+                            .linkedAt(now)
+                            .build();
+                    TelegramAccountLink saved = telegramAccountLinkRepository.save(link);
+                    sendVerifiedMenu(chatId, saved != null ? saved : link);
+                }
+        );
     }
 
     private void handleTelegramLookup(Long chatId, String text) {
+        if (getActiveLink(chatId).isEmpty()) {
+            sendUnverifiedMenu(chatId);
+            return;
+        }
         String[] parts = text.split("\\s+");
         if (parts.length < 3) {
             telegramBotPort.sendMessage(chatId, "⚠️ Cú pháp: /ve <MãVé> <SốĐiệnThoại>\nVí dụ: /ve BKG_123456 0912345678");

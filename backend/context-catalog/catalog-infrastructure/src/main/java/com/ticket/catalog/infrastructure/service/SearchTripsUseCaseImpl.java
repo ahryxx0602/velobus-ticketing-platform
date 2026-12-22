@@ -5,6 +5,7 @@ import com.ticket.catalog.application.dto.SeatDto;
 import com.ticket.catalog.application.dto.StationDto;
 import com.ticket.catalog.application.dto.TripDto;
 import com.ticket.catalog.application.usecase.GetStationsUseCase;
+import com.ticket.catalog.application.usecase.GetTripByIdUseCase;
 import com.ticket.catalog.application.usecase.GetTripSeatsUseCase;
 import com.ticket.catalog.application.usecase.SearchTripsUseCase;
 import com.ticket.catalog.domain.model.Seat;
@@ -28,7 +29,8 @@ import java.util.List;
 public class SearchTripsUseCaseImpl implements
         SearchTripsUseCase,
         GetStationsUseCase,
-        GetTripSeatsUseCase {
+        GetTripSeatsUseCase,
+        GetTripByIdUseCase {
 
     private final TripRepository tripRepository;
     private final StationRepository stationRepository;
@@ -93,6 +95,14 @@ public class SearchTripsUseCaseImpl implements
                 .toList();
     }
 
+    @Override
+    @Transactional(readOnly = true)
+    public TripDto executeGetTrip(Long tripId) {
+        Trip trip = tripRepository.findById(tripId)
+                .orElseThrow(() -> new EntityNotFoundException("Trip", tripId));
+        return toTripDto(trip);
+    }
+
     private String normalizeBlankToNull(String value) {
         if (value == null || value.trim().isEmpty()) {
             return null;
@@ -106,6 +116,8 @@ public class SearchTripsUseCaseImpl implements
                 .code(station.getCode())
                 .name(station.getName())
                 .city(station.getCity())
+                .latitude(station.getLatitude())
+                .longitude(station.getLongitude())
                 .build();
     }
 
@@ -116,9 +128,13 @@ public class SearchTripsUseCaseImpl implements
                 .departureStationCode(t.getDepartureStation().getCode())
                 .departureStationName(t.getDepartureStation().getName())
                 .departureCity(t.getDepartureStation().getCity())
+                .departureLatitude(t.getDepartureStation().getLatitude())
+                .departureLongitude(t.getDepartureStation().getLongitude())
                 .arrivalStationCode(t.getArrivalStation().getCode())
                 .arrivalStationName(t.getArrivalStation().getName())
                 .arrivalCity(t.getArrivalStation().getCity())
+                .arrivalLatitude(t.getArrivalStation().getLatitude())
+                .arrivalLongitude(t.getArrivalStation().getLongitude())
                 .departureTime(t.getDepartureTime())
                 .arrivalTime(t.getArrivalTime())
                 .transportType(t.getTransportType().name())

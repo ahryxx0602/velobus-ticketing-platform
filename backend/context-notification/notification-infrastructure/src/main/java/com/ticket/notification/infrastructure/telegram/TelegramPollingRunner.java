@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.ticket.notification.application.dto.TelegramInboundUpdateDto;
 import com.ticket.notification.application.usecase.ProcessTelegramUpdateUseCase;
+import com.ticket.notification.domain.port.TelegramBotPort;
 import jakarta.annotation.PostConstruct;
 import jakarta.annotation.PreDestroy;
 import lombok.RequiredArgsConstructor;
@@ -26,6 +27,7 @@ public class TelegramPollingRunner {
 
     private final TelegramBotProperties properties;
     private final ProcessTelegramUpdateUseCase processTelegramUpdateUseCase;
+    private final TelegramBotPort telegramBotPort;
     private final ObjectMapper objectMapper = new ObjectMapper();
 
     private final AtomicBoolean running = new AtomicBoolean(false);
@@ -93,9 +95,16 @@ public class TelegramPollingRunner {
                                     lastUpdateId = updateId;
                                 }
 
-                                TelegramInboundUpdateDto dto = parseNodeToDto(updateNode);
-                                if (dto != null) {
-                                    processTelegramUpdateUseCase.execute(dto);
+                                try {
+                                    TelegramInboundUpdateDto dto = parseNodeToDto(updateNode);
+                                    if (dto != null) {
+                                        if (dto.callbackQueryId() != null) {
+                                            telegramBotPort.answerCallbackQuery(dto.callbackQueryId());
+                                        }
+                                        processTelegramUpdateUseCase.execute(dto);
+                                    }
+                                } catch (Exception updateEx) {
+                                    log.error("[TELEGRAM POLLING] Failed to process updateId={}: {}", updateId, updateEx.getMessage(), updateEx);
                                 }
                             }
                         }
@@ -118,6 +127,20 @@ public class TelegramPollingRunner {
 
     private TelegramInboundUpdateDto parseNodeToDto(JsonNode updateNode) {
         long updateId = updateNode.path("update_id").asLong();
+
+        JsonNode callbackNode = updateNode.path("callback_query");
+        if (!callbackNode.isMissingNode() && !callbackNode.isNull()) {
+            String callbackId = callbackNode.path("id").asText(null);
+            String callbackData = callbackNode.path("data").asText(null);
+            Long chatId = callbackNode.path("message").path("chat").path("id").asLong(0L);
+            String username = callbackNode.path("from").path("username").asText(null);
+            Long fromId = callbackNode.path("from").path("id").asLong(0L);
+            if (chatId == 0L || callbackData == null) {
+                return null;
+            }
+            return new TelegramInboundUpdateDto(updateId, chatId, null, username, fromId, callbackId, callbackData);
+        }
+
         JsonNode messageNode = updateNode.path("message");
         if (messageNode.isMissingNode() || messageNode.isNull()) {
             return null;

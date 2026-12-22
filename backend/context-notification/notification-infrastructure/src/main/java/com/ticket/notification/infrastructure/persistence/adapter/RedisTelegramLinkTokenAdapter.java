@@ -4,10 +4,12 @@ import com.ticket.notification.domain.port.TelegramLinkTokenPort;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.redis.core.StringRedisTemplate;
+import org.springframework.data.redis.core.script.DefaultRedisScript;
 import org.springframework.stereotype.Component;
 
 import java.security.SecureRandom;
 import java.time.Duration;
+import java.util.Collections;
 import java.util.Optional;
 
 @Slf4j
@@ -18,6 +20,10 @@ public class RedisTelegramLinkTokenAdapter implements TelegramLinkTokenPort {
     private static final String KEY_PREFIX = "noti:tele-link:";
     private static final String CHARACTERS = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"; // Loại bỏ ký tự dễ nhầm lẫn như 0, O, 1, I
     private static final int TOKEN_LENGTH = 8;
+    private static final DefaultRedisScript<String> GET_AND_DELETE_SCRIPT = new DefaultRedisScript<>(
+            "local v = redis.call('GET', KEYS[1]); if v then redis.call('DEL', KEYS[1]); end; return v;",
+            String.class
+    );
 
     private final StringRedisTemplate redisTemplate;
     private final SecureRandom secureRandom = new SecureRandom();
@@ -39,8 +45,8 @@ public class RedisTelegramLinkTokenAdapter implements TelegramLinkTokenPort {
             return Optional.empty();
         }
         String key = KEY_PREFIX + token.trim().toUpperCase();
-        // Atomic GETDEL
-        String value = redisTemplate.opsForValue().getAndDelete(key);
+        // Atomic GET + DEL tương thích mọi phiên bản Redis (kể cả < 6.2)
+        String value = redisTemplate.execute(GET_AND_DELETE_SCRIPT, Collections.singletonList(key));
         if (value == null) {
             return Optional.empty();
         }

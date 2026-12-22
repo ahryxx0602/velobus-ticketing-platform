@@ -47,6 +47,7 @@ import {
 } from '@/components/ui/table'
 import EmptyState from '@/shared/components/EmptyState.vue'
 import StatusBadge from '@/shared/components/StatusBadge.vue'
+import StationPickerMap from '@/shared/components/map/StationPickerMap.vue'
 import { useAdminPermissions } from '@/modules/admin/composables/useAdminPermissions'
 import { adminApi } from '@/modules/admin/api'
 
@@ -64,7 +65,7 @@ const { hasPermission } = useAdminPermissions()
 const stations = ref([])
 const stationsLoading = ref(false)
 const stationsError = ref('')
-const newStation = ref({ id: '', name: '', province: '' })
+const newStation = ref({ id: '', name: '', province: '', latitude: '', longitude: '' })
 const editingStationId = ref(null)
 const isSubmittingStation = ref(false)
 const stationToDelete = ref(null)
@@ -83,6 +84,8 @@ async function fetchStations() {
         code: s.code || String(s.id),
         name: s.name,
         province: s.city || s.province || 'Việt Nam',
+        latitude: s.latitude ?? null,
+        longitude: s.longitude ?? null,
         status: s.status || 'ACTIVE'
       }))
     } else {
@@ -152,6 +155,10 @@ async function handleAddOrUpdateStation() {
   const cleanCode = newStation.value.id.trim().toUpperCase()
   const cleanName = newStation.value.name.trim()
   const cleanCity = newStation.value.province.trim() || 'Việt Nam'
+  const rawLat = String(newStation.value.latitude ?? '').trim()
+  const rawLng = String(newStation.value.longitude ?? '').trim()
+  const parsedLat = rawLat !== '' && Number.isFinite(Number(rawLat)) ? Number(rawLat) : null
+  const parsedLng = rawLng !== '' && Number.isFinite(Number(rawLng)) ? Number(rawLng) : null
 
   isSubmittingStation.value = true
   try {
@@ -161,7 +168,9 @@ async function handleAddOrUpdateStation() {
       await adminApi.updateStation(targetId, {
         code: cleanCode,
         name: cleanName,
-        city: cleanCity
+        city: cleanCity,
+        latitude: parsedLat,
+        longitude: parsedLng
       })
       toast.success(`Cập nhật bến xe ${cleanName} thành công`)
       editingStationId.value = null
@@ -169,11 +178,13 @@ async function handleAddOrUpdateStation() {
       await adminApi.createStation({
         code: cleanCode,
         name: cleanName,
-        city: cleanCity
+        city: cleanCity,
+        ...(parsedLat !== null ? { latitude: parsedLat } : {}),
+        ...(parsedLng !== null ? { longitude: parsedLng } : {})
       })
       toast.success(`Thêm bến xe ${cleanName} thành công`)
     }
-    newStation.value = { id: '', name: '', province: '' }
+    newStation.value = { id: '', name: '', province: '', latitude: '', longitude: '' }
     await fetchStations()
     emit('stations-changed')
   } catch (err) {
@@ -189,13 +200,20 @@ function startEditStation(station) {
   newStation.value = {
     id: station.code || station.id,
     name: station.name,
-    province: station.province || station.city
+    province: station.province || station.city,
+    latitude: station.latitude != null ? String(station.latitude) : '',
+    longitude: station.longitude != null ? String(station.longitude) : ''
   }
 }
 
 function cancelEditStation() {
   editingStationId.value = null
-  newStation.value = { id: '', name: '', province: '' }
+  newStation.value = { id: '', name: '', province: '', latitude: '', longitude: '' }
+}
+
+function onMapPickCoords({ lat, lng }) {
+  newStation.value.latitude = String(lat)
+  newStation.value.longitude = String(lng)
 }
 
 function confirmDeleteStation(station) {
@@ -299,6 +317,29 @@ onMounted(() => {
             />
           </div>
 
+          <div class="grid grid-cols-2 gap-2">
+            <div class="space-y-1">
+              <label class="block font-semibold text-foreground">Vĩ độ (Lat)</label>
+              <Input
+                v-model="newStation.latitude"
+                data-testid="input-station-lat"
+                placeholder="10.8794"
+                :disabled="isSubmittingStation"
+                class="h-9 text-xs tabular-nums"
+              />
+            </div>
+            <div class="space-y-1">
+              <label class="block font-semibold text-foreground">Kinh độ (Lng)</label>
+              <Input
+                v-model="newStation.longitude"
+                data-testid="input-station-lng"
+                placeholder="106.8141"
+                :disabled="isSubmittingStation"
+                class="h-9 text-xs tabular-nums"
+              />
+            </div>
+          </div>
+
           <div class="pt-2 flex items-center gap-2">
             <Button
               v-if="editingStationId"
@@ -328,7 +369,33 @@ onMounted(() => {
       </Card>
 
       <!-- Table Stations with Search, Filter & Pagination -->
-      <div class="lg:col-span-2 space-y-3">
+      <div class="lg:col-span-2 space-y-4">
+        <!-- Bản đồ Tổng quan & Chọn Tọa độ Bến xe (rộng rãi, dễ thao tác) -->
+        <Card class="border-border shadow-sm overflow-hidden">
+          <CardHeader class="px-4 py-3 border-b border-border flex flex-row items-center justify-between gap-2">
+            <div>
+              <CardTitle class="text-sm font-bold text-foreground">Bản Đồ Mạng Lưới Bến Xe Việt Nam</CardTitle>
+              <p class="text-[11px] text-muted-foreground mt-0.5">
+                Click vào bản đồ để lấy tọa độ GPS cho form bên trái, hoặc click vào ghim để sửa bến xe.
+              </p>
+            </div>
+            <Badge variant="outline" class="text-[11px] tabular-nums shrink-0">
+              {{ stations.filter(s => s.latitude != null && s.longitude != null).length }}/{{ stations.length }} có GPS
+            </Badge>
+          </CardHeader>
+          <CardContent class="p-3">
+            <StationPickerMap
+              :stations="stations"
+              :selected-lat="newStation.latitude"
+              :selected-lng="newStation.longitude"
+              :selected-name="newStation.name"
+              height-class="h-72 sm:h-80"
+              @pick="onMapPickCoords"
+              @select-station="startEditStation"
+            />
+          </CardContent>
+        </Card>
+
         <Card class="border-border shadow-sm overflow-hidden">
           <CardHeader class="p-4 border-b border-border space-y-3">
             <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">

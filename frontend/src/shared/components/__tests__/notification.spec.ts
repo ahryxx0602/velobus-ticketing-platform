@@ -137,7 +137,13 @@ describe('Phase FE-04: Real-Time Notifications & Telegram Bot Integration', () =
         }
       })
 
-      const wrapper = mount(TelegramLinkModal)
+      const wrapper = mount(TelegramLinkModal, {
+        global: {
+          stubs: {
+            Teleport: true
+          }
+        }
+      })
       await flushPromises()
 
       expect(spy).toHaveBeenCalledTimes(1)
@@ -174,7 +180,13 @@ describe('Phase FE-04: Real-Time Notifications & Telegram Bot Integration', () =
           }
         })
 
-      const wrapper = mount(TelegramLinkModal)
+      const wrapper = mount(TelegramLinkModal, {
+        global: {
+          stubs: {
+            Teleport: true
+          }
+        }
+      })
       await flushPromises()
 
       const alertEl = wrapper.find('[data-testid="telegram-error-alert"]')

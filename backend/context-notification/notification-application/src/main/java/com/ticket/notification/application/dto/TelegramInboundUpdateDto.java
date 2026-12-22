@@ -5,5 +5,17 @@ public record TelegramInboundUpdateDto(
         Long chatId,
         String messageText,
         String fromUsername,
-        Long fromId
-) {}
+        Long fromId,
+        String callbackQueryId,
+        String callbackData
+) {
+    public TelegramInboundUpdateDto(
+            Long updateId,
+            Long chatId,
+            String messageText,
+            String fromUsername,
+            Long fromId
+    ) {
+        this(updateId, chatId, messageText, fromUsername, fromId, null, null);
+    }
+}

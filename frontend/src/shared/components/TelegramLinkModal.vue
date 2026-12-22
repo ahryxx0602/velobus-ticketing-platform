@@ -76,8 +76,9 @@ onMounted(() => {
 </script>
 
 <template>
-  <div class="fixed inset-0 bg-background/80 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-    <div class="bg-card rounded-2xl max-w-sm w-full p-6 shadow-2xl border border-border text-center space-y-4">
+  <Teleport to="body">
+    <div class="fixed inset-0 bg-background/80 backdrop-blur-sm z-[100] flex items-center justify-center p-4 overflow-y-auto">
+      <div class="bg-card rounded-2xl max-w-sm w-full max-h-[90vh] overflow-y-auto my-auto p-6 shadow-2xl border border-border text-center space-y-4">
       <div class="flex items-center justify-between pb-2 border-b border-border">
         <h3 class="text-sm font-bold text-foreground flex items-center gap-1.5">
           <Send class="w-4 h-4 text-status-info" />
@@ -195,6 +196,7 @@ onMounted(() => {
         <ShieldCheck class="w-3.5 h-3.5" />
         <span>Mã kết nối an toàn (One-time Token có thời hạn trong {{ expiryMinutes }} phút)</span>
       </p>
+      </div>
     </div>
-  </div>
+  </Teleport>
 </template>
