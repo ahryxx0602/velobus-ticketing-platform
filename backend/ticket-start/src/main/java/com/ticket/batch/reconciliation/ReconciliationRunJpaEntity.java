@@ -39,6 +39,12 @@ public class ReconciliationRunJpaEntity {
     @Column(name = "batch_job_execution_id")
     private Long batchJobExecutionId;
 
+    @Column(name = "dispatch_owner", length = 64)
+    private String dispatchOwner;
+
+    @Column(name = "dispatch_lease_until")
+    private LocalDateTime dispatchLeaseUntil;
+
     @Column(nullable = false, length = 30)
     private String status; // QUEUED | RUNNING | COMPLETED | FAILED
 

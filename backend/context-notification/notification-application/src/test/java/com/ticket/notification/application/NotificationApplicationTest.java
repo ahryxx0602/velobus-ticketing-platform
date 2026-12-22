@@ -364,4 +364,12 @@ class NotificationApplicationTest {
         verify(userDeviceTokenRepository).deleteByFcmTokens(List.of("stale-tok-2"));
         verify(notificationRepository).save(failedFcm);
     }
+
+    @Test
+    @DisplayName("ADD-003: RetryFailedNotifications execute(maxRetries, batchSize) does not hold @Transactional across network I/O")
+    void retryNotifications_shouldNotHoldClassOrMethodTransactionAcrossNetworkCalls() throws Exception {
+        var method = NotificationCommandServiceImpl.class.getMethod("execute", int.class, int.class);
+        assertNull(method.getAnnotation(org.springframework.transaction.annotation.Transactional.class),
+                "execute(maxRetries, batchSize) must not hold a single DB transaction across SMTP/FCM network calls");
+    }
 }

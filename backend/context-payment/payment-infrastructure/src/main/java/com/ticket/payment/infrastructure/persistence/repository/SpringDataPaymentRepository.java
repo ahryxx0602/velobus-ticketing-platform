@@ -48,6 +48,13 @@ public interface SpringDataPaymentRepository extends JpaRepository<PaymentJpaEnt
             LocalDateTime to,
             Pageable pageable);
 
+    Page<PaymentJpaEntity> findByPaymentMethodAndStatusAndPaymentTimeGreaterThanEqualAndPaymentTimeLessThan(
+            PaymentMethod paymentMethod,
+            PaymentStatus status,
+            LocalDateTime from,
+            LocalDateTime to,
+            Pageable pageable);
+
     @Modifying
     @Query("UPDATE PaymentJpaEntity p SET p.reconciliationRequired = true WHERE p.id IN :ids AND p.reconciliationRequired = false")
     int markReconciliationRequiredByIds(@Param("ids") Collection<Long> ids);

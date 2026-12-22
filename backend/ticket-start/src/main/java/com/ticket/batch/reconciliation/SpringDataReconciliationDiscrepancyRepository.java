@@ -11,4 +11,5 @@ public interface SpringDataReconciliationDiscrepancyRepository extends JpaReposi
     boolean existsByRunIdAndPaymentReferenceAndDiscrepancyType(Long runId, String paymentReference, String discrepancyType);
     boolean existsByRunIdAndPaymentReference(Long runId, String paymentReference);
     int countByRunId(Long runId);
+    int countByRunIdAndDiscrepancyType(Long runId, String discrepancyType);
 }
