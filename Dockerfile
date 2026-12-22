@@ -50,6 +50,15 @@ COPY backend/context-notification/ context-notification/
 COPY backend/context-partner/ context-partner/
 COPY backend/ticket-start/src ticket-start/src
 
+# Cấu hình GCS Maven Central mirror để tránh lỗi 429 Too Many Requests khi build trong CI/Docker
+RUN mkdir -p /root/.m2 && printf '%s\n' \
+  '<settings><mirrors><mirror>' \
+  '  <id>google-maven-central</id>' \
+  '  <name>GCS Maven Central mirror</name>' \
+  '  <url>https://maven-central.storage-download.googleapis.com/maven2</url>' \
+  '  <mirrorOf>central</mirrorOf>' \
+  '</mirror></mirrors></settings>' > /root/.m2/settings.xml
+
 # Build trọn gói runnable jar với Maven 3.9.9 cố định
 RUN mvn clean package -DskipTests -B -pl ticket-start -am
 

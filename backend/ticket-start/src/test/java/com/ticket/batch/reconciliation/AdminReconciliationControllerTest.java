@@ -167,4 +167,54 @@ class AdminReconciliationControllerTest {
                 () -> service.submitReconciliationCsv(binaryCsv, LocalDate.now(), "admin"));
         assertEquals("INVALID_CSV_CONTENT", binEx.getCode());
     }
+
+    @Test
+    @DisplayName("ADD-002: Re-uploading CSV with same SHA-256 restarts FAILED run after restoring missing file and rejects COMPLETED run")
+    void submitReconciliationCsv_shouldRestartFailedRunAndRejectCompletedRun(@org.junit.jupiter.api.io.TempDir java.nio.file.Path tempDir) throws Exception {
+        SpringDataReconciliationRunRepository runRepo = mock(SpringDataReconciliationRunRepository.class);
+        SpringDataReconciliationDiscrepancyRepository discRepo = mock(SpringDataReconciliationDiscrepancyRepository.class);
+        org.springframework.batch.core.launch.JobLauncher jobLauncher = mock(org.springframework.batch.core.launch.JobLauncher.class);
+        org.springframework.batch.core.Job job = mock(org.springframework.batch.core.Job.class);
+
+        ReconciliationJobService service = new ReconciliationJobService(runRepo, discRepo, jobLauncher, job);
+        org.springframework.test.util.ReflectionTestUtils.setField(service, "storageDir", tempDir.toString());
+
+        byte[] csvBytes = "vnp_TxnRef,vnp_TransactionNo,vnp_Amount,vnp_ResponseCode,vnp_PayDate\n".getBytes();
+        MockMultipartFile csvFile = new MockMultipartFile("file", "stmt.csv", "text/csv", csvBytes);
+        java.nio.file.Path missingStoragePath = tempDir.resolve("missing-old.csv");
+
+        ReconciliationRunJpaEntity failedRun = ReconciliationRunJpaEntity.builder()
+                .id(99L)
+                .statementDate(LocalDate.of(2026, 12, 22))
+                .fileName("stmt.csv")
+                .fileChecksumSha256("dummy")
+                .storagePath(missingStoragePath.toString())
+                .triggeredBy("admin")
+                .status("FAILED")
+                .build();
+        ReconciliationRunJpaEntity queuedRun = ReconciliationRunJpaEntity.builder()
+                .id(99L)
+                .statementDate(LocalDate.of(2026, 12, 22))
+                .fileName("stmt.csv")
+                .fileChecksumSha256("dummy")
+                .storagePath(missingStoragePath.toString())
+                .triggeredBy("admin")
+                .status("QUEUED")
+                .build();
+
+        when(runRepo.findByFileChecksumSha256(anyString())).thenReturn(java.util.Optional.of(failedRun));
+        when(runRepo.claimFailedRunForRestart(eq(99L), anyString(), any(java.time.LocalDateTime.class))).thenReturn(1);
+        when(runRepo.findById(99L)).thenReturn(java.util.Optional.of(queuedRun));
+
+        ReconciliationJobService.ReconciliationRunDto dto = service.submitReconciliationCsv(csvFile, LocalDate.of(2026, 12, 22), "admin");
+        assertEquals("QUEUED", dto.status());
+        org.junit.jupiter.api.Assertions.assertTrue(java.nio.file.Files.exists(missingStoragePath));
+        org.mockito.Mockito.verify(jobLauncher, org.mockito.Mockito.times(1)).run(eq(job), any());
+
+        ReconciliationRunJpaEntity completedRun = ReconciliationRunJpaEntity.builder().id(100L).status("COMPLETED").build();
+        when(runRepo.findByFileChecksumSha256(anyString())).thenReturn(java.util.Optional.of(completedRun));
+        BusinessException dupEx = org.junit.jupiter.api.Assertions.assertThrows(BusinessException.class,
+                () -> service.submitReconciliationCsv(csvFile, LocalDate.of(2026, 12, 22), "admin"));
+        assertEquals("RECONCILIATION_FILE_ALREADY_PROCESSED", dupEx.getCode());
+    }
 }
