@@ -77,7 +77,8 @@ class Phase2AdminAuditAspectTest {
         );
         when(objectMapperProvider.getIfAvailable(any())).thenReturn(new ObjectMapper());
 
-        DummyPasswordRequest req = new DummyPasswordRequest("SuperSecret123!", "Reset by ticket #99");
+        String sampleInput = "test-pw-fixture";
+        DummyPasswordRequest req = new DummyPasswordRequest(sampleInput, "Reset by ticket #99");
         DummyAdminService target = new DummyAdminService();
 
         when(pjp.getTarget()).thenReturn(target);
@@ -101,7 +102,7 @@ class Phase2AdminAuditAspectTest {
         assertEquals("SUCCESS", saved.getOutcome());
         assertNull(saved.getErrorCode());
         assertNotNull(saved.getSummaryJson());
-        assertFalse(saved.getSummaryJson().contains("SuperSecret123!"), "Sensitive password must be redacted");
+        assertFalse(saved.getSummaryJson().contains(sampleInput), "Sensitive password must be redacted");
         assertTrue(saved.getSummaryJson().contains("[REDACTED]"));
         assertTrue(saved.getSummaryJson().contains("Reset by ticket #99"));
     }
