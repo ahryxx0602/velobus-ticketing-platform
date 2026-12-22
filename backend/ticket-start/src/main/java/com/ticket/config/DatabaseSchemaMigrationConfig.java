@@ -69,6 +69,7 @@ public class DatabaseSchemaMigrationConfig {
                     applyV4ScopeWithdrawalIdempotencyKeyPerOperatorIfAbsent(conn);
                     applyV5CreateAdminAuditLogsIfAbsent(conn);
                     applyV6CreateSpringBatchAndReconciliationIfAbsent(conn);
+                    applyV7AddReconciliationFencingAndPaymentTimeIndexIfAbsent(conn);
                 } finally {
                     if (mysqlAdvisoryLockAcquired) {
                         releaseMySqlAdvisoryLock(conn);
@@ -407,6 +408,42 @@ public class DatabaseSchemaMigrationConfig {
 
             recordVersion(conn, "V6", "Create Spring Batch 5.2 metadata and VNPay reconciliation tables", "v6-spring-batch-reconciliation-sha256");
             log.info("[DB MIGRATION] Recorded V6 migration in schema_version_history");
+        }
+
+        private void applyV7AddReconciliationFencingAndPaymentTimeIndexIfAbsent(Connection conn) throws Exception {
+            if (isVersionApplied(conn, "V7")) {
+                return;
+            }
+            if (tableExists(conn, "reconciliation_runs")) {
+                if (!columnExists(conn, "reconciliation_runs", "dispatch_owner")) {
+                    try (Statement stmt = conn.createStatement()) {
+                        stmt.execute("ALTER TABLE reconciliation_runs ADD COLUMN dispatch_owner VARCHAR(64) NULL");
+                    }
+                }
+                if (!columnExists(conn, "reconciliation_runs", "dispatch_lease_until")) {
+                    try (Statement stmt = conn.createStatement()) {
+                        stmt.execute("ALTER TABLE reconciliation_runs ADD COLUMN dispatch_lease_until DATETIME NULL");
+                    }
+                }
+            }
+            if (tableExists(conn, "payments") && !indexExists(conn, "payments", "idx_pay_method_status_paytime")) {
+                try (Statement stmt = conn.createStatement()) {
+                    stmt.execute("CREATE INDEX idx_pay_method_status_paytime ON payments (payment_method, status, payment_time)");
+                }
+            }
+            recordVersion(conn, "V7", "Add reconciliation dispatch fencing columns and payment_time index", "v7-reconcile-fencing-paytime-sha256");
+            log.info("[DB MIGRATION] Recorded V7 migration in schema_version_history");
+        }
+
+        private boolean indexExists(Connection conn, String tableName, String indexName) throws Exception {
+            try (PreparedStatement ps = conn.prepareStatement(
+                    "SELECT COUNT(*) FROM information_schema.statistics WHERE table_schema = DATABASE() AND LOWER(table_name) = LOWER(?) AND LOWER(index_name) = LOWER(?)")) {
+                ps.setString(1, tableName);
+                ps.setString(2, indexName);
+                try (ResultSet rs = ps.executeQuery()) {
+                    return rs.next() && rs.getInt(1) > 0;
+                }
+            }
         }
 
         private void validateNoDuplicateWithdrawalIdempotencyKeys(Connection conn) throws Exception {
