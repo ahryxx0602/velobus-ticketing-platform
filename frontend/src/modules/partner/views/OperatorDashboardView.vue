@@ -28,6 +28,10 @@ import {
   AlertDialogAction
 } from '@/components/ui/alert-dialog'
 import { partnerApi } from '@/modules/partner/api'
+import { isOperatorNotFoundError } from '@/modules/partner/composables/useOperatorProfileGuard'
+import OperatorProfileMissingAlert from '@/modules/partner/components/OperatorProfileMissingAlert.vue'
+
+const missingOperatorProfile = ref(false)
 import { useAuthStore } from '@/modules/auth/store'
 import { toast } from 'vue-sonner'
 import {
@@ -120,6 +124,9 @@ async function fetchWallet() {
       restoreUnknownWithdrawOutcome()
     }
   } catch (err) {
+    if (isOperatorNotFoundError(err)) {
+      missingOperatorProfile.value = true
+    }
     walletError.value = err?.message || 'Không thể tải thông tin ví nhà xe từ máy chủ Backend'
     walletData.value = null
   } finally {
@@ -135,6 +142,9 @@ async function fetchTransactions() {
     const items = res?.data || res || []
     transactionsList.value = Array.isArray(items) ? items : []
   } catch (err) {
+    if (isOperatorNotFoundError(err)) {
+      missingOperatorProfile.value = true
+    }
     transactionsError.value = err?.message || 'Không thể tải lịch sử giao dịch từ máy chủ Backend'
     transactionsList.value = []
   } finally {
@@ -151,6 +161,9 @@ async function fetchWithdrawals() {
     withdrawalsList.value = Array.isArray(items) ? items : []
     return { success: true, items: withdrawalsList.value }
   } catch (err) {
+    if (isOperatorNotFoundError(err)) {
+      missingOperatorProfile.value = true
+    }
     withdrawalsError.value = err?.message || 'Không thể tải danh sách lệnh rút tiền từ máy chủ Backend'
     withdrawalsList.value = []
     return { success: false, error: withdrawalsError.value }
@@ -565,7 +578,7 @@ const transactionColumns = [
     accessorKey: 'description',
     header: 'Diễn Giải',
     cell: ({ row }) => {
-      return h('span', { class: 'text-xs text-muted-foreground line-clamp-1 max-w-[220px]' }, row.original.description || '—')
+      return h('span', { class: 'text-xs text-muted-foreground line-clamp-1 max-w-[220px]', title: row.original.description || '' }, row.original.description || '—')
     }
   }
 ]
@@ -573,6 +586,7 @@ const transactionColumns = [
 
 <template>
   <div class="space-y-6">
+    <OperatorProfileMissingAlert v-if="missingOperatorProfile" />
     <!-- Header -->
     <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
       <div>

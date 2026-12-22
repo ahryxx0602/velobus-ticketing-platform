@@ -58,7 +58,7 @@ const props = defineProps({
 const route = useRoute()
 const router = useRouter()
 const auth = useAuthStore()
-const { containerClass } = useLayoutWidth()
+const { mode: layoutWidthMode, containerClass } = useLayoutWidth()
 
 // Collapsible sidebar state (Desktop: 256px expanded / 64px collapsed)
 // Responsive default: <1280px defaults to collapsed (64px); >=1280px defaults to expanded (256px)
@@ -439,7 +439,7 @@ function handleLogout() {
         </div>
       </header>
 
-      <main class="flex-1 px-4 py-6 md:px-6 lg:px-8 lg:py-8 overflow-y-auto">
+      <main :data-layout-width="layoutWidthMode" class="flex-1 px-4 py-6 md:px-6 lg:px-8 lg:py-8 overflow-y-auto">
         <div :class="containerClass">
           <router-view />
         </div>

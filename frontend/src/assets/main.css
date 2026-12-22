@@ -173,6 +173,20 @@
   }
 }
 
+/* Narrow Layout Mode (max-w-5xl): compact table padding and allow header wrapping so columns fit cleanly */
+[data-layout-width="narrow"] table th,
+[data-layout-width="narrow"] table td {
+  padding-left: 0.625rem;
+  padding-right: 0.625rem;
+  padding-top: 0.625rem;
+  padding-bottom: 0.625rem;
+}
+
+[data-layout-width="narrow"] table th {
+  white-space: normal;
+  line-height: 1.25;
+}
+
 /* ==========================================================================
    DARK MODE — neutral graphite with a brighter vermilion
    ========================================================================== */

@@ -1,6 +1,10 @@
 <script setup>
 import { ref, onMounted } from 'vue'
+import { isOperatorNotFoundError } from '../composables/useOperatorProfileGuard'
+import OperatorProfileMissingAlert from '../components/OperatorProfileMissingAlert.vue'
 import { toast } from 'vue-sonner'
+
+const missingOperatorProfile = ref(false)
 import {
   Image as ImageIcon,
   Plus,
@@ -63,6 +67,12 @@ async function fetchMyBanners() {
     }
     banners.value = data
   } catch (err) {
+    if (isOperatorNotFoundError(err)) {
+      missingOperatorProfile.value = true
+      loadError.value = 'Tài khoản chưa có hồ sơ Nhà xe.'
+      banners.value = []
+      return
+    }
     const status = err?.response?.status
     if (status === 401 || status === 403) {
       loadError.value = 'Truy cập bị từ chối: Vui lòng đăng nhập với tư cách Đối Tác Nhà Xe (OPERATOR).'
@@ -199,6 +209,7 @@ function formatDate(isoStr) {
 
 <template>
   <div class="space-y-6">
+    <OperatorProfileMissingAlert v-if="missingOperatorProfile" />
     <!-- Header -->
     <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
       <div>
@@ -333,6 +344,7 @@ function formatDate(isoStr) {
                 <TableCell class="py-3">
                   <a
                     :href="b.targetUrl"
+                    :title="b.targetUrl"
                     target="_blank"
                     rel="noopener noreferrer"
                     class="inline-flex items-center gap-1 text-[12px] font-mono text-primary hover:underline max-w-[220px] truncate"
