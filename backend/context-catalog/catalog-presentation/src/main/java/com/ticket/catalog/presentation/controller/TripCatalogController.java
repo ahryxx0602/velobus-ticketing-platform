@@ -5,6 +5,7 @@ import com.ticket.catalog.application.dto.SeatDto;
 import com.ticket.catalog.application.dto.StationDto;
 import com.ticket.catalog.application.dto.TripDto;
 import com.ticket.catalog.application.usecase.GetStationsUseCase;
+import com.ticket.catalog.application.usecase.GetTripByIdUseCase;
 import com.ticket.catalog.application.usecase.GetTripSeatsUseCase;
 import com.ticket.catalog.application.usecase.SearchTripsUseCase;
 import com.ticket.shared.dto.ApiResponse;
@@ -24,6 +25,7 @@ public class TripCatalogController {
     private final SearchTripsUseCase searchTripsUseCase;
     private final GetStationsUseCase getStationsUseCase;
     private final GetTripSeatsUseCase getTripSeatsUseCase;
+    private final GetTripByIdUseCase getTripByIdUseCase;
 
     @GetMapping("/trips")
     public ResponseEntity<ApiResponse<List<TripDto>>> searchTrips(
@@ -44,6 +46,12 @@ public class TripCatalogController {
     public ResponseEntity<ApiResponse<List<StationDto>>> getStations() {
         List<StationDto> result = getStationsUseCase.execute();
         return ResponseEntity.ok(ApiResponse.ok("Stations retrieved successfully", result));
+    }
+
+    @GetMapping("/trips/{id}")
+    public ResponseEntity<ApiResponse<TripDto>> getTripById(@PathVariable Long id) {
+        TripDto result = getTripByIdUseCase.executeGetTrip(id);
+        return ResponseEntity.ok(ApiResponse.ok("Trip retrieved successfully", result));
     }
 
     @GetMapping("/trips/{id}/seats")

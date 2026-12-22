@@ -46,6 +46,8 @@ public class StationRepositoryImpl implements StationRepository {
         entity.setCode(station.getCode());
         entity.setName(station.getName());
         entity.setCity(station.getCity());
+        entity.setLatitude(station.getLatitude());
+        entity.setLongitude(station.getLongitude());
         StationJpaEntity saved = jpaRepository.save(entity);
         return toDomain(saved);
     }
@@ -62,6 +64,8 @@ public class StationRepositoryImpl implements StationRepository {
                 .code(entity.getCode())
                 .name(entity.getName())
                 .city(entity.getCity())
+                .latitude(entity.getLatitude())
+                .longitude(entity.getLongitude())
                 .build();
     }
 }

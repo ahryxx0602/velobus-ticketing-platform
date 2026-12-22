@@ -70,6 +70,7 @@ public class DatabaseSchemaMigrationConfig {
                     applyV5CreateAdminAuditLogsIfAbsent(conn);
                     applyV6CreateSpringBatchAndReconciliationIfAbsent(conn);
                     applyV7AddReconciliationFencingAndPaymentTimeIndexIfAbsent(conn);
+                    applyV8AddStationCoordinatesIfAbsent(conn);
                 } finally {
                     if (mysqlAdvisoryLockAcquired) {
                         releaseMySqlAdvisoryLock(conn);
@@ -486,6 +487,24 @@ public class DatabaseSchemaMigrationConfig {
                 }
             }
             return indexes;
+        }
+
+        private void applyV8AddStationCoordinatesIfAbsent(Connection conn) throws Exception {
+            if (isVersionApplied(conn, "V8")) {
+                return;
+            }
+            if (!tableExists(conn, "stations")) {
+                return;
+            }
+            try (Statement stmt = conn.createStatement()) {
+                if (!columnExists(conn, "stations", "latitude")) {
+                    stmt.execute("ALTER TABLE stations ADD COLUMN latitude DECIMAL(10,7) NULL");
+                }
+                if (!columnExists(conn, "stations", "longitude")) {
+                    stmt.execute("ALTER TABLE stations ADD COLUMN longitude DECIMAL(10,7) NULL");
+                }
+            }
+            recordVersion(conn, "V8", "Add latitude and longitude coordinates to stations", "v8-stations-coordinates");
         }
 
         private boolean isVersionApplied(Connection conn, String version) throws Exception {

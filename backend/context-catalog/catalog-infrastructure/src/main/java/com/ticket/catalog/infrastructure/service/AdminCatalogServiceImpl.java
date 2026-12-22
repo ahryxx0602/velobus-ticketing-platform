@@ -60,9 +60,12 @@ public class AdminCatalogServiceImpl implements
                 .code(normalizedCode)
                 .name(command.getName().trim())
                 .city(command.getCity().trim())
+                .latitude(command.getLatitude())
+                .longitude(command.getLongitude())
                 .build();
 
         Station saved = stationRepository.save(station);
+        triggerPostCommitCacheEviction();
         log.info("[ADMIN CATALOG] Created station: {} ({})", saved.getCode(), saved.getName());
         return toStationDto(saved);
     }
@@ -82,6 +85,8 @@ public class AdminCatalogServiceImpl implements
         existing.setCode(normalizedCode);
         existing.setName(command.getName().trim());
         existing.setCity(command.getCity().trim());
+        existing.setLatitude(command.getLatitude());
+        existing.setLongitude(command.getLongitude());
 
         Station saved = stationRepository.save(existing);
         triggerPostCommitCacheEviction();
@@ -233,6 +238,8 @@ public class AdminCatalogServiceImpl implements
                 .code(s.getCode())
                 .name(s.getName())
                 .city(s.getCity())
+                .latitude(s.getLatitude())
+                .longitude(s.getLongitude())
                 .build();
     }
 
@@ -243,9 +250,13 @@ public class AdminCatalogServiceImpl implements
                 .departureStationCode(t.getDepartureStation().getCode())
                 .departureStationName(t.getDepartureStation().getName())
                 .departureCity(t.getDepartureStation().getCity())
+                .departureLatitude(t.getDepartureStation().getLatitude())
+                .departureLongitude(t.getDepartureStation().getLongitude())
                 .arrivalStationCode(t.getArrivalStation().getCode())
                 .arrivalStationName(t.getArrivalStation().getName())
                 .arrivalCity(t.getArrivalStation().getCity())
+                .arrivalLatitude(t.getArrivalStation().getLatitude())
+                .arrivalLongitude(t.getArrivalStation().getLongitude())
                 .departureTime(t.getDepartureTime())
                 .arrivalTime(t.getArrivalTime())
                 .transportType(t.getTransportType().name())

@@ -25,7 +25,7 @@ public class TripRedisCacheService {
 
     private final StringRedisTemplate redisTemplate;
     private final ObjectMapper objectMapper;
-    private static final String CACHE_PREFIX = "trip:search:";
+    private static final String CACHE_PREFIX = "trip:search:v2:";
 
     public List<TripDto> getCachedSearch(String cacheKey) {
         try {
