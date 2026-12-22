@@ -3,13 +3,17 @@ package com.ticket.batch.reconciliation;
 import com.ticket.shared.annotation.AdminAuditable;
 import com.ticket.shared.dto.PageResponse;
 import com.ticket.shared.exception.BusinessException;
+import com.ticket.shared.exception.ConflictException;
 import com.ticket.shared.exception.EntityNotFoundException;
-import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.batch.core.Job;
+import org.springframework.batch.core.JobExecution;
 import org.springframework.batch.core.JobParameters;
 import org.springframework.batch.core.JobParametersBuilder;
+import org.springframework.batch.core.explore.JobExplorer;
 import org.springframework.batch.core.launch.JobLauncher;
+import org.springframework.batch.core.repository.JobExecutionAlreadyRunningException;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.domain.Page;
@@ -27,26 +31,50 @@ import java.nio.file.Path;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Locale;
+import java.util.Set;
 import java.util.UUID;
 
 @Slf4j
 @Service
-@RequiredArgsConstructor
 public class ReconciliationJobService {
 
     private static final long MAX_CSV_SIZE_BYTES = 10L * 1024L * 1024L;
+    private static final long DISPATCH_LEASE_SECONDS = 30L;
 
     private final SpringDataReconciliationRunRepository runRepository;
     private final SpringDataReconciliationDiscrepancyRepository discrepancyRepository;
     private final JobLauncher jobLauncher;
-    @Qualifier(VnpayReconciliationJobConfig.JOB_NAME)
     private final Job vnpayReconciliationJob;
+    private final JobExplorer jobExplorer;
 
     @Value("${app.reconciliation.storage-dir:/tmp/velobus-reconciliation}")
     private String storageDir;
+
+    public ReconciliationJobService(
+            SpringDataReconciliationRunRepository runRepository,
+            SpringDataReconciliationDiscrepancyRepository discrepancyRepository,
+            JobLauncher jobLauncher,
+            @Qualifier(VnpayReconciliationJobConfig.JOB_NAME) Job vnpayReconciliationJob) {
+        this(runRepository, discrepancyRepository, jobLauncher, vnpayReconciliationJob, null);
+    }
+
+    @Autowired
+    public ReconciliationJobService(
+            SpringDataReconciliationRunRepository runRepository,
+            SpringDataReconciliationDiscrepancyRepository discrepancyRepository,
+            @Qualifier(VnpayReconciliationJobConfig.ASYNC_JOB_LAUNCHER) JobLauncher jobLauncher,
+            @Qualifier(VnpayReconciliationJobConfig.JOB_NAME) Job vnpayReconciliationJob,
+            JobExplorer jobExplorer) {
+        this.runRepository = runRepository;
+        this.discrepancyRepository = discrepancyRepository;
+        this.jobLauncher = jobLauncher;
+        this.vnpayReconciliationJob = vnpayReconciliationJob;
+        this.jobExplorer = jobExplorer;
+    }
 
     @AdminAuditable(action = "VNPAY_RECONCILIATION_START", resourceType = "RECONCILIATION", resourceIdSpel = "#result?.id")
     public ReconciliationRunDto submitReconciliationCsv(MultipartFile file, LocalDate statementDate, String triggeredBy) {
@@ -81,6 +109,8 @@ public class ReconciliationJobService {
         }
 
         Path targetPath = storeCsvSafely(bytes);
+        String dispatchOwner = UUID.randomUUID().toString();
+        LocalDateTime leaseUntil = LocalDateTime.now().plusSeconds(DISPATCH_LEASE_SECONDS);
         ReconciliationRunJpaEntity run = runRepository.save(ReconciliationRunJpaEntity.builder()
                 .statementDate(statementDate)
                 .fileName(originalName)
@@ -88,9 +118,11 @@ public class ReconciliationJobService {
                 .storagePath(targetPath.toAbsolutePath().toString())
                 .triggeredBy(triggeredBy != null && !triggeredBy.isBlank() ? triggeredBy : "ADMIN")
                 .status("QUEUED")
+                .dispatchOwner(dispatchOwner)
+                .dispatchLeaseUntil(leaseUntil)
                 .build());
 
-        launchJobAsync(run);
+        launchJobWithFencing(run, dispatchOwner);
         return toDto(run);
     }
 
@@ -118,47 +150,78 @@ public class ReconciliationJobService {
 
     @AdminAuditable(action = "VNPAY_RECONCILIATION_RESTART", resourceType = "RECONCILIATION", resourceIdSpel = "#runId")
     public ReconciliationRunDto restartFailedRun(Long runId) {
-        ReconciliationRunJpaEntity run = runRepository.findById(runId)
+        ReconciliationRunJpaEntity existing = runRepository.findById(runId)
                 .orElseThrow(() -> new EntityNotFoundException("ReconciliationRun", runId));
-        if (!"FAILED".equalsIgnoreCase(run.getStatus())) {
-            throw new BusinessException("INVALID_RECONCILIATION_STATUS",
-                    "Chỉ có thể khởi chạy lại đợt đối soát đang ở trạng thái FAILED");
+        if (!"FAILED".equalsIgnoreCase(existing.getStatus())) {
+            throw new ConflictException("RECONCILIATION_RESTART_CONFLICT",
+                    "Đợt đối soát #" + runId + " đang ở trạng thái " + existing.getStatus() + ", không thể khởi chạy lại");
         }
-        Path csvPath = Path.of(run.getStoragePath());
+        Path csvPath = Path.of(existing.getStoragePath());
         if (!Files.exists(csvPath)) {
             throw new BusinessException("RECONCILIATION_FILE_MISSING",
                     "Không tìm thấy tệp CSV lưu trữ để khởi chạy lại từ checkpoint");
         }
 
-        run.setStatus("QUEUED");
-        run.setErrorMessage(null);
-        runRepository.save(run);
+        String dispatchOwner = UUID.randomUUID().toString();
+        LocalDateTime leaseUntil = LocalDateTime.now().plusSeconds(DISPATCH_LEASE_SECONDS);
+        int claimed = runRepository.claimFailedRunForRestart(runId, dispatchOwner, leaseUntil);
+        if (claimed == 0) {
+            throw new ConflictException("RECONCILIATION_RESTART_CONFLICT",
+                    "Đợt đối soát #" + runId + " đã được một yêu cầu khác tiếp nhận xử lý");
+        }
 
-        launchJobAsync(run);
-        return toDto(run);
+        ReconciliationRunJpaEntity claimedRun = runRepository.findById(runId)
+                .orElseThrow(() -> new EntityNotFoundException("ReconciliationRun", runId));
+        launchJobWithFencing(claimedRun, dispatchOwner);
+        return toDto(claimedRun);
     }
 
-    protected void launchJobAsync(ReconciliationRunJpaEntity run) {
+    public boolean recoverStaleQueuedRun(Long runId) {
+        ReconciliationRunJpaEntity run = runRepository.findById(runId).orElse(null);
+        if (run == null || !"QUEUED".equalsIgnoreCase(run.getStatus())) {
+            return false;
+        }
+        LocalDateTime now = LocalDateTime.now();
+        if (run.getDispatchOwner() == null || run.getDispatchLeaseUntil() == null
+                || !run.getDispatchLeaseUntil().isBefore(now)) {
+            return false;
+        }
+        if (jobExplorer != null) {
+            Set<JobExecution> running = jobExplorer.findRunningJobExecutions(VnpayReconciliationJobConfig.JOB_NAME);
+            boolean hasRunningForRunId = running.stream()
+                    .anyMatch(exec -> runId.equals(exec.getJobParameters().getLong("runId")));
+            if (hasRunningForRunId) {
+                return false;
+            }
+        }
+        int recovered = runRepository.recoverExpiredQueuedRun(
+                runId, run.getDispatchOwner(), now, "Dispatch lease expired before execution");
+        return recovered == 1;
+    }
+
+    protected void launchJobWithFencing(ReconciliationRunJpaEntity run, String dispatchOwner) {
         JobParameters params = new JobParametersBuilder()
-                .addLong("runId", run.getId())
-                .addString("statementDate", run.getStatementDate().toString())
-                .addString("csvPath", run.getStoragePath())
-                .addString("fileChecksumSha256", run.getFileChecksumSha256())
+                .addLong("runId", run.getId(), true)
+                .addString("statementDate", run.getStatementDate().toString(), true)
+                .addString("csvPath", run.getStoragePath(), true)
+                .addString("fileChecksumSha256", run.getFileChecksumSha256(), true)
+                .addString("dispatchOwner", dispatchOwner, false)
                 .toJobParameters();
 
-        Thread.ofVirtual().name("vnpay-reconcile-" + run.getId()).start(() -> {
-            try {
-                jobLauncher.run(vnpayReconciliationJob, params);
-            } catch (Exception ex) {
-                log.error("[VNPAY-BATCH] Async job launch failed for runId={}: {}", run.getId(), ex.getMessage(), ex);
-                runRepository.findById(run.getId()).ifPresent(r -> {
-                    r.setStatus("FAILED");
-                    String msg = ex.getMessage();
-                    r.setErrorMessage(msg != null && msg.length() > 500 ? msg.substring(0, 500) : msg);
-                    runRepository.save(r);
-                });
-            }
-        });
+        try {
+            jobLauncher.run(vnpayReconciliationJob, params);
+        } catch (JobExecutionAlreadyRunningException ex) {
+            log.warn("[VNPAY-BATCH] JobExecution already running for runId={}: {}", run.getId(), ex.getMessage());
+            throw new ConflictException("RECONCILIATION_ALREADY_RUNNING",
+                    "Đợt đối soát #" + run.getId() + " đang có một JobExecution hoạt động");
+        } catch (Exception ex) {
+            log.error("[VNPAY-BATCH] Job launch failed for runId={}: {}", run.getId(), ex.getMessage(), ex);
+            String msg = ex.getMessage();
+            String safeMsg = msg != null && msg.length() > 500 ? msg.substring(0, 500) : msg;
+            runRepository.markFailedIfQueuedByOwner(run.getId(), dispatchOwner, safeMsg);
+            throw new BusinessException("RECONCILIATION_LAUNCH_FAILED",
+                    "Không thể khởi chạy đợt đối soát #" + run.getId() + ": " + safeMsg);
+        }
     }
 
     private Path storeCsvSafely(byte[] bytes) {
@@ -210,6 +273,12 @@ public class ReconciliationJobService {
     }
 
     private ReconciliationRunDto toDto(ReconciliationRunJpaEntity e) {
+        int missingInStatement = e.getId() != null
+                ? discrepancyRepository.countByRunIdAndDiscrepancyType(e.getId(), "MISSING_AT_VNPAY")
+                : 0;
+        int missingInSystem = e.getId() != null
+                ? discrepancyRepository.countByRunIdAndDiscrepancyType(e.getId(), "MISSING_IN_SYSTEM")
+                : 0;
         return new ReconciliationRunDto(
                 e.getId(),
                 e.getStatementDate(),
@@ -225,7 +294,9 @@ public class ReconciliationJobService {
                 e.getErrorMessage(),
                 e.getStartedAt(),
                 e.getCompletedAt(),
-                e.getCreatedAt()
+                e.getCreatedAt(),
+                missingInStatement,
+                missingInSystem
         );
     }
 
@@ -244,8 +315,32 @@ public class ReconciliationJobService {
             String errorMessage,
             java.time.LocalDateTime startedAt,
             java.time.LocalDateTime completedAt,
-            java.time.LocalDateTime createdAt
-    ) {}
+            java.time.LocalDateTime createdAt,
+            int missingInStatementCount,
+            int missingInSystemCount
+    ) {
+        public ReconciliationRunDto(
+                Long id,
+                LocalDate statementDate,
+                String fileName,
+                String fileChecksumSha256,
+                String triggeredBy,
+                Long batchJobExecutionId,
+                String status,
+                int totalRows,
+                int matchedCount,
+                int discrepancyCount,
+                int skippedCount,
+                String errorMessage,
+                java.time.LocalDateTime startedAt,
+                java.time.LocalDateTime completedAt,
+                java.time.LocalDateTime createdAt
+        ) {
+            this(id, statementDate, fileName, fileChecksumSha256, triggeredBy, batchJobExecutionId, status,
+                    totalRows, matchedCount, discrepancyCount, skippedCount, errorMessage,
+                    startedAt, completedAt, createdAt, 0, 0);
+        }
+    }
 
     public record ReconciliationRunDetailDto(
             ReconciliationRunDto run,
