@@ -1,8 +1,9 @@
 name: Dependabot Auto-Merge (Patch Only)
 
 on:
-  pull_request_target:
-    types: [opened, synchronize, reopened, ready_for_review]
+  schedule:
+    - cron: '0 2 * * *'
+  workflow_dispatch:
 
 permissions:
   contents: write
@@ -12,34 +13,24 @@ jobs:
   auto-merge-patch:
     name: Auto-Merge Safe Patch Updates
     runs-on: ubuntu-latest
-    if: >-
-      github.actor == 'dependabot[bot]' &&
-      github.event.pull_request.user.login == 'dependabot[bot]' &&
-      github.event.pull_request.base.ref == 'main'
 
     steps:
-      - name: Fetch Dependabot Metadata
-        id: metadata
-        uses: dependabot/fetch-metadata@08eff52bf64351f401fb50d4972fa95b9f2c2d1b # v2.4.0
-        with:
-          github-token: "${{ secrets.GITHUB_TOKEN }}"
-
-      - name: Inspect Update Scope
-        env:
-          PACKAGE_ECOSYSTEM: ${{ steps.metadata.outputs.package-ecosystem }}
-          UPDATE_TYPE: ${{ steps.metadata.outputs.update-type }}
-          DEPENDENCY_NAMES: ${{ steps.metadata.outputs.dependency-names }}
-        run: |
-          echo "Ecosystem: ${PACKAGE_ECOSYSTEM}"
-          echo "Update type: ${UPDATE_TYPE}"
-          echo "Dependencies: ${DEPENDENCY_NAMES}"
-
-      - name: Enable Auto-Merge for Maven & NPM Patch Updates
-        if: >-
-          steps.metadata.outputs.update-type == 'version-update:semver-patch' &&
-          (steps.metadata.outputs.package-ecosystem == 'maven' ||
-           steps.metadata.outputs.package-ecosystem == 'npm_and_yarn')
+      - name: Enable Auto-Merge for Dependabot Patch PRs
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          PR_URL: ${{ github.event.pull_request.html_url }}
-        run: gh pr merge --auto --squash "$PR_URL"
+          REPO: ${{ github.repository }}
+        run: |
+          gh pr list --repo "$REPO" --base main --state open --author "app/dependabot" \
+            --json number,url,headRefName,autoMergeRequest \
+            --jq '.[] | select(.autoMergeRequest == null) | "\(.number)\t\(.headRefName)\t\(.url)"' \
+          | while IFS=$'\t' read -r pr_num head_ref pr_url; do
+              case "$head_ref" in
+                dependabot/maven/backend/backend-patch-updates-*|dependabot/npm_and_yarn/frontend/frontend-patch-updates-*)
+                  echo "Enabling auto-merge (squash) for Dependabot patch PR #${pr_num} (${head_ref})"
+                  gh pr merge --auto --squash "$pr_url"
+                  ;;
+                *)
+                  echo "Skipping non-patch Dependabot PR #${pr_num} (${head_ref})"
+                  ;;
+              esac
+            done
