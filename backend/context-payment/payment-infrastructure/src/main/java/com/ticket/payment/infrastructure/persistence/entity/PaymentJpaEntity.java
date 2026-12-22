@@ -12,6 +12,7 @@ import java.time.LocalDateTime;
 @Entity
 @Table(name = "payments", indexes = {
         @Index(name = "idx_pay_status_created", columnList = "status, created_at"),
+        @Index(name = "idx_pay_method_status_paytime", columnList = "payment_method, status, payment_time"),
         @Index(name = "idx_pay_booking", columnList = "booking_id"),
         @Index(name = "idx_pay_ref", columnList = "payment_reference")
 })

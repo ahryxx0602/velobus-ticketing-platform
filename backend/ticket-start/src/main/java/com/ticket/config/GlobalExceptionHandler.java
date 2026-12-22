@@ -2,6 +2,7 @@ package com.ticket.config;
 
 import com.ticket.shared.dto.ApiResponse;
 import com.ticket.shared.exception.BusinessException;
+import com.ticket.shared.exception.ConflictException;
 import com.ticket.shared.exception.EntityNotFoundException;
 import com.ticket.shared.exception.ForbiddenException;
 import lombok.extern.slf4j.Slf4j;
@@ -80,6 +81,13 @@ public class GlobalExceptionHandler {
         log.warn("Access denied: {}", ex.getMessage());
         return ResponseEntity.status(HttpStatus.FORBIDDEN)
                 .body(ApiResponse.error("ACCESS_DENIED", "You do not have permission to perform this action"));
+    }
+
+    @ExceptionHandler(ConflictException.class)
+    public ResponseEntity<ApiResponse<Void>> handleConflict(ConflictException ex) {
+        log.warn("Resource conflict: [{}] {}", ex.getCode(), ex.getMessage());
+        return ResponseEntity.status(HttpStatus.CONFLICT)
+                .body(ApiResponse.error(ex.getCode(), ex.getMessage()));
     }
 
     @ExceptionHandler(ObjectOptimisticLockingFailureException.class)
