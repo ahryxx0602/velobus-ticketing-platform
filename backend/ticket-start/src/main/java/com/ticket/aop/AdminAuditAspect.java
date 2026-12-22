@@ -49,7 +49,18 @@ public class AdminAuditAspect {
     private static final int MAX_STRING_VALUE_LENGTH = 500;
     private static final Set<String> SENSITIVE_KEY_FRAGMENTS = Set.of(
             "password", "newpassword", "oldpassword", "secret", "token", "jwt",
-            "credential", "accountnumber", "card", "cvv", "signature", "apikey", "privatekey"
+            "credential", "accountnumber", "accountholder", "bankname", "card", "cvv",
+            "signature", "apikey", "privatekey", "email", "phone", "mobile",
+            "fullname", "firstname", "lastname", "address", "taxcode", "idcard",
+            "citizenid", "passport", "iban", "swift", "pin", "otp", "note"
+    );
+    private static final Set<String> SAFE_DTO_ALLOWLIST_KEYS = Set.of(
+            "id", "userid", "bookingid", "paymentid", "tripid", "stationid",
+            "operatorid", "withdrawalid", "bannerid", "roleid", "runid",
+            "status", "action", "type", "rolecode", "baserole", "permissions",
+            "page", "size", "enabled", "active", "locked", "commissionrate",
+            "globalcommissionrate", "amount", "statementdate", "filename",
+            "filechecksumsha256", "reason", "code", "position", "priority"
     );
 
     private final AdminAuditLogWriter auditLogWriter;
@@ -196,26 +207,34 @@ public class AdminAuditAspect {
             Map<String, Object> sanitized = new LinkedHashMap<>();
             for (Map.Entry<?, ?> entry : map.entrySet()) {
                 String key = String.valueOf(entry.getKey());
-                sanitized.put(key, isSensitiveKey(key) ? "[REDACTED]" : sanitizeValue(entry.getValue(), depth + 1));
+                sanitized.put(key, isRedactedDtoKey(key) ? "[REDACTED]" : sanitizeValue(entry.getValue(), depth + 1));
             }
             return sanitized;
         }
         if (value instanceof Collection<?> col) {
             return col.stream().limit(20).map(item -> sanitizeValue(item, depth + 1)).toList();
         }
-        // Plain DTO / POJO -> convert shallowly via declared fields or Jackson map
+        // Plain DTO / POJO -> allowlist-first fail-closed sanitization
         try {
             @SuppressWarnings("unchecked")
             Map<String, Object> rawMap = objectMapper.convertValue(value, LinkedHashMap.class);
             Map<String, Object> sanitized = new LinkedHashMap<>();
             for (Map.Entry<String, Object> entry : rawMap.entrySet()) {
                 String key = entry.getKey();
-                sanitized.put(key, isSensitiveKey(key) ? "[REDACTED]" : sanitizeValue(entry.getValue(), depth + 1));
+                sanitized.put(key, isRedactedDtoKey(key) ? "[REDACTED]" : sanitizeValue(entry.getValue(), depth + 1));
             }
             return sanitized;
         } catch (Exception ex) {
             return value.getClass().getSimpleName();
         }
+    }
+
+    private boolean isRedactedDtoKey(String key) {
+        if (key == null || isSensitiveKey(key)) {
+            return true;
+        }
+        String normalized = key.toLowerCase(Locale.ROOT).replace("_", "").replace("-", "");
+        return !SAFE_DTO_ALLOWLIST_KEYS.contains(normalized);
     }
 
     private boolean isSensitiveKey(String key) {
@@ -240,7 +259,22 @@ public class AdminAuditAspect {
         if (roles.isBlank()) {
             roles = "AUTHENTICATED";
         }
-        return new ActorInfo(truncate(username, 100), null, truncate(roles, 255));
+        Long userId = extractUserId(auth);
+        return new ActorInfo(truncate(username, 100), userId, truncate(roles, 255));
+    }
+
+    private Long extractUserId(Authentication auth) {
+        Object details = auth.getDetails();
+        if (details instanceof Map<?, ?> detailsMap && detailsMap.get("userId") instanceof Number n) {
+            return n.longValue();
+        }
+        if (details instanceof Number n) {
+            return n.longValue();
+        }
+        if (auth.getPrincipal() instanceof Number n) {
+            return n.longValue();
+        }
+        return null;
     }
 
     private HttpInfo resolveHttpInfo() {
