@@ -36,6 +36,7 @@ public class PartnerAdminServiceImpl implements PartnerAdminService {
 
     @Override
     @Transactional
+    @com.ticket.shared.annotation.AdminAuditable(action = "OPERATOR_CREATE", resourceType = "OPERATOR", resourceIdSpel = "#result?.id")
     public OperatorResponse createOperatorByAdmin(RegisterOperatorCommand cmd, Long adminId) {
         if (cmd == null) {
             throw new BusinessException("INVALID_OPERATOR_DATA", "Operator data is required");
@@ -115,6 +116,7 @@ public class PartnerAdminServiceImpl implements PartnerAdminService {
 
     @Override
     @Transactional
+    @com.ticket.shared.annotation.AdminAuditable(action = "OPERATOR_UPDATE", resourceType = "OPERATOR", resourceIdSpel = "#operatorId")
     public OperatorResponse updateOperatorByAdmin(Long operatorId, RegisterOperatorCommand cmd, Long adminId) {
         BusOperator operator = operatorRepository.findById(operatorId)
                 .orElseThrow(() -> new BusinessException("OPERATOR_NOT_FOUND", "Operator not found: " + operatorId));
@@ -143,6 +145,7 @@ public class PartnerAdminServiceImpl implements PartnerAdminService {
 
     @Override
     @Transactional
+    @com.ticket.shared.annotation.AdminAuditable(action = "OPERATOR_DELETE", resourceType = "OPERATOR", resourceIdSpel = "#operatorId")
     public void deleteOperatorByAdmin(Long operatorId, Long adminId) {
         BusOperator operator = operatorRepository.findById(operatorId)
                 .orElseThrow(() -> new BusinessException("OPERATOR_NOT_FOUND", "Operator not found: " + operatorId));
@@ -157,6 +160,7 @@ public class PartnerAdminServiceImpl implements PartnerAdminService {
 
     @Override
     @Transactional
+    @com.ticket.shared.annotation.AdminAuditable(action = "OPERATOR_APPROVE", resourceType = "OPERATOR", resourceIdSpel = "#operatorId")
     public OperatorResponse approveOperator(Long operatorId, Long adminId) {
         BusOperator operator = operatorRepository.findById(operatorId)
                 .orElseThrow(() -> new BusinessException("OPERATOR_NOT_FOUND", "Operator not found: " + operatorId));
@@ -173,6 +177,7 @@ public class PartnerAdminServiceImpl implements PartnerAdminService {
 
     @Override
     @Transactional
+    @com.ticket.shared.annotation.AdminAuditable(action = "OPERATOR_REJECT", resourceType = "OPERATOR", resourceIdSpel = "#operatorId")
     public OperatorResponse rejectOperator(Long operatorId, String reason, Long adminId) {
         BusOperator operator = operatorRepository.findById(operatorId)
                 .orElseThrow(() -> new BusinessException("OPERATOR_NOT_FOUND", "Operator not found: " + operatorId));
@@ -185,6 +190,7 @@ public class PartnerAdminServiceImpl implements PartnerAdminService {
 
     @Override
     @Transactional
+    @com.ticket.shared.annotation.AdminAuditable(action = "OPERATOR_SUSPEND", resourceType = "OPERATOR", resourceIdSpel = "#operatorId")
     public OperatorResponse suspendOperator(Long operatorId, String reason, Long adminId) {
         BusOperator operator = operatorRepository.findById(operatorId)
                 .orElseThrow(() -> new BusinessException("OPERATOR_NOT_FOUND", "Operator not found: " + operatorId));
@@ -197,6 +203,7 @@ public class PartnerAdminServiceImpl implements PartnerAdminService {
 
     @Override
     @Transactional
+    @com.ticket.shared.annotation.AdminAuditable(action = "OPERATOR_COMMISSION_UPDATE", resourceType = "OPERATOR", resourceIdSpel = "#operatorId")
     public OperatorResponse updateCommissionRate(Long operatorId, BigDecimal rate) {
         BusOperator operator = operatorRepository.findById(operatorId)
                 .orElseThrow(() -> new BusinessException("OPERATOR_NOT_FOUND", "Operator not found: " + operatorId));
@@ -209,6 +216,7 @@ public class PartnerAdminServiceImpl implements PartnerAdminService {
 
     @Override
     @Transactional
+    @com.ticket.shared.annotation.AdminAuditable(action = "GLOBAL_COMMISSION_UPDATE", resourceType = "SETTINGS", resourceIdSpel = "'COMMISSION_RATE_DEFAULT'")
     public void updateGlobalCommissionRate(BigDecimal rate) {
         if (rate == null || rate.compareTo(BigDecimal.ZERO) < 0 || rate.compareTo(BigDecimal.valueOf(100)) > 0) {
             throw new BusinessException("INVALID_COMMISSION_RATE", "Global commission rate must be between 0% and 100%");
@@ -224,6 +232,7 @@ public class PartnerAdminServiceImpl implements PartnerAdminService {
 
     @Override
     @Transactional
+    @com.ticket.shared.annotation.AdminAuditable(action = "SYSTEM_SETTINGS_UPDATE", resourceType = "SETTINGS", resourceIdSpel = "'GLOBAL_SETTINGS'")
     public void updateSystemSettings(Map<String, String> settings) {
         if (settings == null || settings.isEmpty()) {
             return;
@@ -260,6 +269,7 @@ public class PartnerAdminServiceImpl implements PartnerAdminService {
 
     @Override
     @Transactional
+    @com.ticket.shared.annotation.AdminAuditable(action = "WITHDRAWAL_APPROVE", resourceType = "WITHDRAWAL", resourceIdSpel = "#withdrawalId")
     public WithdrawalResponse approveWithdrawal(Long withdrawalId, Long adminId, String note) {
         // BE-HIGH-01: Acquire pessimistic locks on both withdrawal request and operator wallet
         WithdrawalRequest request = withdrawalRepository.findByIdForUpdate(withdrawalId)
@@ -292,6 +302,7 @@ public class PartnerAdminServiceImpl implements PartnerAdminService {
 
     @Override
     @Transactional
+    @com.ticket.shared.annotation.AdminAuditable(action = "WITHDRAWAL_REJECT", resourceType = "WITHDRAWAL", resourceIdSpel = "#withdrawalId")
     public WithdrawalResponse rejectWithdrawal(Long withdrawalId, Long adminId, String reason) {
         // BE-HIGH-01: Acquire pessimistic locks on both withdrawal request and operator wallet
         WithdrawalRequest request = withdrawalRepository.findByIdForUpdate(withdrawalId)
@@ -324,6 +335,7 @@ public class PartnerAdminServiceImpl implements PartnerAdminService {
 
     @Override
     @Transactional
+    @com.ticket.shared.annotation.AdminAuditable(action = "BANNER_APPROVE", resourceType = "BANNER", resourceIdSpel = "#bannerId")
     public BannerResponse approveBanner(Long bannerId, Long adminId) {
         Banner banner = bannerRepository.findById(bannerId)
                 .orElseThrow(() -> new BusinessException("BANNER_NOT_FOUND", "Banner not found: " + bannerId));
@@ -336,6 +348,7 @@ public class PartnerAdminServiceImpl implements PartnerAdminService {
 
     @Override
     @Transactional
+    @com.ticket.shared.annotation.AdminAuditable(action = "BANNER_REJECT", resourceType = "BANNER", resourceIdSpel = "#bannerId")
     public BannerResponse rejectBanner(Long bannerId, String reason, Long adminId) {
         Banner banner = bannerRepository.findById(bannerId)
                 .orElseThrow(() -> new BusinessException("BANNER_NOT_FOUND", "Banner not found: " + bannerId));
@@ -348,6 +361,7 @@ public class PartnerAdminServiceImpl implements PartnerAdminService {
 
     @Override
     @Transactional
+    @com.ticket.shared.annotation.AdminAuditable(action = "BANNER_CREATE", resourceType = "BANNER", resourceIdSpel = "#result?.id")
     public BannerResponse createPlatformBanner(BannerCommand cmd, Long adminId) {
         Banner banner = Banner.builder()
                 .operatorId(null) // platform banner
@@ -369,6 +383,7 @@ public class PartnerAdminServiceImpl implements PartnerAdminService {
 
     @Override
     @Transactional
+    @com.ticket.shared.annotation.AdminAuditable(action = "BANNER_UPDATE", resourceType = "BANNER", resourceIdSpel = "#bannerId")
     public BannerResponse updateBannerByAdmin(Long bannerId, BannerCommand cmd, Long adminId) {
         Banner banner = bannerRepository.findById(bannerId)
                 .orElseThrow(() -> new BusinessException("BANNER_NOT_FOUND", "Banner not found: " + bannerId));
@@ -403,6 +418,7 @@ public class PartnerAdminServiceImpl implements PartnerAdminService {
 
     @Override
     @Transactional
+    @com.ticket.shared.annotation.AdminAuditable(action = "BANNER_DELETE", resourceType = "BANNER", resourceIdSpel = "#bannerId")
     public void deleteBannerByAdmin(Long bannerId, Long adminId) {
         Banner banner = bannerRepository.findById(bannerId)
                 .orElseThrow(() -> new BusinessException("BANNER_NOT_FOUND", "Banner not found: " + bannerId));

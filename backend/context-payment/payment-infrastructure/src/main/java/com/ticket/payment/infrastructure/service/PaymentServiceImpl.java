@@ -131,6 +131,7 @@ public class PaymentServiceImpl implements CreatePaymentUseCase, HandlePaymentCa
 
     @Override
     @Transactional
+    @com.ticket.shared.annotation.MonitorPerformance(metricName = "velobus.payment.vnpay_callback", slowThresholdMs = 500)
     public VnPayIpnResponse execute(VnPayCallbackDto callbackDto) {
         Map<String, String> allParams = callbackDto.getAllParams();
         if (allParams == null || allParams.isEmpty()) {

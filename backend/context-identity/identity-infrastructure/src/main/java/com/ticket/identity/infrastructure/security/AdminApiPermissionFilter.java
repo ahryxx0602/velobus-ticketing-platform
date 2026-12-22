@@ -88,6 +88,10 @@ public class AdminApiPermissionFilter extends OncePerRequestFilter {
     private static final List<EndpointRule> ENDPOINT_RULES = List.of(
             // 1. MODULE 1: DASHBOARD & PAYMENTS
             new EndpointRule(Set.of("GET"), "/api/v1/admin/payments/reports", List.of("PAYMENT_REPORT_VIEW")),
+            new EndpointRule(Set.of("POST"), "/api/v1/admin/payments/reconciliation-jobs", List.of("PAYMENT_RECONCILE_RESOLVE")),
+            new EndpointRule(Set.of("POST"), "/api/v1/admin/payments/reconciliation-jobs/*/restart", List.of("PAYMENT_RECONCILE_RESOLVE")),
+            new EndpointRule(Set.of("GET"), "/api/v1/admin/payments/reconciliation-jobs", List.of("PAYMENT_LIST_VIEW")),
+            new EndpointRule(Set.of("GET"), "/api/v1/admin/payments/reconciliation-jobs/*", List.of("PAYMENT_LIST_VIEW")),
             new EndpointRule(Set.of("POST"), "/api/v1/admin/payments/*/reconcile", List.of("PAYMENT_RECONCILE_RESOLVE")),
             new EndpointRule(Set.of("GET"), "/api/v1/admin/payments", List.of("PAYMENT_LIST_VIEW")),
             new EndpointRule(Set.of("GET"), "/api/v1/admin/payments/*", List.of("PAYMENT_LIST_VIEW")),

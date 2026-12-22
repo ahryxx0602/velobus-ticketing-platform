@@ -233,6 +233,7 @@ public class PartnerCommandServiceImpl implements PartnerCommandService {
 
     @Override
     @Transactional
+    @com.ticket.shared.annotation.MonitorPerformance(metricName = "velobus.partner.request_withdrawal", slowThresholdMs = 500)
     public WithdrawalResponse requestWithdrawal(Long userId, WithdrawalCommand cmd) {
         BusOperator operator = getActiveOperatorByUserId(userId);
         String idempotencyKey = normalizeIdempotencyKey(cmd.getIdempotencyKey());

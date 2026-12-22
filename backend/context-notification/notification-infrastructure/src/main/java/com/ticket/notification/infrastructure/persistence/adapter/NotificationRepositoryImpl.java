@@ -51,7 +51,8 @@ public class NotificationRepositoryImpl implements NotificationRepository {
 
     @Override
     public List<Notification> findFailedNotificationsForRetry(int maxRetries, LocalDateTime before, int limit) {
-        return jpaRepository.findFailedNotificationsForRetry(maxRetries, PageRequest.of(0, limit)).stream()
+        int safeLimit = Math.max(1, limit);
+        return jpaRepository.findFailedNotificationsForRetrySkipLocked(maxRetries, safeLimit).stream()
                 .map(this::toDomain)
                 .toList();
     }

@@ -11,6 +11,8 @@ import com.ticket.partner.domain.port.PartnerCatalogPort;
 import com.ticket.partner.domain.port.SystemSettingRepository;
 import com.ticket.partner.domain.port.UnsettledTripDto;
 import com.ticket.partner.domain.port.WalletTransactionRepository;
+import com.ticket.shared.annotation.DistributedScheduledLock;
+import com.ticket.shared.annotation.MonitorPerformance;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.lang.Nullable;
@@ -30,6 +32,8 @@ import java.util.List;
 public class EscrowSettlementScheduler {
 
     private static final long DEFAULT_SETTLEMENT_DELAY_HOURS = 2L;
+    private static final int SETTLEMENT_BATCH_SIZE = 100;
+    private static final int MAX_BATCHES_PER_CYCLE = 10;
 
     private final PartnerCatalogPort partnerCatalogPort;
     private final PartnerQueryService partnerQueryService;
@@ -69,30 +73,45 @@ public class EscrowSettlementScheduler {
     }
 
     @Scheduled(fixedDelay = 60000)
+    @MonitorPerformance(metricName = "velobus.scheduler.escrow_settlement", slowThresholdMs = 2000)
+    @DistributedScheduledLock(key = "escrow-settlement", leaseSeconds = 55, minHoldSeconds = 10)
     public void processEscrowSettlements() {
         // BE-MED-03: Read ESCROW_SETTLEMENT_DELAY_HOURS dynamically from system_settings (fallback 2 hours)
         long settlementDelayHours = resolveSettlementDelayHours();
         LocalDateTime threshold = LocalDateTime.now().minusHours(settlementDelayHours);
-        List<UnsettledTripDto> unsettledTrips = partnerCatalogPort.findUnsettledTripsBefore(threshold);
+        long afterTripId = 0L;
 
-        if (unsettledTrips.isEmpty()) {
-            return;
-        }
-
-        log.info("Found {} completed trips ready for escrow settlement (departure <= {})",
-                unsettledTrips.size(), threshold);
-
-        for (UnsettledTripDto trip : unsettledTrips) {
-            try {
-                if (transactionTemplate != null) {
-                    // Execute each trip in its own independent Spring transaction (avoids self-invocation bypassing @Transactional)
-                    transactionTemplate.executeWithoutResult(status -> settleTrip(trip));
-                } else {
-                    settleTrip(trip);
-                }
-            } catch (Exception ex) {
-                log.error("Failed to settle trip ID={}: {}", trip.tripId(), ex.getMessage(), ex);
+        for (int batch = 0; batch < MAX_BATCHES_PER_CYCLE; batch++) {
+            List<UnsettledTripDto> unsettledTrips = partnerCatalogPort.findUnsettledTripsBeforeAfterId(
+                    threshold, afterTripId, SETTLEMENT_BATCH_SIZE);
+            if (unsettledTrips == null || unsettledTrips.isEmpty()) {
+                break;
             }
+
+            log.info("Found {} completed trips ready for escrow settlement (batch {}/{}, afterTripId={}, departure <= {})",
+                    unsettledTrips.size(), batch + 1, MAX_BATCHES_PER_CYCLE, afterTripId, threshold);
+
+            long maxSeenTripId = afterTripId;
+            for (UnsettledTripDto trip : unsettledTrips) {
+                if (trip.tripId() != null && trip.tripId() > maxSeenTripId) {
+                    maxSeenTripId = trip.tripId();
+                }
+                try {
+                    if (transactionTemplate != null) {
+                        // Execute each trip in its own independent Spring transaction (avoids self-invocation bypassing @Transactional)
+                        transactionTemplate.executeWithoutResult(status -> settleTrip(trip));
+                    } else {
+                        settleTrip(trip);
+                    }
+                } catch (Exception ex) {
+                    log.error("Failed to settle trip ID={}: {}", trip.tripId(), ex.getMessage(), ex);
+                }
+            }
+
+            if (unsettledTrips.size() < SETTLEMENT_BATCH_SIZE || maxSeenTripId <= afterTripId) {
+                break;
+            }
+            afterTripId = maxSeenTripId;
         }
     }
 

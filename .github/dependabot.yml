@@ -1,22 +1,31 @@
 version: 2
 updates:
   # ----------------------------------------------------------------------------
-  # 1. BACKEND MAVEN (Weekly scans, safe updates only)
+  # 1. BACKEND MAVEN (Weekly scans, 3-day cooldown, split patch vs minor groups)
   # ----------------------------------------------------------------------------
   - package-ecosystem: "maven"
     directory: "/backend"
     schedule:
       interval: "weekly"
-    open-pull-requests-limit: 1
+    cooldown:
+      default-days: 3
+    open-pull-requests-limit: 2
     groups:
-      backend-safe-updates:
+      backend-patch-updates:
         patterns:
           - "*"
+        update-types:
+          - "patch"
+      backend-minor-updates:
+        patterns:
+          - "*"
+        update-types:
+          - "minor"
     ignore:
       # Block all Major breaking upgrades
       - dependency-name: "*"
         update-types: ["version-update:semver-major"]
-      # Anchor Spring Boot to 3.4.x branch (only patch updates, no 3.5+ jumps)
+      # Anchor Spring Boot & springdoc to current minor line (patch updates only)
       - dependency-name: "org.springframework.boot:spring-boot-starter-parent"
         update-types: ["version-update:semver-minor"]
       - dependency-name: "org.springframework.boot:*"
@@ -25,29 +34,40 @@ updates:
         update-types: ["version-update:semver-minor"]
 
   # ----------------------------------------------------------------------------
-  # 2. FRONTEND NPM (Weekly scans, safe updates only)
+  # 2. FRONTEND NPM (Weekly scans, 3-day cooldown, split patch vs minor groups)
   # ----------------------------------------------------------------------------
   - package-ecosystem: "npm"
     directory: "/frontend"
     schedule:
       interval: "weekly"
-    open-pull-requests-limit: 1
+    cooldown:
+      default-days: 3
+    open-pull-requests-limit: 2
     groups:
-      frontend-safe-updates:
+      frontend-patch-updates:
         patterns:
           - "*"
+        update-types:
+          - "patch"
+      frontend-minor-updates:
+        patterns:
+          - "*"
+        update-types:
+          - "minor"
     ignore:
-      # Block all Major breaking upgrades (Tailwind 4, PrimeVue 5, Vite 8, VueRouter 5)
+      # Block all Major breaking upgrades (Tailwind 4, Vite 8, VueRouter 5, etc.)
       - dependency-name: "*"
         update-types: ["version-update:semver-major"]
 
   # ----------------------------------------------------------------------------
-  # 3. GITHUB ACTIONS (Weekly scans)
+  # 3. GITHUB ACTIONS (Weekly scans, 3-day cooldown, manual review required)
   # ----------------------------------------------------------------------------
   - package-ecosystem: "github-actions"
     directory: "/"
     schedule:
       interval: "weekly"
+    cooldown:
+      default-days: 3
     open-pull-requests-limit: 1
     groups:
       actions-updates:

@@ -98,6 +98,7 @@ public class BookingCommandServiceImpl implements HoldSeatUseCase, CancelBooking
     }
 
     @Override
+    @com.ticket.shared.annotation.MonitorPerformance(metricName = "velobus.booking.hold_seats", slowThresholdMs = 500)
     public BookingResponse execute(HoldSeatCommand command, String authenticatedUsername) {
         List<String> normalizedSeats = command.getSeatNumbers().stream()
                 .map(String::trim)
@@ -323,6 +324,7 @@ public class BookingCommandServiceImpl implements HoldSeatUseCase, CancelBooking
 
     @Override
     @Transactional
+    @com.ticket.shared.annotation.AdminAuditable(action = "BOOKING_FORCE_REFUND", resourceType = "BOOKING", resourceIdSpel = "#bookingReference")
     public RefundResponse execute(String bookingReference, AdminRefundCommand command) {
         Booking booking = bookingRepository.findByReferenceForUpdate(bookingReference)
                 .orElseThrow(() -> new EntityNotFoundException("Booking", bookingReference));

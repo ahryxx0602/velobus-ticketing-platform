@@ -67,6 +67,8 @@ public class DatabaseSchemaMigrationConfig {
                     applyV2AddUserTokenVersionIfAbsent(conn);
                     applyV3AddBookingClientRequestIdIfAbsent(conn);
                     applyV4ScopeWithdrawalIdempotencyKeyPerOperatorIfAbsent(conn);
+                    applyV5CreateAdminAuditLogsIfAbsent(conn);
+                    applyV6CreateSpringBatchAndReconciliationIfAbsent(conn);
                 } finally {
                     if (mysqlAdvisoryLockAcquired) {
                         releaseMySqlAdvisoryLock(conn);
@@ -282,6 +284,129 @@ public class DatabaseSchemaMigrationConfig {
 
             recordVersion(conn, "V4", "Scope withdrawal_requests idempotency_key unique constraint per operator", "v4-withdrawal-operator-idempotency-sha256");
             log.info("[DB MIGRATION] Recorded V4 migration in schema_version_history");
+        }
+
+        /**
+         * V5: Tạo bảng `admin_audit_logs` phục vụ AOP Audit Trail cho các thao tác quản trị & tài chính trọng yếu.
+         */
+        private void applyV5CreateAdminAuditLogsIfAbsent(Connection conn) throws Exception {
+            if (isVersionApplied(conn, "V5")) {
+                return;
+            }
+            if (!tableExists(conn, "admin_audit_logs")) {
+                String createTableSql = """
+                        CREATE TABLE IF NOT EXISTS admin_audit_logs (
+                            id BIGINT AUTO_INCREMENT PRIMARY KEY,
+                            actor_username VARCHAR(100) NOT NULL,
+                            actor_user_id BIGINT NULL,
+                            actor_roles VARCHAR(255) NOT NULL,
+                            action VARCHAR(80) NOT NULL,
+                            resource_type VARCHAR(50) NOT NULL,
+                            resource_id VARCHAR(100) NULL,
+                            outcome VARCHAR(20) NOT NULL,
+                            error_code VARCHAR(80) NULL,
+                            client_ip VARCHAR(64) NULL,
+                            request_uri VARCHAR(255) NULL,
+                            http_method VARCHAR(10) NULL,
+                            summary_json TEXT NULL,
+                            duration_ms BIGINT NOT NULL,
+                            created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                            INDEX idx_audit_created (created_at),
+                            INDEX idx_audit_actor (actor_username, created_at),
+                            INDEX idx_audit_resource (resource_type, resource_id, created_at),
+                            INDEX idx_audit_action (action, created_at)
+                        )
+                        """;
+                try (Statement stmt = conn.createStatement()) {
+                    stmt.execute(createTableSql);
+                    log.info("[DB MIGRATION] Applied V5: Created admin_audit_logs table");
+                }
+            }
+
+            if (!tableExists(conn, "admin_audit_logs")) {
+                throw new IllegalStateException("[DB MIGRATION] Verification failed for V5: admin_audit_logs table missing");
+            }
+            recordVersion(conn, "V5", "Create admin_audit_logs table for AOP governance audit trail", "v5-admin-audit-logs-sha256");
+            log.info("[DB MIGRATION] Recorded V5 migration in schema_version_history");
+        }
+
+        /**
+         * V6: Khởi tạo bảng metadata Spring Batch 5.2 (BATCH_*) và bảng nghiệp vụ đối soát VNPay cuối ngày.
+         */
+        private void applyV6CreateSpringBatchAndReconciliationIfAbsent(Connection conn) throws Exception {
+            if (isVersionApplied(conn, "V6")) {
+                return;
+            }
+            if (!tableExists(conn, "BATCH_JOB_INSTANCE")) {
+                org.springframework.jdbc.datasource.init.ResourceDatabasePopulator populator =
+                        new org.springframework.jdbc.datasource.init.ResourceDatabasePopulator(
+                                new org.springframework.core.io.ClassPathResource("org/springframework/batch/core/schema-mysql.sql"));
+                populator.populate(conn);
+                log.info("[DB MIGRATION] Applied V6: Created Spring Batch 5.2 metadata tables");
+            }
+
+            if (!tableExists(conn, "reconciliation_runs")) {
+                String createRunsSql = """
+                        CREATE TABLE IF NOT EXISTS reconciliation_runs (
+                            id BIGINT AUTO_INCREMENT PRIMARY KEY,
+                            statement_date DATE NOT NULL,
+                            file_name VARCHAR(255) NOT NULL,
+                            file_checksum_sha256 VARCHAR(64) NOT NULL,
+                            storage_path VARCHAR(500) NOT NULL,
+                            triggered_by VARCHAR(100) NOT NULL,
+                            batch_job_execution_id BIGINT NULL,
+                            status VARCHAR(30) NOT NULL,
+                            total_rows INT NOT NULL DEFAULT 0,
+                            matched_count INT NOT NULL DEFAULT 0,
+                            discrepancy_count INT NOT NULL DEFAULT 0,
+                            skipped_count INT NOT NULL DEFAULT 0,
+                            error_message VARCHAR(500) NULL,
+                            started_at TIMESTAMP NULL,
+                            completed_at TIMESTAMP NULL,
+                            created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                            UNIQUE KEY uk_reconcile_checksum (file_checksum_sha256),
+                            INDEX idx_reconcile_date_status (statement_date, status)
+                        )
+                        """;
+                try (Statement stmt = conn.createStatement()) {
+                    stmt.execute(createRunsSql);
+                }
+            }
+
+            if (!tableExists(conn, "reconciliation_discrepancies")) {
+                String createDiscrepanciesSql = """
+                        CREATE TABLE IF NOT EXISTS reconciliation_discrepancies (
+                            id BIGINT AUTO_INCREMENT PRIMARY KEY,
+                            run_id BIGINT NOT NULL,
+                            payment_id BIGINT NULL,
+                            payment_reference VARCHAR(50) NOT NULL,
+                            vnpay_transaction_no VARCHAR(100) NULL,
+                            discrepancy_type VARCHAR(40) NOT NULL,
+                            system_status VARCHAR(30) NULL,
+                            vnpay_response_code VARCHAR(20) NULL,
+                            system_amount DECIMAL(12,2) NULL,
+                            vnpay_amount DECIMAL(12,2) NULL,
+                            resolved BOOLEAN NOT NULL DEFAULT FALSE,
+                            created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                            UNIQUE KEY uk_discrepancy_run_ref_type (run_id, payment_reference, discrepancy_type),
+                            INDEX idx_discrepancy_run (run_id),
+                            INDEX idx_discrepancy_payment (payment_id),
+                            FOREIGN KEY (run_id) REFERENCES reconciliation_runs(id) ON DELETE CASCADE
+                        )
+                        """;
+                try (Statement stmt = conn.createStatement()) {
+                    stmt.execute(createDiscrepanciesSql);
+                }
+            }
+
+            if (!tableExists(conn, "BATCH_JOB_INSTANCE")
+                    || !tableExists(conn, "reconciliation_runs")
+                    || !tableExists(conn, "reconciliation_discrepancies")) {
+                throw new IllegalStateException("[DB MIGRATION] Verification failed for V6: Spring Batch or reconciliation tables missing");
+            }
+
+            recordVersion(conn, "V6", "Create Spring Batch 5.2 metadata and VNPay reconciliation tables", "v6-spring-batch-reconciliation-sha256");
+            log.info("[DB MIGRATION] Recorded V6 migration in schema_version_history");
         }
 
         private void validateNoDuplicateWithdrawalIdempotencyKeys(Connection conn) throws Exception {

@@ -61,8 +61,27 @@ public interface SpringDataTripRepository extends JpaRepository<TripJpaEntity, L
     @Query("SELECT t FROM TripJpaEntity t " +
            "WHERE t.status != com.ticket.catalog.domain.model.TripStatus.CANCELLED " +
            "AND t.settlementStatus = 'UNSETTLED' " +
-           "AND t.departureTime <= :threshold")
+           "AND t.departureTime <= :threshold " +
+           "ORDER BY t.operatorId ASC, t.id ASC")
     List<TripJpaEntity> findUnsettledTripsBefore(@Param("threshold") LocalDateTime threshold);
+
+    @Query("SELECT t FROM TripJpaEntity t " +
+           "WHERE t.status != com.ticket.catalog.domain.model.TripStatus.CANCELLED " +
+           "AND t.settlementStatus = 'UNSETTLED' " +
+           "AND t.departureTime <= :threshold " +
+           "ORDER BY t.operatorId ASC, t.id ASC")
+    List<TripJpaEntity> findUnsettledTripsBefore(@Param("threshold") LocalDateTime threshold,
+                                                 org.springframework.data.domain.Pageable pageable);
+
+    @Query("SELECT t FROM TripJpaEntity t " +
+           "WHERE t.status != com.ticket.catalog.domain.model.TripStatus.CANCELLED " +
+           "AND t.settlementStatus = 'UNSETTLED' " +
+           "AND t.departureTime <= :threshold " +
+           "AND t.id > :afterTripId " +
+           "ORDER BY t.id ASC")
+    List<TripJpaEntity> findUnsettledTripsBeforeAfterId(@Param("threshold") LocalDateTime threshold,
+                                                        @Param("afterTripId") long afterTripId,
+                                                        org.springframework.data.domain.Pageable pageable);
 
     @org.springframework.data.jpa.repository.Modifying
     @Query("UPDATE TripJpaEntity t SET t.settlementStatus = 'SETTLED' WHERE t.id = :tripId AND t.settlementStatus = 'UNSETTLED'")

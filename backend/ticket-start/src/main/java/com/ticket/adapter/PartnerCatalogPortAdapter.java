@@ -68,6 +68,23 @@ public class PartnerCatalogPortAdapter implements PartnerCatalogPort {
     }
 
     @Override
+    public List<UnsettledTripDto> findUnsettledTripsBefore(LocalDateTime threshold, int limit) {
+        int safeLimit = Math.max(1, limit);
+        return tripRepository.findUnsettledTripsBefore(threshold, org.springframework.data.domain.PageRequest.of(0, safeLimit)).stream()
+                .map(t -> new UnsettledTripDto(t.getId(), t.getOperatorId(), t.getDepartureTime()))
+                .toList();
+    }
+
+    @Override
+    public List<UnsettledTripDto> findUnsettledTripsBeforeAfterId(LocalDateTime threshold, long afterTripId, int limit) {
+        int safeLimit = Math.max(1, limit);
+        return tripRepository.findUnsettledTripsBeforeAfterId(
+                        threshold, afterTripId, org.springframework.data.domain.PageRequest.of(0, safeLimit)).stream()
+                .map(t -> new UnsettledTripDto(t.getId(), t.getOperatorId(), t.getDepartureTime()))
+                .toList();
+    }
+
+    @Override
     @Transactional
     public void markTripSettled(Long tripId) {
         tripRepository.findById(tripId).ifPresent(t -> {

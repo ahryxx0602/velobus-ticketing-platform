@@ -10,6 +10,27 @@ public interface PartnerCatalogPort {
     Optional<Long> findOperatorIdByTripId(Long tripId);
     boolean isTripSettled(Long tripId);
     List<UnsettledTripDto> findUnsettledTripsBefore(LocalDateTime threshold);
+
+    default List<UnsettledTripDto> findUnsettledTripsBefore(LocalDateTime threshold, int limit) {
+        List<UnsettledTripDto> all = findUnsettledTripsBefore(threshold);
+        if (all == null || all.isEmpty()) {
+            return List.of();
+        }
+        int safeLimit = Math.max(1, limit);
+        return all.size() <= safeLimit ? all : all.subList(0, safeLimit);
+    }
+
+    default List<UnsettledTripDto> findUnsettledTripsBeforeAfterId(LocalDateTime threshold, long afterTripId, int limit) {
+        List<UnsettledTripDto> all = findUnsettledTripsBefore(threshold, Integer.MAX_VALUE);
+        if (all == null || all.isEmpty()) {
+            return List.of();
+        }
+        int safeLimit = Math.max(1, limit);
+        return all.stream()
+                .filter(t -> t.tripId() == null || t.tripId() > afterTripId)
+                .limit(safeLimit)
+                .toList();
+    }
     void markTripSettled(Long tripId);
     boolean markTripSettledIfUnsettled(Long tripId);
     BigDecimal getTotalTicketSalesByTripId(Long tripId);

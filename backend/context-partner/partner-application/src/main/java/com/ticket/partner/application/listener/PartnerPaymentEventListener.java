@@ -32,6 +32,8 @@ public class PartnerPaymentEventListener {
     private final WalletTransactionRepository transactionRepository;
 
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
+    @com.ticket.shared.annotation.MonitorPerformance(metricName = "velobus.partner.escrow_credit", slowThresholdMs = 500)
+    @com.ticket.shared.annotation.RetryOnOptimisticLock(maxAttempts = 3, initialBackoffMs = 30, maxBackoffMs = 200)
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public void onPaymentConfirmed(PaymentConfirmedEvent event) {
         log.info("Received PaymentConfirmedEvent: BookingRef={}, TripId={}, Amount={}",
@@ -94,6 +96,8 @@ public class PartnerPaymentEventListener {
     }
 
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
+    @com.ticket.shared.annotation.MonitorPerformance(metricName = "velobus.partner.refund_deduction", slowThresholdMs = 500)
+    @com.ticket.shared.annotation.RetryOnOptimisticLock(maxAttempts = 3, initialBackoffMs = 30, maxBackoffMs = 200)
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public void onBookingRefunded(BookingRefundedEvent event) {
         log.info("Received BookingRefundedEvent: BookingRef={}, TripId={}, RefundAmount={}",

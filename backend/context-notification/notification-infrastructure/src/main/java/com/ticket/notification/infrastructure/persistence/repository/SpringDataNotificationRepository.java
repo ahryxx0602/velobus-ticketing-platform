@@ -17,4 +17,13 @@ public interface SpringDataNotificationRepository extends JpaRepository<Notifica
 
     @Query("SELECT n FROM NotificationJpaEntity n WHERE n.status = 'FAILED' AND n.retryCount < :maxRetries ORDER BY n.createdAt ASC")
     List<NotificationJpaEntity> findFailedNotificationsForRetry(@Param("maxRetries") int maxRetries, Pageable pageable);
+
+    @Query(value = "SELECT * FROM notifications " +
+                   "WHERE status = 'FAILED' AND retry_count < :maxRetries " +
+                   "ORDER BY created_at ASC " +
+                   "LIMIT :limit FOR UPDATE SKIP LOCKED",
+           nativeQuery = true)
+    List<NotificationJpaEntity> findFailedNotificationsForRetrySkipLocked(
+            @Param("maxRetries") int maxRetries,
+            @Param("limit") int limit);
 }

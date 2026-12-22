@@ -49,6 +49,7 @@ public class AdminCatalogServiceImpl implements
 
     @Override
     @Transactional
+    @com.ticket.shared.annotation.AdminAuditable(action = "STATION_CREATE", resourceType = "STATION", resourceIdSpel = "#result?.id")
     public StationDto execute(CreateStationCommand command) {
         String normalizedCode = command.getCode().trim().toUpperCase();
         if (stationRepository.existsByCode(normalizedCode)) {
@@ -68,6 +69,7 @@ public class AdminCatalogServiceImpl implements
 
     @Override
     @Transactional
+    @com.ticket.shared.annotation.AdminAuditable(action = "STATION_UPDATE", resourceType = "STATION", resourceIdSpel = "#id")
     public StationDto updateStation(Long id, CreateStationCommand command) {
         Station existing = stationRepository.findById(id)
                 .orElseThrow(() -> new EntityNotFoundException("Station", id));
@@ -89,6 +91,7 @@ public class AdminCatalogServiceImpl implements
 
     @Override
     @Transactional
+    @com.ticket.shared.annotation.AdminAuditable(action = "STATION_DELETE", resourceType = "STATION", resourceIdSpel = "#id")
     public void deleteStation(Long id) {
         Station existing = stationRepository.findById(id)
                 .orElseThrow(() -> new EntityNotFoundException("Station", id));
@@ -112,6 +115,7 @@ public class AdminCatalogServiceImpl implements
 
     @Override
     @Transactional
+    @com.ticket.shared.annotation.AdminAuditable(action = "TRIP_CREATE", resourceType = "TRIP", resourceIdSpel = "#result?.id")
     public TripDto execute(CreateTripCommand command) {
         String normalizedTripCode = command.getTripCode().trim().toUpperCase();
         if (tripRepository.existsByTripCode(normalizedTripCode)) {
@@ -147,6 +151,7 @@ public class AdminCatalogServiceImpl implements
 
     @Override
     @Transactional
+    @com.ticket.shared.annotation.AdminAuditable(action = "TRIP_UPDATE", resourceType = "TRIP", resourceIdSpel = "#id")
     public TripDto updateTrip(Long id, CreateTripCommand command) {
         Trip existing = tripRepository.findById(id)
                 .orElseThrow(() -> new EntityNotFoundException("Trip", id));
@@ -180,6 +185,7 @@ public class AdminCatalogServiceImpl implements
 
     @Override
     @Transactional
+    @com.ticket.shared.annotation.AdminAuditable(action = "TRIP_DELETE", resourceType = "TRIP", resourceIdSpel = "#id")
     public void deleteTrip(Long id) {
         Trip existing = tripRepository.findById(id)
                 .orElseThrow(() -> new EntityNotFoundException("Trip", id));
@@ -195,6 +201,7 @@ public class AdminCatalogServiceImpl implements
 
     @Override
     @Transactional
+    @com.ticket.shared.annotation.AdminAuditable(action = "TRIP_CANCEL", resourceType = "TRIP", resourceIdSpel = "#tripId")
     public TripDto execute(Long tripId) {
         Trip trip = tripRepository.findById(tripId)
                 .orElseThrow(() -> new EntityNotFoundException("Trip", tripId));

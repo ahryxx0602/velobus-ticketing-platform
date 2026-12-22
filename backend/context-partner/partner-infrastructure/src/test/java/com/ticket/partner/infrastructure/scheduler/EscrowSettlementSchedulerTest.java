@@ -67,7 +67,7 @@ class EscrowSettlementSchedulerTest {
         LocalDateTime tripTime = LocalDateTime.now().minusHours(3);
         UnsettledTripDto trip1 = new UnsettledTripDto(101L, 1L, tripTime);
 
-        when(partnerCatalogPort.findUnsettledTripsBefore(any(LocalDateTime.class)))
+        when(partnerCatalogPort.findUnsettledTripsBeforeAfterId(any(LocalDateTime.class), eq(0L), eq(100)))
                 .thenReturn(List.of(trip1));
 
         // Total sales: 2,000,000 VND
@@ -240,7 +240,7 @@ class EscrowSettlementSchedulerTest {
                 .debtBalance(BigDecimal.ZERO)
                 .build();
 
-        when(partnerCatalogPort.findUnsettledTripsBefore(any(LocalDateTime.class)))
+        when(partnerCatalogPort.findUnsettledTripsBeforeAfterId(any(LocalDateTime.class), eq(0L), eq(100)))
                 .thenReturn(List.of(trip));
         when(walletRepository.findByOperatorIdForUpdate(1L)).thenReturn(Optional.of(wallet));
         when(partnerCatalogPort.getTotalTicketSalesByTripId(102L))
@@ -270,7 +270,7 @@ class EscrowSettlementSchedulerTest {
 
         UnsettledTripDto failingTrip = new UnsettledTripDto(201L, 1L, LocalDateTime.now().minusHours(3));
         UnsettledTripDto succeedingTrip = new UnsettledTripDto(202L, 2L, LocalDateTime.now().minusHours(3));
-        when(partnerCatalogPort.findUnsettledTripsBefore(any(LocalDateTime.class)))
+        when(partnerCatalogPort.findUnsettledTripsBeforeAfterId(any(LocalDateTime.class), eq(0L), eq(100)))
                 .thenReturn(List.of(failingTrip, succeedingTrip));
 
         // Trip 1 fails inside transaction
@@ -350,17 +350,54 @@ class EscrowSettlementSchedulerTest {
                 partnerCatalogPort, partnerQueryService, walletRepository, transactionRepository, settingRepo
         );
 
-        when(partnerCatalogPort.findUnsettledTripsBefore(any(LocalDateTime.class))).thenReturn(List.of());
+        when(partnerCatalogPort.findUnsettledTripsBeforeAfterId(any(LocalDateTime.class), eq(0L), eq(100))).thenReturn(List.of());
 
         LocalDateTime beforeCall = LocalDateTime.now();
         dynamicScheduler.processEscrowSettlements();
         LocalDateTime afterCall = LocalDateTime.now();
 
         org.mockito.ArgumentCaptor<LocalDateTime> thresholdCaptor = org.mockito.ArgumentCaptor.forClass(LocalDateTime.class);
-        verify(partnerCatalogPort).findUnsettledTripsBefore(thresholdCaptor.capture());
+        verify(partnerCatalogPort).findUnsettledTripsBeforeAfterId(thresholdCaptor.capture(), eq(0L), eq(100));
 
         LocalDateTime captured = thresholdCaptor.getValue();
         org.junit.jupiter.api.Assertions.assertFalse(captured.isBefore(beforeCall.minusHours(6).minusSeconds(2)));
         org.junit.jupiter.api.Assertions.assertFalse(captured.isAfter(afterCall.minusHours(6).plusSeconds(2)));
+    }
+
+    @Test
+    @DisplayName("REV-03: ProcessEscrowSettlements advances keyset cursor past 100 failing trips to settle subsequent valid trips")
+    void testProcessEscrowSettlementsAdvancesCursorPastFailingBatch() {
+        LocalDateTime tripTime = LocalDateTime.now().minusHours(3);
+        java.util.List<UnsettledTripDto> poisonedBatch = java.util.stream.IntStream.rangeClosed(1, 100)
+                .mapToObj(i -> new UnsettledTripDto((long) i, 1L, tripTime))
+                .toList();
+        UnsettledTripDto healthyTrip = new UnsettledTripDto(101L, 2L, tripTime);
+
+        when(partnerCatalogPort.findUnsettledTripsBeforeAfterId(any(LocalDateTime.class), eq(0L), eq(100)))
+                .thenReturn(poisonedBatch);
+        when(partnerCatalogPort.findUnsettledTripsBeforeAfterId(any(LocalDateTime.class), eq(100L), eq(100)))
+                .thenReturn(List.of(healthyTrip));
+
+        when(walletRepository.findByOperatorIdForUpdate(1L))
+                .thenThrow(new RuntimeException("Simulated persistent wallet error on operator 1"));
+
+        OperatorWallet healthyWallet = OperatorWallet.builder()
+                .id(20L)
+                .operatorId(2L)
+                .pendingSettlementBalance(BigDecimal.valueOf(900000))
+                .availableBalance(BigDecimal.ZERO)
+                .debtBalance(BigDecimal.ZERO)
+                .build();
+        when(walletRepository.findByOperatorIdForUpdate(2L)).thenReturn(Optional.of(healthyWallet));
+        when(partnerCatalogPort.getTotalTicketSalesByTripId(101L)).thenReturn(BigDecimal.valueOf(1000000));
+        when(partnerCatalogPort.markTripSettledIfUnsettled(101L)).thenReturn(true);
+        when(partnerQueryService.getEffectiveCommissionRate(2L)).thenReturn(BigDecimal.valueOf(10.0));
+
+        scheduler.processEscrowSettlements();
+
+        verify(partnerCatalogPort).findUnsettledTripsBeforeAfterId(any(LocalDateTime.class), eq(0L), eq(100));
+        verify(partnerCatalogPort).findUnsettledTripsBeforeAfterId(any(LocalDateTime.class), eq(100L), eq(100));
+        verify(partnerCatalogPort).markTripSettledIfUnsettled(101L);
+        verify(walletRepository).save(healthyWallet);
     }
 }

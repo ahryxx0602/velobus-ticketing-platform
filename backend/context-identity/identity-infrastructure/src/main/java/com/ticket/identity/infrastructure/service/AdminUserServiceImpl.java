@@ -98,6 +98,7 @@ public class AdminUserServiceImpl implements
 
     @Override
     @Transactional
+    @com.ticket.shared.annotation.AdminAuditable(action = "USER_CREATE", resourceType = "USER", resourceIdSpel = "#result?.id")
     public UserDetailResponse execute(AdminCreateUserRequest request, String currentAdminUsername) {
         String cleanUsername = request.getUsername().trim();
         String cleanEmail = request.getEmail().trim();
@@ -136,6 +137,7 @@ public class AdminUserServiceImpl implements
 
     @Override
     @Transactional
+    @com.ticket.shared.annotation.AdminAuditable(action = "USER_UPDATE", resourceType = "USER", resourceIdSpel = "#id")
     public UserDetailResponse execute(Long id, AdminUpdateUserRequest request, String currentAdminUsername) {
         User user = findUserOrThrow(id);
         enforceTargetSuperAdminProtection(user, currentAdminUsername);
@@ -168,6 +170,7 @@ public class AdminUserServiceImpl implements
 
     @Override
     @Transactional
+    @com.ticket.shared.annotation.AdminAuditable(action = "USER_DELETE", resourceType = "USER", resourceIdSpel = "#id")
     public void execute(Long id, String currentAdminUsername) {
         User user = findUserOrThrow(id);
 
@@ -188,6 +191,7 @@ public class AdminUserServiceImpl implements
 
     @Override
     @Transactional
+    @com.ticket.shared.annotation.AdminAuditable(action = "USER_STATUS_UPDATE", resourceType = "USER", resourceIdSpel = "#id")
     public UserDetailResponse execute(Long id, UpdateUserStatusRequest request, String currentAdminUsername) {
         User user = findUserOrThrow(id);
 
@@ -214,6 +218,7 @@ public class AdminUserServiceImpl implements
 
     @Override
     @Transactional
+    @com.ticket.shared.annotation.AdminAuditable(action = "USER_ROLE_ASSIGN", resourceType = "USER", resourceIdSpel = "#id")
     public UserDetailResponse execute(Long id, ChangeUserRoleRequest request, String currentAdminUsername) {
         User user = findUserOrThrow(id);
 
@@ -237,13 +242,19 @@ public class AdminUserServiceImpl implements
 
     @Override
     @Transactional
+    @com.ticket.shared.annotation.AdminAuditable(action = "USER_PASSWORD_RESET", resourceType = "USER", resourceIdSpel = "#id")
     public void execute(Long id, AdminResetPasswordRequest request) {
-        execute(id, request, resolveAuthenticatedUsername());
+        performPasswordReset(id, request, resolveAuthenticatedUsername());
     }
 
     @Override
     @Transactional
+    @com.ticket.shared.annotation.AdminAuditable(action = "USER_PASSWORD_RESET", resourceType = "USER", resourceIdSpel = "#id")
     public void execute(Long id, AdminResetPasswordRequest request, String currentAdminUsername) {
+        performPasswordReset(id, request, currentAdminUsername);
+    }
+
+    private void performPasswordReset(Long id, AdminResetPasswordRequest request, String currentAdminUsername) {
         User user = findUserOrThrow(id);
         // FND-001 & BE-SEC-002: Chốt chặn bảo vệ tài khoản Super Admin và tài khoản hệ thống trước thao tác Reset Password
         enforceTargetSuperAdminProtection(user, currentAdminUsername);

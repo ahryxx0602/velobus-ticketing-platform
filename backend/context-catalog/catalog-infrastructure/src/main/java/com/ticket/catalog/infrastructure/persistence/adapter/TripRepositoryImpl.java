@@ -1,6 +1,7 @@
 package com.ticket.catalog.infrastructure.persistence.adapter;
 
 import com.ticket.catalog.domain.model.Seat;
+import com.ticket.catalog.domain.model.SeatType;
 import com.ticket.catalog.domain.model.Station;
 import com.ticket.catalog.domain.model.Trip;
 import com.ticket.catalog.domain.model.TripStatus;
@@ -10,21 +11,47 @@ import com.ticket.catalog.infrastructure.persistence.entity.TripJpaEntity;
 import com.ticket.catalog.infrastructure.persistence.repository.SpringDataSeatRepository;
 import com.ticket.catalog.infrastructure.persistence.repository.SpringDataStationRepository;
 import com.ticket.catalog.infrastructure.persistence.repository.SpringDataTripRepository;
-import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.lang.Nullable;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Transactional;
 
+import java.math.BigDecimal;
+import java.sql.Timestamp;
 import java.time.LocalDateTime;
 import java.util.Collections;
 import java.util.List;
 import java.util.Optional;
 
 @Component
-@RequiredArgsConstructor
 public class TripRepositoryImpl implements TripRepository {
+
+    private static final int SEAT_INSERT_BATCH_SIZE = 50;
+    private static final String INSERT_SEAT_BATCH_SQL =
+            "INSERT INTO seats (trip_id, seat_number, seat_type, price_multiplier, created_at) VALUES (?, ?, ?, ?, ?)";
 
     private final SpringDataTripRepository springDataTripRepository;
     private final SpringDataStationRepository springDataStationRepository;
     private final SpringDataSeatRepository springDataSeatRepository;
+    private final JdbcTemplate jdbcTemplate;
+
+    @Autowired
+    public TripRepositoryImpl(SpringDataTripRepository springDataTripRepository,
+                              SpringDataStationRepository springDataStationRepository,
+                              SpringDataSeatRepository springDataSeatRepository,
+                              @Nullable JdbcTemplate jdbcTemplate) {
+        this.springDataTripRepository = springDataTripRepository;
+        this.springDataStationRepository = springDataStationRepository;
+        this.springDataSeatRepository = springDataSeatRepository;
+        this.jdbcTemplate = jdbcTemplate;
+    }
+
+    public TripRepositoryImpl(SpringDataTripRepository springDataTripRepository,
+                              SpringDataStationRepository springDataStationRepository,
+                              SpringDataSeatRepository springDataSeatRepository) {
+        this(springDataTripRepository, springDataStationRepository, springDataSeatRepository, null);
+    }
 
     @Override
     public Optional<Trip> findById(Long id) {
@@ -77,6 +104,7 @@ public class TripRepositoryImpl implements TripRepository {
     }
 
     @Override
+    @Transactional
     public Trip save(Trip trip) {
         TripJpaEntity entity = new TripJpaEntity();
         entity.setId(trip.getId());
@@ -93,21 +121,41 @@ public class TripRepositoryImpl implements TripRepository {
         entity.setVehicleId(trip.getVehicleId());
         entity.setSettlementStatus(trip.getSettlementStatus() != null ? trip.getSettlementStatus() : "UNSETTLED");
 
-        TripJpaEntity savedEntity = springDataTripRepository.save(entity);
+        TripJpaEntity savedEntity = (jdbcTemplate != null)
+                ? springDataTripRepository.saveAndFlush(entity)
+                : springDataTripRepository.save(entity);
 
         if (trip.getSeats() != null && !trip.getSeats().isEmpty()
                 && !springDataSeatRepository.existsByTripId(savedEntity.getId())) {
-            List<SeatJpaEntity> seatEntities = trip.getSeats().stream()
-                    .map(seat -> {
-                        SeatJpaEntity se = new SeatJpaEntity();
-                        se.setTripId(savedEntity.getId());
-                        se.setSeatNumber(seat.getSeatNumber());
-                        se.setSeatType(seat.getSeatType());
-                        se.setPriceMultiplier(seat.getPriceMultiplier());
-                        return se;
-                    })
-                    .toList();
-            springDataSeatRepository.saveAll(seatEntities);
+            if (jdbcTemplate != null) {
+                LocalDateTime now = LocalDateTime.now();
+                Timestamp createdAt = Timestamp.valueOf(now);
+                Long tripId = savedEntity.getId();
+                jdbcTemplate.batchUpdate(
+                        INSERT_SEAT_BATCH_SQL,
+                        trip.getSeats(),
+                        SEAT_INSERT_BATCH_SIZE,
+                        (ps, seat) -> {
+                            ps.setLong(1, tripId);
+                            ps.setString(2, seat.getSeatNumber());
+                            ps.setString(3, (seat.getSeatType() != null ? seat.getSeatType() : SeatType.STANDARD).name());
+                            ps.setBigDecimal(4, seat.getPriceMultiplier() != null ? seat.getPriceMultiplier() : BigDecimal.ONE);
+                            ps.setTimestamp(5, createdAt);
+                        }
+                );
+            } else {
+                List<SeatJpaEntity> seatEntities = trip.getSeats().stream()
+                        .map(seat -> {
+                            SeatJpaEntity se = new SeatJpaEntity();
+                            se.setTripId(savedEntity.getId());
+                            se.setSeatNumber(seat.getSeatNumber());
+                            se.setSeatType(seat.getSeatType());
+                            se.setPriceMultiplier(seat.getPriceMultiplier());
+                            return se;
+                        })
+                        .toList();
+                springDataSeatRepository.saveAll(seatEntities);
+            }
         }
 
         Trip savedDomain = Trip.builder()

@@ -72,6 +72,7 @@ public class AdminRoleServiceImpl implements AdminRoleManagementUseCase {
 
     @Override
     @Transactional
+    @com.ticket.shared.annotation.AdminAuditable(action = "ROLE_CREATE", resourceType = "ROLE", resourceIdSpel = "#result?.code")
     public SystemRoleResponse createRole(SystemRoleRequest request, String currentAdminUsername) {
         String normalizedCode = SystemRole.normalizeCode(request.getCode());
         if (systemRoleRepository.existsByCode(normalizedCode)) {
@@ -99,6 +100,7 @@ public class AdminRoleServiceImpl implements AdminRoleManagementUseCase {
 
     @Override
     @Transactional
+    @com.ticket.shared.annotation.AdminAuditable(action = "ROLE_UPDATE", resourceType = "ROLE", resourceIdSpel = "#id")
     public SystemRoleResponse updateRole(Long id, SystemRoleRequest request, String currentAdminUsername) {
         SystemRole existing = systemRoleRepository.findById(id)
                 .orElseThrow(() -> new EntityNotFoundException("SystemRole", id));
@@ -131,6 +133,7 @@ public class AdminRoleServiceImpl implements AdminRoleManagementUseCase {
 
     @Override
     @Transactional
+    @com.ticket.shared.annotation.AdminAuditable(action = "ROLE_DELETE", resourceType = "ROLE", resourceIdSpel = "#id")
     public void deleteRole(Long id, String currentAdminUsername) {
         SystemRole existing = systemRoleRepository.findById(id)
                 .orElseThrow(() -> new EntityNotFoundException("SystemRole", id));

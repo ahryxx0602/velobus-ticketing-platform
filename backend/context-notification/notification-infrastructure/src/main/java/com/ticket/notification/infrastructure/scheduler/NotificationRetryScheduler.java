@@ -1,6 +1,8 @@
 package com.ticket.notification.infrastructure.scheduler;
 
 import com.ticket.notification.application.usecase.RetryFailedNotificationsUseCase;
+import com.ticket.shared.annotation.DistributedScheduledLock;
+import com.ticket.shared.annotation.MonitorPerformance;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -16,6 +18,8 @@ public class NotificationRetryScheduler {
     private final RetryFailedNotificationsUseCase retryFailedNotificationsUseCase;
 
     @Scheduled(fixedDelay = 60000)
+    @MonitorPerformance(metricName = "velobus.scheduler.notification_retry", slowThresholdMs = 2000)
+    @DistributedScheduledLock(key = "notification-retry", leaseSeconds = 55, minHoldSeconds = 10)
     public void retryFailedNotifications() {
         try {
             int retried = retryFailedNotificationsUseCase.execute(3, 20);

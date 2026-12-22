@@ -225,6 +225,7 @@ public class PaymentQueryServiceImpl implements GetPaymentReportUseCase, AdminGe
 
     @Override
     @Transactional
+    @com.ticket.shared.annotation.AdminAuditable(action = "PAYMENT_RECONCILE_RESOLVE", resourceType = "PAYMENT", resourceIdSpel = "#paymentId")
     public PaymentDetailResponse execute(Long paymentId, String resolutionNote) {
         Payment payment = paymentRepository.findById(paymentId)
                 .orElseThrow(() -> new EntityNotFoundException("Payment", paymentId));

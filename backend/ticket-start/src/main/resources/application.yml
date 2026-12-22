@@ -16,6 +16,11 @@ spring:
     name: velobus-ticketing-platform
   profiles:
     active: dev
+  batch:
+    jdbc:
+      initialize-schema: never
+    job:
+      enabled: false
   threads:
     virtual:
       enabled: true
@@ -37,6 +42,11 @@ spring:
           writetimeout: 5000
 
 app:
+  reconciliation:
+    storage-dir: ${APP_RECONCILIATION_STORAGE_DIR:/tmp/velobus-reconciliation}
+  scheduler:
+    lock:
+      enabled: ${APP_SCHEDULER_LOCK_ENABLED:true}
   security:
     rate-limit:
       enabled: ${APP_RATE_LIMIT_ENABLED:true}

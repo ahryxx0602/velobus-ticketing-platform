@@ -39,4 +39,22 @@ class BookingExpirationSchedulerTest {
 
         verify(expireHeldBookingsUseCase, times(1)).execute(any(LocalDateTime.class));
     }
+
+    @Test
+    void scanAndExpireBookings_whenFullBatchesReturned_shouldDrainUpToFiveBatches() {
+        when(expireHeldBookingsUseCase.execute(any(LocalDateTime.class))).thenReturn(100);
+
+        scheduler.scanAndExpireBookings();
+
+        verify(expireHeldBookingsUseCase, times(5)).execute(any(LocalDateTime.class));
+    }
+
+    @Test
+    void scanAndExpireBookings_whenSecondBatchIsPartial_shouldStopDraining() {
+        when(expireHeldBookingsUseCase.execute(any(LocalDateTime.class))).thenReturn(100, 12);
+
+        scheduler.scanAndExpireBookings();
+
+        verify(expireHeldBookingsUseCase, times(2)).execute(any(LocalDateTime.class));
+    }
 }
