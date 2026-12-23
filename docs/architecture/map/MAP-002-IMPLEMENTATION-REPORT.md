@@ -1,7 +1,7 @@
 # MAP-002 — Audit Report & Implementation Plan: Vietnam Map Masking & Island Label Replacement
 
 > **Mã tài liệu:** `MAP-002-IMPLEMENTATION-REPORT`  
-> **Trạng thái:** Phase 0 Audit Completed — **Chờ người dùng phê duyệt trước khi triển khai (Execution Rule #8)**  
+> **Trạng thái:** **Completed & Merged to `main` (`eb8d7f5`)** — Tài liệu này lưu lại kết quả Phase 0 Audit ban đầu; đặc tả kiến trúc & thông số triển khai cuối cùng (Natural Earth `1:10m`, `fillOpacity: 1.0`, AEQD 50 km buffer, tách Hoàng Sa khỏi `CHN`, xóa hoàn toàn `osmfr` fallback) được cập nhật chuẩn hóa tại [MAP-002-IMPLEMENTATION-PLAN.md](file:///home/vanthanh/Ind-Project/Java/ticket-booking/docs/architecture/map/MAP-002-IMPLEMENTATION-PLAN.md).  
 > **Phạm vi:** Frontend Only (`frontend/src/modules/map/`, `frontend/src/shared/components/map/`). **0% thay đổi Backend / Database / OSRM Infrastructure (`infrastructure/osrm/`).**
 
 ---
