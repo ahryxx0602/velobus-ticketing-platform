@@ -1,5 +1,5 @@
 <script setup>
-import { ref, onMounted } from 'vue'
+import { ref, computed, onMounted } from 'vue'
 import { isOperatorNotFoundError } from '../composables/useOperatorProfileGuard'
 import OperatorProfileMissingAlert from '../components/OperatorProfileMissingAlert.vue'
 import { toast } from 'vue-sonner'
@@ -14,10 +14,16 @@ import {
   AlertTriangle,
   RefreshCw,
   Loader2,
-  Sparkles
+  Sparkles,
+  Trash2,
+  RotateCcw,
+  Archive
 } from 'lucide-vue-next'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import { Checkbox } from '@/components/ui/checkbox'
+import BulkActionBar from '@/shared/components/BulkActionBar.vue'
+import BulkResultDialog from '@/shared/components/BulkResultDialog.vue'
 import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
 import {
@@ -42,10 +48,19 @@ import { partnerApi } from '@/modules/partner/api'
 
 // Banners List state
 const banners = ref([])
+const trashedBanners = ref([])
+const bannerViewMode = ref('ACTIVE')
+const selectedBannerIds = ref([])
 const isLoading = ref(false)
 const loadError = ref('')
 const isSubmitting = ref(false)
+const isBulkActionLoading = ref(false)
 const bannerError = ref('')
+
+// Bulk Result Dialog state
+const isBulkResultOpen = ref(false)
+const bulkResultTitle = ref('Kết quả xử lý hàng loạt')
+const bulkResultData = ref(null)
 
 const uploaderRef = ref(null)
 
@@ -66,6 +81,7 @@ async function fetchMyBanners() {
       throw new Error('Dữ liệu phản hồi từ máy chủ không hợp lệ.')
     }
     banners.value = data
+    selectedBannerIds.value = []
   } catch (err) {
     if (isOperatorNotFoundError(err)) {
       missingOperatorProfile.value = true
@@ -82,6 +98,128 @@ async function fetchMyBanners() {
     banners.value = []
   } finally {
     isLoading.value = false
+  }
+}
+
+async function fetchTrashedBanners() {
+  isLoading.value = true
+  loadError.value = ''
+  try {
+    const res = await partnerApi.getTrashedBanners()
+    const data = res?.data?.data !== undefined ? res.data.data : res?.data
+    if (!Array.isArray(data)) {
+      throw new Error('Dữ liệu thùng rác từ máy chủ không hợp lệ.')
+    }
+    trashedBanners.value = data
+    selectedBannerIds.value = []
+  } catch (err) {
+    if (isOperatorNotFoundError(err)) {
+      missingOperatorProfile.value = true
+      loadError.value = 'Tài khoản chưa có hồ sơ Nhà xe.'
+      trashedBanners.value = []
+      return
+    }
+    loadError.value = err?.response?.data?.message || err?.message || 'Không thể tải danh sách thùng rác banner.'
+    trashedBanners.value = []
+  } finally {
+    isLoading.value = false
+  }
+}
+
+function switchBannerViewMode(mode) {
+  if (bannerViewMode.value === mode) return
+  bannerViewMode.value = mode
+  selectedBannerIds.value = []
+  if (mode === 'TRASH') {
+    fetchTrashedBanners()
+  } else {
+    fetchMyBanners()
+  }
+}
+
+const currentBannersList = computed(() =>
+  bannerViewMode.value === 'TRASH' ? trashedBanners.value : banners.value
+)
+
+const isAllBannersSelected = computed(() => {
+  const list = currentBannersList.value
+  return list.length > 0 && list.every(b => selectedBannerIds.value.includes(b.id))
+})
+
+function toggleSelectAllBanners(checked) {
+  if (checked) {
+    selectedBannerIds.value = currentBannersList.value.map(b => b.id)
+  } else {
+    selectedBannerIds.value = []
+  }
+}
+
+function toggleBannerSelection(id, checked) {
+  if (checked) {
+    if (!selectedBannerIds.value.includes(id)) {
+      selectedBannerIds.value = [...selectedBannerIds.value, id]
+    }
+  } else {
+    selectedBannerIds.value = selectedBannerIds.value.filter(item => item !== id)
+  }
+}
+
+function showBulkResult(title, res) {
+  const data = res?.data?.data !== undefined ? res.data.data : res?.data
+  if (data && typeof data === 'object') {
+    bulkResultTitle.value = title
+    bulkResultData.value = data
+    isBulkResultOpen.value = true
+  }
+}
+
+async function handleSoftDeleteBanner(banner) {
+  if (!banner?.id) return
+  try {
+    await partnerApi.deleteBanner(banner.id)
+    toast.success(`Đã chuyển banner "${banner.title}" vào thùng rác`)
+    await fetchMyBanners()
+  } catch (err) {
+    toast.error(err?.response?.data?.message || err?.message || 'Không thể chuyển banner vào thùng rác')
+  }
+}
+
+async function handleBulkSoftDeleteBanners() {
+  if (selectedBannerIds.value.length === 0 || isBulkActionLoading.value) return
+  isBulkActionLoading.value = true
+  try {
+    const res = await partnerApi.bulkSoftDeleteBanners(selectedBannerIds.value)
+    showBulkResult('Kết quả chuyển banner vào thùng rác', res)
+    await fetchMyBanners()
+  } catch (err) {
+    toast.error(err?.response?.data?.message || err?.message || 'Lỗi khi chuyển banner vào thùng rác')
+  } finally {
+    isBulkActionLoading.value = false
+  }
+}
+
+async function handleRestoreBanner(banner) {
+  if (!banner?.id) return
+  try {
+    await partnerApi.restoreBanner(banner.id)
+    toast.success(`Đã khôi phục banner "${banner.title}"`)
+    await fetchTrashedBanners()
+  } catch (err) {
+    toast.error(err?.response?.data?.message || err?.message || 'Không thể khôi phục banner')
+  }
+}
+
+async function handleBulkRestoreBanners() {
+  if (selectedBannerIds.value.length === 0 || isBulkActionLoading.value) return
+  isBulkActionLoading.value = true
+  try {
+    const res = await partnerApi.bulkRestoreBanners(selectedBannerIds.value)
+    showBulkResult('Kết quả khôi phục banner hàng loạt', res)
+    await fetchTrashedBanners()
+  } catch (err) {
+    toast.error(err?.response?.data?.message || err?.message || 'Lỗi khi khôi phục banner hàng loạt')
+  } finally {
+    isBulkActionLoading.value = false
   }
 }
 
@@ -228,7 +366,7 @@ function formatDate(isoStr) {
           size="sm"
           class="h-9 gap-1.5"
           :disabled="isLoading"
-          @click="fetchMyBanners"
+          @click="bannerViewMode === 'TRASH' ? fetchTrashedBanners() : fetchMyBanners()"
         >
           <RefreshCw class="w-3.5 h-3.5" :class="{ 'animate-spin': isLoading }" />
           <span>Làm mới</span>
@@ -253,18 +391,79 @@ function formatDate(isoStr) {
       <AlertTitle class="text-xs font-semibold">Lỗi tải dữ liệu banner nhà xe</AlertTitle>
       <AlertDescription class="text-xs flex items-center justify-between gap-4 mt-1">
         <span>{{ loadError }}</span>
-        <Button variant="outline" size="sm" class="h-7 text-xs bg-background shrink-0" @click="fetchMyBanners">
+        <Button variant="outline" size="sm" class="h-7 text-xs bg-background shrink-0" @click="bannerViewMode === 'TRASH' ? fetchTrashedBanners() : fetchMyBanners()">
           Thử Lại
         </Button>
       </AlertDescription>
     </Alert>
+
+    <!-- Active vs Trash Toggle -->
+    <div class="flex flex-wrap items-center justify-between gap-3">
+      <div class="inline-flex items-center rounded-lg border border-border bg-muted/40 p-1">
+        <Button
+          type="button"
+          size="sm"
+          :variant="bannerViewMode === 'ACTIVE' ? 'default' : 'ghost'"
+          class="h-7 px-3 text-xs"
+          data-testid="banners-view-active"
+          @click="switchBannerViewMode('ACTIVE')"
+        >
+          Đang hoạt động
+        </Button>
+        <Button
+          type="button"
+          size="sm"
+          :variant="bannerViewMode === 'TRASH' ? 'default' : 'ghost'"
+          class="h-7 px-3 text-xs gap-1.5"
+          data-testid="banners-view-trash"
+          @click="switchBannerViewMode('TRASH')"
+        >
+          <Archive class="w-3.5 h-3.5" />
+          <span>Thùng rác</span>
+        </Button>
+      </div>
+    </div>
+
+    <!-- Bulk Action Bar -->
+    <BulkActionBar
+      :selected-count="selectedBannerIds.length"
+      item-label="banner"
+      @clear="selectedBannerIds = []"
+    >
+      <template v-if="bannerViewMode === 'ACTIVE'">
+        <Button
+          size="sm"
+          variant="destructive"
+          class="h-7 text-xs gap-1"
+          :disabled="isBulkActionLoading"
+          data-testid="btn-bulk-banners-soft-delete"
+          @click="handleBulkSoftDeleteBanners"
+        >
+          <Trash2 class="w-3.5 h-3.5" /> Chuyển vào thùng rác
+        </Button>
+      </template>
+      <template v-else>
+        <Button
+          size="sm"
+          variant="default"
+          class="h-7 text-xs gap-1"
+          :disabled="isBulkActionLoading"
+          data-testid="btn-bulk-banners-restore"
+          @click="handleBulkRestoreBanners"
+        >
+          <RotateCcw class="w-3.5 h-3.5" /> Khôi phục hàng loạt
+        </Button>
+      </template>
+    </BulkActionBar>
 
     <!-- Table Card -->
     <Card class="shadow-sm overflow-hidden">
       <CardHeader class="px-6 py-4 border-b border-border bg-muted/20">
         <div class="flex items-center justify-between">
           <CardTitle class="text-sm font-semibold text-foreground flex items-center gap-2">
-            <span>Danh Sách Banner Của Nhà Xe ({{ banners.length }})</span>
+            <span>
+              {{ bannerViewMode === 'TRASH' ? 'Thùng Rác Banner' : 'Danh Sách Banner Của Nhà Xe' }} ({{ currentBannersList.length }})
+            </span>
           </CardTitle>
           <Badge variant="outline" class="text-[12px] font-mono">
             Vị trí hiển thị: Toàn sàn
@@ -277,18 +476,26 @@ function formatDate(isoStr) {
           <Table>
             <TableHeader class="bg-muted/30">
               <TableRow>
+                <TableHead class="w-10">
+                  <Checkbox
+                    :model-value="isAllBannersSelected"
+                    aria-label="Chọn tất cả banner"
+                    @update:model-value="toggleSelectAllBanners"
+                  />
+                </TableHead>
                 <TableHead class="w-[120px] font-semibold text-xs">Ảnh Xem Trước</TableHead>
                 <TableHead class="font-semibold text-xs">Tiêu Đề Banner</TableHead>
                 <TableHead class="font-semibold text-xs">Vị Trí Hiển Thị</TableHead>
                 <TableHead class="font-semibold text-xs">Đường Dẫn Đích</TableHead>
                 <TableHead class="w-[130px] font-semibold text-xs">Ngày Tạo</TableHead>
                 <TableHead class="w-[120px] text-center font-semibold text-xs">Trạng Thái</TableHead>
+                <TableHead class="w-[130px] text-right font-semibold text-xs">Thao Tác</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
               <!-- Loading Skeleton -->
-              <TableRow v-if="isLoading && banners.length === 0">
-                <TableCell colspan="6" class="h-36 text-center text-muted-foreground text-xs">
+              <TableRow v-if="isLoading && currentBannersList.length === 0">
+                <TableCell colspan="8" class="h-36 text-center text-muted-foreground text-xs">
                   <div class="flex flex-col items-center justify-center gap-2">
                     <Loader2 class="w-6 h-6 animate-spin text-primary" />
                     <span>Đang tải danh sách banner nhà xe...</span>
@@ -297,21 +504,34 @@ function formatDate(isoStr) {
               </TableRow>
 
               <!-- Empty State -->
-              <TableRow v-else-if="!isLoading && banners.length === 0">
-                <TableCell colspan="6" class="h-36 text-center text-muted-foreground text-xs">
+              <TableRow v-else-if="!isLoading && currentBannersList.length === 0">
+                <TableCell colspan="8" class="h-36 text-center text-muted-foreground text-xs">
                   <div class="flex flex-col items-center justify-center gap-1.5 py-4">
                     <ImageIcon class="w-8 h-8 text-muted-foreground/60" />
-                    <p class="font-semibold text-foreground">Chưa có banner quảng cáo nào</p>
-                    <p class="text-[12px]">Bấm nút "Đăng Ký Banner Mới" để tạo chiến dịch quảng cáo đầu tiên.</p>
+                    <p class="font-semibold text-foreground">
+                      {{ bannerViewMode === 'TRASH' ? 'Thùng rác banner trống' : 'Chưa có banner quảng cáo nào' }}
+                    </p>
+                    <p class="text-[12px]">
+                      {{ bannerViewMode === 'TRASH'
+                        ? 'Không có banner nào trong thùng rác.'
+                        : 'Bấm nút "Đăng Ký Banner Mới" để tạo chiến dịch quảng cáo đầu tiên.' }}
+                    </p>
                   </div>
                 </TableCell>
               </TableRow>
 
               <TableRow
-                v-for="b in banners"
+                v-for="b in currentBannersList"
                 :key="b.id"
                 class="hover:bg-muted/40 transition-colors"
               >
+                <TableCell class="py-3">
+                  <Checkbox
+                    :model-value="selectedBannerIds.includes(b.id)"
+                    :aria-label="`Chọn banner ${b.title}`"
+                    @update:model-value="val => toggleBannerSelection(b.id, val)"
+                  />
+                </TableCell>
                 <!-- Thumbnail -->
                 <TableCell class="py-3">
                   <div class="relative w-24 h-14 rounded-lg overflow-hidden border border-border bg-muted/40 shadow-xs">
@@ -367,6 +587,29 @@ function formatDate(isoStr) {
                   >
                     {{ getStatusLabel(b.status) }}
                   </span>
+                </TableCell>
+
+                <!-- Actions -->
+                <TableCell class="py-3 text-right">
+                  <Button
+                    v-if="bannerViewMode === 'ACTIVE'"
+                    variant="ghost"
+                    size="sm"
+                    class="h-7 px-2 text-xs text-destructive hover:text-destructive hover:bg-destructive/10"
+                    title="Chuyển vào thùng rác"
+                    @click="handleSoftDeleteBanner(b)"
+                  >
+                    <Trash2 class="w-3.5 h-3.5 mr-1" /> Xóa tạm
+                  </Button>
+                  <Button
+                    v-else
+                    variant="outline"
+                    size="sm"
+                    class="h-7 px-2 text-xs text-primary border-primary/30 hover:bg-primary/10"
+                    @click="handleRestoreBanner(b)"
+                  >
+                    <RotateCcw class="w-3.5 h-3.5 mr-1" /> Khôi phục
+                  </Button>
                 </TableCell>
               </TableRow>
             </TableBody>
@@ -490,5 +733,13 @@ function formatDate(isoStr) {
         </SheetFooter>
       </SheetContent>
     </Sheet>
+
+    <!-- BULK RESULT DIALOG -->
+    <BulkResultDialog
+      :open="isBulkResultOpen"
+      :title="bulkResultTitle"
+      :result="bulkResultData"
+      @update:open="isBulkResultOpen = $event"
+    />
   </div>
 </template>

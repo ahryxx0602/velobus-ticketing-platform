@@ -23,7 +23,7 @@ public class TripJpaEntity {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
-    @Column(name = "trip_code", nullable = false, unique = true, length = 20)
+    @Column(name = "trip_code", nullable = false, length = 20)
     private String tripCode;
 
     @ManyToOne(fetch = FetchType.LAZY)
@@ -62,6 +62,12 @@ public class TripJpaEntity {
 
     @Column(name = "settlement_status", length = 30)
     private String settlementStatus = "UNSETTLED";
+
+    @Column(name = "deleted_at")
+    private LocalDateTime deletedAt;
+
+    @Column(name = "deleted_by")
+    private Long deletedBy;
 
     @Column(name = "created_at", updatable = false)
     private LocalDateTime createdAt;

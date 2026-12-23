@@ -2,16 +2,21 @@ package com.ticket.partner.application.service;
 
 import com.ticket.partner.application.dto.*;
 import com.ticket.partner.application.usecase.PartnerCommandService;
+import com.ticket.partner.application.usecase.PartnerSoftDeletePort;
 import com.ticket.partner.domain.model.*;
 import com.ticket.partner.domain.port.*;
+import com.ticket.shared.dto.BulkActionResult;
 import com.ticket.shared.exception.BusinessException;
+import com.ticket.shared.tx.IsolatedTxHelper;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.lang.Nullable;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
+import java.util.List;
 
 @Slf4j
 @Service
@@ -28,6 +33,12 @@ public class PartnerCommandServiceImpl implements PartnerCommandService {
     private final BannerRepository bannerRepository;
     private final PartnerCatalogPort partnerCatalogPort;
     private final SystemSettingRepository systemSettingRepository;
+
+    @Autowired(required = false)
+    private PartnerSoftDeletePort softDeletePort;
+
+    @Autowired(required = false)
+    private PlatformTransactionManager transactionManager;
 
     @Autowired
     public PartnerCommandServiceImpl(BusOperatorRepository operatorRepository,
@@ -445,5 +456,210 @@ public class PartnerCommandServiceImpl implements PartnerCommandService {
             throw new BusinessException("OPERATOR_NOT_ACTIVE", "Bus operator account is not active. Status: " + operator.getStatus());
         }
         return operator;
+    }
+
+    @Override
+    @Transactional
+    public void softDeleteVehicle(Long userId, Long vehicleId) {
+        BusOperator operator = getActiveOperatorByUserId(userId);
+        if (softDeletePort == null) throw new BusinessException("UNSUPPORTED", "Soft delete port unavailable");
+        softDeletePort.softDeleteVehicleOwned(vehicleId, operator.getId(), userId);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<VehicleResponse> getTrashedVehicles(Long userId) {
+        BusOperator operator = getOperatorByUserId(userId);
+        return softDeletePort != null ? softDeletePort.getTrashedVehiclesByOperator(operator.getId()) : List.of();
+    }
+
+    @Override
+    @Transactional
+    public void restoreVehicle(Long userId, Long vehicleId) {
+        BusOperator operator = getActiveOperatorByUserId(userId);
+        if (softDeletePort == null) throw new BusinessException("UNSUPPORTED", "Soft delete port unavailable");
+        softDeletePort.restoreVehicleOwned(vehicleId, operator.getId());
+    }
+
+    @Override
+    public BulkActionResult bulkCreateVehicles(Long userId, List<VehicleCommand> commands) {
+        BulkActionResult result = new BulkActionResult(commands.size());
+        long idx = 0;
+        for (VehicleCommand cmd : commands) {
+            idx++;
+            try { result.addSuccess(IsolatedTxHelper.runInNewTransaction(transactionManager, () -> createVehicle(userId, cmd).getId())); }
+            catch (Exception ex) { result.addFailure(idx, ex.getMessage()); }
+        }
+        return result;
+    }
+
+    @Override
+    public BulkActionResult bulkSetVehicleStatus(Long userId, List<Long> ids, boolean maintenance) {
+        BusOperator operator = getActiveOperatorByUserId(userId);
+        if (softDeletePort != null) {
+            softDeletePort.verifyAllVehiclesOwned(ids, operator.getId(), true);
+        }
+        List<Long> uniqueIds = IsolatedTxHelper.uniqueIds(ids);
+        BulkActionResult result = new BulkActionResult(uniqueIds.size());
+        for (Long id : uniqueIds) {
+            try {
+                IsolatedTxHelper.runInNewTransaction(transactionManager, () -> {
+                    if (maintenance) setVehicleMaintenance(userId, id);
+                    else activateVehicle(userId, id);
+                });
+                result.addSuccess(id);
+            } catch (Exception ex) {
+                result.addFailure(id, ex.getMessage());
+            }
+        }
+        return result;
+    }
+
+    @Override
+    public BulkActionResult bulkSoftDeleteVehicles(Long userId, List<Long> ids) {
+        BusOperator operator = getActiveOperatorByUserId(userId);
+        if (softDeletePort != null) softDeletePort.verifyAllVehiclesOwned(ids, operator.getId(), true);
+        List<Long> uniqueIds = IsolatedTxHelper.uniqueIds(ids);
+        BulkActionResult result = new BulkActionResult(uniqueIds.size());
+        for (Long id : uniqueIds) {
+            try { IsolatedTxHelper.runInNewTransaction(transactionManager, () -> softDeleteVehicle(userId, id)); result.addSuccess(id); }
+            catch (Exception ex) { result.addFailure(id, ex.getMessage()); }
+        }
+        return result;
+    }
+
+    @Override
+    public BulkActionResult bulkRestoreVehicles(Long userId, List<Long> ids) {
+        BusOperator operator = getActiveOperatorByUserId(userId);
+        if (softDeletePort != null) softDeletePort.verifyAllVehiclesOwned(ids, operator.getId(), false);
+        List<Long> uniqueIds = IsolatedTxHelper.uniqueIds(ids);
+        BulkActionResult result = new BulkActionResult(uniqueIds.size());
+        for (Long id : uniqueIds) {
+            try { IsolatedTxHelper.runInNewTransaction(transactionManager, () -> restoreVehicle(userId, id)); result.addSuccess(id); }
+            catch (Exception ex) { result.addFailure(id, ex.getMessage()); }
+        }
+        return result;
+    }
+
+    @Override
+    @Transactional
+    public void softDeleteDriver(Long userId, Long driverId) {
+        BusOperator operator = getActiveOperatorByUserId(userId);
+        if (softDeletePort == null) throw new BusinessException("UNSUPPORTED", "Soft delete port unavailable");
+        softDeletePort.softDeleteDriverOwned(driverId, operator.getId(), userId);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<DriverResponse> getTrashedDrivers(Long userId) {
+        BusOperator operator = getOperatorByUserId(userId);
+        return softDeletePort != null ? softDeletePort.getTrashedDriversByOperator(operator.getId()) : List.of();
+    }
+
+    @Override
+    @Transactional
+    public void restoreDriver(Long userId, Long driverId) {
+        BusOperator operator = getActiveOperatorByUserId(userId);
+        if (softDeletePort == null) throw new BusinessException("UNSUPPORTED", "Soft delete port unavailable");
+        softDeletePort.restoreDriverOwned(driverId, operator.getId());
+    }
+
+    @Override
+    public BulkActionResult bulkCreateDrivers(Long userId, List<DriverCommand> commands) {
+        BulkActionResult result = new BulkActionResult(commands.size());
+        long idx = 0;
+        for (DriverCommand cmd : commands) {
+            idx++;
+            try { result.addSuccess(IsolatedTxHelper.runInNewTransaction(transactionManager, () -> createDriver(userId, cmd).getId())); }
+            catch (Exception ex) { result.addFailure(idx, ex.getMessage()); }
+        }
+        return result;
+    }
+
+    @Override
+    public BulkActionResult bulkSoftDeleteDrivers(Long userId, List<Long> ids) {
+        BusOperator operator = getActiveOperatorByUserId(userId);
+        if (softDeletePort != null) softDeletePort.verifyAllDriversOwned(ids, operator.getId(), true);
+        List<Long> uniqueIds = IsolatedTxHelper.uniqueIds(ids);
+        BulkActionResult result = new BulkActionResult(uniqueIds.size());
+        for (Long id : uniqueIds) {
+            try { IsolatedTxHelper.runInNewTransaction(transactionManager, () -> softDeleteDriver(userId, id)); result.addSuccess(id); }
+            catch (Exception ex) { result.addFailure(id, ex.getMessage()); }
+        }
+        return result;
+    }
+
+    @Override
+    public BulkActionResult bulkRestoreDrivers(Long userId, List<Long> ids) {
+        BusOperator operator = getActiveOperatorByUserId(userId);
+        if (softDeletePort != null) softDeletePort.verifyAllDriversOwned(ids, operator.getId(), false);
+        List<Long> uniqueIds = IsolatedTxHelper.uniqueIds(ids);
+        BulkActionResult result = new BulkActionResult(uniqueIds.size());
+        for (Long id : uniqueIds) {
+            try { IsolatedTxHelper.runInNewTransaction(transactionManager, () -> restoreDriver(userId, id)); result.addSuccess(id); }
+            catch (Exception ex) { result.addFailure(id, ex.getMessage()); }
+        }
+        return result;
+    }
+
+    @Override
+    @Transactional
+    public void softDeleteBanner(Long userId, Long bannerId) {
+        BusOperator operator = getActiveOperatorByUserId(userId);
+        if (softDeletePort == null) throw new BusinessException("UNSUPPORTED", "Soft delete port unavailable");
+        softDeletePort.softDeleteBannerOwned(bannerId, operator.getId(), userId);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<BannerResponse> getTrashedBanners(Long userId) {
+        BusOperator operator = getOperatorByUserId(userId);
+        return softDeletePort != null ? softDeletePort.getTrashedBannersByOperator(operator.getId()) : List.of();
+    }
+
+    @Override
+    @Transactional
+    public void restoreBanner(Long userId, Long bannerId) {
+        BusOperator operator = getActiveOperatorByUserId(userId);
+        if (softDeletePort == null) throw new BusinessException("UNSUPPORTED", "Soft delete port unavailable");
+        softDeletePort.restoreBannerOwned(bannerId, operator.getId());
+    }
+
+    @Override
+    public BulkActionResult bulkSoftDeleteBanners(Long userId, List<Long> ids) {
+        BusOperator operator = getActiveOperatorByUserId(userId);
+        if (softDeletePort != null) softDeletePort.verifyAllBannersOwned(ids, operator.getId(), true);
+        List<Long> uniqueIds = IsolatedTxHelper.uniqueIds(ids);
+        BulkActionResult result = new BulkActionResult(uniqueIds.size());
+        for (Long id : uniqueIds) {
+            try { IsolatedTxHelper.runInNewTransaction(transactionManager, () -> softDeleteBanner(userId, id)); result.addSuccess(id); }
+            catch (Exception ex) { result.addFailure(id, ex.getMessage()); }
+        }
+        return result;
+    }
+
+    @Override
+    public BulkActionResult bulkRestoreBanners(Long userId, List<Long> ids) {
+        BusOperator operator = getActiveOperatorByUserId(userId);
+        if (softDeletePort != null) softDeletePort.verifyAllBannersOwned(ids, operator.getId(), false);
+        List<Long> uniqueIds = IsolatedTxHelper.uniqueIds(ids);
+        BulkActionResult result = new BulkActionResult(uniqueIds.size());
+        for (Long id : uniqueIds) {
+            try { IsolatedTxHelper.runInNewTransaction(transactionManager, () -> restoreBanner(userId, id)); result.addSuccess(id); }
+            catch (Exception ex) { result.addFailure(id, ex.getMessage()); }
+        }
+        return result;
+    }
+
+    @Override
+    public BulkActionResult bulkCreateTrips(Long userId, List<CreatePartnerTripCommand> commands) {
+        BulkActionResult result = new BulkActionResult(commands.size());
+        long idx = 0;
+        for (CreatePartnerTripCommand cmd : commands) {
+            idx++;
+            try { result.addSuccess(IsolatedTxHelper.runInNewTransaction(transactionManager, () -> createTrip(userId, cmd).getId())); }
+            catch (Exception ex) { result.addFailure(idx, ex.getMessage()); }
+        }
+        return result;
     }
 }

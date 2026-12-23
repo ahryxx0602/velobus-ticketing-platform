@@ -17,12 +17,14 @@ import {
   Search,
   ChevronLeft,
   ChevronRight,
-  X
+  X,
+  RotateCcw
 } from 'lucide-vue-next'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
+import { Checkbox } from '@/components/ui/checkbox'
 import {
   Dialog,
   DialogContent,
@@ -51,10 +53,30 @@ import {
 } from '@/components/ui/table'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import FirebaseUploader from '@/shared/components/FirebaseUploader.vue'
+import BulkActionBar from '@/shared/components/BulkActionBar.vue'
+import BulkResultDialog from '@/shared/components/BulkResultDialog.vue'
 import { useAdminPermissions } from '@/modules/admin/composables/useAdminPermissions'
 import { adminApi } from '@/modules/admin/api'
 
-const { hasPermission } = useAdminPermissions()
+const { hasPermission, isSuperAdmin } = useAdminPermissions()
+
+const activeTab = ref('ACTIVE')
+const trashedBanners = ref([])
+const trashedLoading = ref(false)
+const trashedError = ref('')
+const selectedBannerIds = ref([])
+const isBulkMutating = ref(false)
+const bulkResultOpen = ref(false)
+const bulkResultTitle = ref('Kết quả xử lý hàng loạt')
+const bulkResultData = ref(null)
+const isBulkSoftDeleteOpen = ref(false)
+const hardDeleteTarget = ref(null)
+const isBulkHardDeleteOpen = ref(false)
+const bulkRejectDialog = ref({
+  isOpen: false,
+  reason: '',
+  error: ''
+})
 
 const banners = ref([])
 const isLoading = ref(false)
@@ -353,8 +375,10 @@ async function executeDeleteBanner() {
   deleteDialogState.value.isProcessing = true
   deleteDialogState.value.error = ''
   try {
+    const numId = Number(b.id)
     await adminApi.deleteBanner(b.id)
-    toast.success(`Đã xóa vĩnh viễn banner #${b.id}.`)
+    selectedBannerIds.value = selectedBannerIds.value.filter(id => id !== numId)
+    toast.success(`Đã chuyển banner #${b.id} vào thùng rác.`)
     deleteDialogState.value.isOpen = false
     await fetchBanners()
   } catch (err) {
@@ -398,6 +422,203 @@ function getPositionLabel(pos) {
   const found = BANNER_POSITIONS.find(p => p.value === pos)
   return found ? found.label : (pos || 'HOMEPAGE_HERO')
 }
+
+async function fetchTrashedBanners() {
+  if (!hasPermission('BANNER_VIEW')) return
+  trashedLoading.value = true
+  trashedError.value = ''
+  try {
+    const res = await adminApi.getTrashedBanners()
+    const data = res?.data?.data !== undefined ? res.data.data : res?.data
+    trashedBanners.value = Array.isArray(data) ? data : []
+  } catch (err) {
+    trashedError.value = err?.response?.data?.message || err?.message || 'Không thể tải danh sách banner trong thùng rác.'
+    trashedBanners.value = []
+  } finally {
+    trashedLoading.value = false
+  }
+}
+
+function switchTab(tab) {
+  activeTab.value = tab
+  selectedBannerIds.value = []
+  if (tab === 'TRASH') {
+    fetchTrashedBanners()
+  } else {
+    fetchBanners()
+  }
+}
+
+function refreshCurrentTab() {
+  if (activeTab.value === 'TRASH') {
+    fetchTrashedBanners()
+  } else {
+    fetchBanners()
+  }
+}
+
+const currentVisibleBanners = computed(() => {
+  return activeTab.value === 'TRASH' ? trashedBanners.value : paginatedBanners.value
+})
+
+const isAllCurrentSelected = computed(() => {
+  const list = currentVisibleBanners.value
+  if (list.length === 0) return false
+  return list.every(b => selectedBannerIds.value.includes(Number(b.id)))
+})
+
+function toggleSelectAllCurrent(checked) {
+  const list = currentVisibleBanners.value
+  if (checked) {
+    const ids = new Set(selectedBannerIds.value)
+    list.forEach(b => ids.add(Number(b.id)))
+    selectedBannerIds.value = Array.from(ids)
+  } else {
+    const visibleSet = new Set(list.map(b => Number(b.id)))
+    selectedBannerIds.value = selectedBannerIds.value.filter(id => !visibleSet.has(id))
+  }
+}
+
+function toggleBannerSelection(b, checked) {
+  const numId = Number(b.id)
+  if (checked) {
+    if (!selectedBannerIds.value.includes(numId)) {
+      selectedBannerIds.value = [...selectedBannerIds.value, numId]
+    }
+  } else {
+    selectedBannerIds.value = selectedBannerIds.value.filter(id => id !== numId)
+  }
+}
+
+function showBulkResult(title, res) {
+  const data = res?.data?.data !== undefined ? res.data.data : res?.data
+  if (data && typeof data.totalRequested === 'number') {
+    bulkResultTitle.value = title
+    bulkResultData.value = data
+    bulkResultOpen.value = true
+  } else {
+    toast.success(`${title} thành công`)
+  }
+}
+
+async function handleBulkApproveBanners() {
+  if (!hasPermission('BANNER_APPROVE_REJECT') || selectedBannerIds.value.length === 0) return
+  isBulkMutating.value = true
+  try {
+    const res = await adminApi.bulkApproveBanners(selectedBannerIds.value)
+    selectedBannerIds.value = []
+    showBulkResult('Kết quả duyệt hàng loạt banner', res)
+    await fetchBanners()
+  } catch (err) {
+    toast.error(err?.response?.data?.message || err?.message || 'Lỗi khi duyệt hàng loạt banner.')
+  } finally {
+    isBulkMutating.value = false
+  }
+}
+
+function openBulkRejectDialog() {
+  bulkRejectDialog.value = { isOpen: true, reason: '', error: '' }
+}
+
+async function executeBulkRejectBanners() {
+  if (!bulkRejectDialog.value.reason.trim()) {
+    bulkRejectDialog.value.error = 'Vui lòng nhập lý do từ chối.'
+    return
+  }
+  isBulkMutating.value = true
+  bulkRejectDialog.value.error = ''
+  try {
+    const res = await adminApi.bulkRejectBanners(selectedBannerIds.value, bulkRejectDialog.value.reason.trim())
+    bulkRejectDialog.value.isOpen = false
+    selectedBannerIds.value = []
+    showBulkResult('Kết quả từ chối hàng loạt banner', res)
+    await fetchBanners()
+  } catch (err) {
+    bulkRejectDialog.value.error = err?.response?.data?.message || err?.message || 'Từ chối hàng loạt thất bại.'
+  } finally {
+    isBulkMutating.value = false
+  }
+}
+
+async function executeBulkSoftDeleteBanners() {
+  if (!hasPermission('BANNER_CREATE_DELETE') || selectedBannerIds.value.length === 0) return
+  isBulkMutating.value = true
+  try {
+    const res = await adminApi.bulkSoftDeleteBanners(selectedBannerIds.value)
+    isBulkSoftDeleteOpen.value = false
+    selectedBannerIds.value = []
+    showBulkResult('Kết quả chuyển banner vào thùng rác', res)
+    await fetchBanners()
+  } catch (err) {
+    toast.error(err?.response?.data?.message || err?.message || 'Lỗi khi xóa hàng loạt banner.')
+  } finally {
+    isBulkMutating.value = false
+  }
+}
+
+async function handleRestoreBanner(b) {
+  if (!hasPermission('BANNER_CREATE_DELETE')) return
+  isBulkMutating.value = true
+  try {
+    const numId = Number(b.id)
+    await adminApi.restoreBanner(b.id)
+    selectedBannerIds.value = selectedBannerIds.value.filter(id => id !== numId)
+    toast.success(`Đã khôi phục banner #${b.id}`)
+    await fetchTrashedBanners()
+  } catch (err) {
+    toast.error(err?.response?.data?.message || err?.message || 'Không thể khôi phục banner.')
+  } finally {
+    isBulkMutating.value = false
+  }
+}
+
+async function handleBulkRestoreBanners() {
+  if (!hasPermission('BANNER_CREATE_DELETE') || selectedBannerIds.value.length === 0) return
+  isBulkMutating.value = true
+  try {
+    const res = await adminApi.bulkRestoreBanners(selectedBannerIds.value)
+    selectedBannerIds.value = []
+    showBulkResult('Kết quả khôi phục banner', res)
+    await fetchTrashedBanners()
+  } catch (err) {
+    toast.error(err?.response?.data?.message || err?.message || 'Lỗi khi khôi phục hàng loạt banner.')
+  } finally {
+    isBulkMutating.value = false
+  }
+}
+
+async function executeHardDeleteBanner() {
+  if (!isSuperAdmin.value || !hardDeleteTarget.value) return
+  isBulkMutating.value = true
+  try {
+    const numId = Number(hardDeleteTarget.value.id)
+    await adminApi.hardDeleteBanner(hardDeleteTarget.value.id)
+    selectedBannerIds.value = selectedBannerIds.value.filter(id => id !== numId)
+    toast.success(`Đã xóa vĩnh viễn banner #${hardDeleteTarget.value.id}`)
+    hardDeleteTarget.value = null
+    await fetchTrashedBanners()
+  } catch (err) {
+    toast.error(err?.response?.data?.message || err?.message || 'Không thể xóa vĩnh viễn banner.')
+  } finally {
+    isBulkMutating.value = false
+  }
+}
+
+async function executeBulkHardDeleteBanners() {
+  if (!isSuperAdmin.value || selectedBannerIds.value.length === 0) return
+  isBulkMutating.value = true
+  try {
+    const res = await adminApi.bulkHardDeleteBanners(selectedBannerIds.value)
+    isBulkHardDeleteOpen.value = false
+    selectedBannerIds.value = []
+    showBulkResult('Kết quả xóa vĩnh viễn banner', res)
+    await fetchTrashedBanners()
+  } catch (err) {
+    toast.error(err?.response?.data?.message || err?.message || 'Lỗi khi xóa vĩnh viễn hàng loạt banner.')
+  } finally {
+    isBulkMutating.value = false
+  }
+}
 </script>
 
 <template>
@@ -414,20 +635,42 @@ function getPositionLabel(pos) {
         </p>
       </div>
 
-      <div class="flex items-center gap-2">
+      <div class="flex flex-wrap items-center gap-2">
+        <div class="inline-flex rounded-lg border border-border bg-muted/30 p-0.5">
+          <Button
+            size="sm"
+            :variant="activeTab === 'ACTIVE' ? 'default' : 'ghost'"
+            class="h-7 px-3 text-xs font-semibold"
+            data-testid="tab-active"
+            @click="switchTab('ACTIVE')"
+          >
+            Đang hoạt động
+          </Button>
+          <Button
+            size="sm"
+            :variant="activeTab === 'TRASH' ? 'default' : 'ghost'"
+            class="h-7 px-3 text-xs font-semibold gap-1"
+            data-testid="tab-trash"
+            @click="switchTab('TRASH')"
+          >
+            <Trash2 class="w-3.5 h-3.5" />
+            <span>Thùng rác</span>
+          </Button>
+        </div>
+
         <Button
           variant="outline"
           size="sm"
           class="h-9 gap-1.5"
-          :disabled="isLoading"
-          @click="fetchBanners"
+          :disabled="isLoading || trashedLoading"
+          @click="refreshCurrentTab"
         >
-          <RefreshCw class="w-3.5 h-3.5" :class="{ 'animate-spin': isLoading }" />
+          <RefreshCw class="w-3.5 h-3.5" :class="{ 'animate-spin': isLoading || trashedLoading }" />
           <span>Làm mới</span>
         </Button>
 
         <Button
-          v-if="hasPermission('BANNER_CREATE_DELETE')"
+          v-if="activeTab === 'ACTIVE' && hasPermission('BANNER_CREATE_DELETE')"
           type="button"
           data-testid="create-banner-btn"
           size="sm"
@@ -439,6 +682,194 @@ function getPositionLabel(pos) {
         </Button>
       </div>
     </div>
+
+    <!-- Bulk Action Bar -->
+    <BulkActionBar
+      :selected-count="selectedBannerIds.length"
+      item-label="banner"
+      @clear="selectedBannerIds = []"
+    >
+      <template v-if="activeTab === 'ACTIVE'">
+        <Button
+          v-if="hasPermission('BANNER_APPROVE_REJECT')"
+          size="sm"
+          variant="outline"
+          class="h-7 px-2.5 text-xs font-semibold gap-1 text-status-success border-status-success/25"
+          data-testid="btn-bulk-approve-banners"
+          :disabled="isBulkMutating"
+          @click="handleBulkApproveBanners"
+        >
+          <CheckCircle2 class="w-3.5 h-3.5" />
+          <span>Duyệt hàng loạt</span>
+        </Button>
+        <Button
+          v-if="hasPermission('BANNER_APPROVE_REJECT')"
+          size="sm"
+          variant="outline"
+          class="h-7 px-2.5 text-xs font-semibold gap-1 text-status-danger border-status-danger/25"
+          data-testid="btn-bulk-reject-banners"
+          :disabled="isBulkMutating"
+          @click="openBulkRejectDialog"
+        >
+          <Ban class="w-3.5 h-3.5" />
+          <span>Từ chối</span>
+        </Button>
+        <Button
+          v-if="hasPermission('BANNER_CREATE_DELETE')"
+          size="sm"
+          variant="destructive"
+          class="h-7 px-2.5 text-xs font-semibold gap-1"
+          data-testid="btn-bulk-soft-delete-banners"
+          :disabled="isBulkMutating"
+          @click="isBulkSoftDeleteOpen = true"
+        >
+          <Trash2 class="w-3.5 h-3.5" />
+          <span>Chuyển vào thùng rác</span>
+        </Button>
+      </template>
+      <template v-else>
+        <Button
+          v-if="hasPermission('BANNER_CREATE_DELETE')"
+          size="sm"
+          variant="outline"
+          class="h-7 px-2.5 text-xs font-semibold gap-1"
+          data-testid="btn-bulk-restore-banners"
+          :disabled="isBulkMutating"
+          @click="handleBulkRestoreBanners"
+        >
+          <RotateCcw class="w-3.5 h-3.5" />
+          <span>Khôi phục</span>
+        </Button>
+        <Button
+          v-if="isSuperAdmin"
+          size="sm"
+          variant="destructive"
+          class="h-7 px-2.5 text-xs font-semibold gap-1"
+          data-testid="btn-bulk-hard-delete-banners"
+          :disabled="isBulkMutating"
+          @click="isBulkHardDeleteOpen = true"
+        >
+          <Trash2 class="w-3.5 h-3.5" />
+          <span>Xóa vĩnh viễn</span>
+        </Button>
+      </template>
+    </BulkActionBar>
+
+    <!-- Trash Tab Content -->
+    <template v-if="activeTab === 'TRASH'">
+      <Alert v-if="trashedError" variant="destructive" class="py-3">
+        <AlertTriangle class="w-4 h-4" />
+        <AlertTitle class="text-xs font-semibold">Lỗi tải thùng rác banner</AlertTitle>
+        <AlertDescription class="text-xs flex items-center justify-between gap-4 mt-1">
+          <span>{{ trashedError }}</span>
+          <Button variant="outline" size="sm" class="h-7 text-xs bg-background shrink-0" @click="fetchTrashedBanners">
+            Thử Lại
+          </Button>
+        </AlertDescription>
+      </Alert>
+
+      <Card class="shadow-sm overflow-hidden">
+        <CardHeader class="px-6 py-4 border-b border-border bg-muted/20">
+          <div class="flex items-center justify-between">
+            <CardTitle class="text-sm font-semibold text-foreground flex items-center gap-2">
+              <Trash2 class="w-4 h-4 text-destructive" />
+              <span>Thùng Rác Banner ({{ trashedBanners.length }})</span>
+            </CardTitle>
+          </div>
+        </CardHeader>
+
+        <CardContent class="p-0">
+          <div class="overflow-x-auto">
+            <Table>
+              <TableHeader class="bg-muted/30">
+                <TableRow>
+                  <TableHead class="w-10">
+                    <Checkbox
+                      :checked="isAllCurrentSelected"
+                      data-testid="select-all-trash-banners"
+                      @update:checked="toggleSelectAllCurrent"
+                    />
+                  </TableHead>
+                  <TableHead class="w-[120px] font-semibold text-xs">Ảnh Preview</TableHead>
+                  <TableHead class="font-semibold text-xs">Tiêu Đề Chiến Dịch</TableHead>
+                  <TableHead class="font-semibold text-xs">Vị Trí</TableHead>
+                  <TableHead class="w-[220px] text-right font-semibold text-xs">Thao Tác</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                <TableRow v-if="trashedLoading && trashedBanners.length === 0">
+                  <TableCell colspan="5" class="h-36 text-center text-muted-foreground text-xs">
+                    <div class="flex flex-col items-center justify-center gap-2">
+                      <Loader2 class="w-6 h-6 animate-spin text-primary" />
+                      <span>Đang tải danh sách banner trong thùng rác...</span>
+                    </div>
+                  </TableCell>
+                </TableRow>
+                <TableRow v-else-if="!trashedLoading && trashedBanners.length === 0">
+                  <TableCell colspan="5" class="h-36 text-center text-muted-foreground text-xs">
+                    <div class="flex flex-col items-center justify-center gap-1.5 py-4">
+                      <Trash2 class="w-8 h-8 text-muted-foreground/60" />
+                      <p class="font-semibold text-foreground">Thùng rác trống</p>
+                      <p class="text-[12px]">Không có banner nào đã bị xóa mềm.</p>
+                    </div>
+                  </TableCell>
+                </TableRow>
+                <TableRow v-for="b in trashedBanners" :key="b.id" class="hover:bg-muted/40">
+                  <TableCell class="py-3">
+                    <Checkbox
+                      :checked="selectedBannerIds.includes(Number(b.id))"
+                      :data-testid="`select-trash-banner-${b.id}`"
+                      @update:checked="(val) => toggleBannerSelection(b, val)"
+                    />
+                  </TableCell>
+                  <TableCell class="py-3">
+                    <div class="relative w-24 h-14 rounded-lg overflow-hidden border border-border bg-muted/40">
+                      <img :src="b.imageUrl" alt="Banner Preview" class="w-full h-full object-cover" loading="lazy" />
+                    </div>
+                  </TableCell>
+                  <TableCell class="py-3 font-medium text-xs text-foreground">
+                    {{ b.title }}
+                  </TableCell>
+                  <TableCell class="py-3 text-xs text-muted-foreground">
+                    {{ getPositionLabel(b.position) }}
+                  </TableCell>
+                  <TableCell class="py-3 text-right">
+                    <div class="flex items-center justify-end gap-1.5">
+                      <Button
+                        v-if="hasPermission('BANNER_CREATE_DELETE')"
+                        size="sm"
+                        variant="outline"
+                        class="h-7 px-2 text-xs gap-1"
+                        :disabled="isBulkMutating"
+                        :data-testid="`btn-restore-banner-${b.id}`"
+                        @click="handleRestoreBanner(b)"
+                      >
+                        <RotateCcw class="w-3.5 h-3.5" />
+                        <span>Khôi phục</span>
+                      </Button>
+                      <Button
+                        v-if="isSuperAdmin"
+                        size="sm"
+                        variant="destructive"
+                        class="h-7 px-2 text-xs gap-1"
+                        :disabled="isBulkMutating"
+                        :data-testid="`btn-hard-delete-banner-${b.id}`"
+                        @click="hardDeleteTarget = b"
+                      >
+                        <Trash2 class="w-3.5 h-3.5" />
+                        <span>Xóa vĩnh viễn</span>
+                      </Button>
+                    </div>
+                  </TableCell>
+                </TableRow>
+              </TableBody>
+            </Table>
+          </div>
+        </CardContent>
+      </Card>
+    </template>
+
+    <template v-else>
 
     <!-- Error State -->
     <Alert v-if="loadError" variant="destructive" class="py-3">
@@ -521,6 +952,13 @@ function getPositionLabel(pos) {
           <Table>
             <TableHeader class="bg-muted/30">
               <TableRow>
+                <TableHead class="w-10">
+                  <Checkbox
+                    :checked="isAllCurrentSelected"
+                    data-testid="select-all-banners"
+                    @update:checked="toggleSelectAllCurrent"
+                  />
+                </TableHead>
                 <TableHead class="w-[120px] font-semibold text-xs">Ảnh Preview</TableHead>
                 <TableHead class="font-semibold text-xs">Nhà Xe / Đơn Vị</TableHead>
                 <TableHead class="font-semibold text-xs">Tiêu Đề Chiến Dịch</TableHead>
@@ -532,7 +970,7 @@ function getPositionLabel(pos) {
             <TableBody>
               <!-- Loading Skeleton -->
               <TableRow v-if="isLoading && banners.length === 0">
-                <TableCell colspan="6" class="h-36 text-center text-muted-foreground text-xs">
+                <TableCell colspan="7" class="h-36 text-center text-muted-foreground text-xs">
                   <div class="flex flex-col items-center justify-center gap-2">
                     <Loader2 class="w-6 h-6 animate-spin text-primary" />
                     <span>Đang tải danh sách banner xác thực...</span>
@@ -542,7 +980,7 @@ function getPositionLabel(pos) {
 
               <!-- Empty State -->
               <TableRow v-else-if="!isLoading && filteredBanners.length === 0">
-                <TableCell colspan="6" class="h-36 text-center text-muted-foreground text-xs">
+                <TableCell colspan="7" class="h-36 text-center text-muted-foreground text-xs">
                   <div class="flex flex-col items-center justify-center gap-1.5 py-4">
                     <ImageIcon class="w-8 h-8 text-muted-foreground/60" />
                     <p class="font-semibold text-foreground">Không có banner nào</p>
@@ -557,6 +995,13 @@ function getPositionLabel(pos) {
                 class="hover:bg-muted/40 transition-colors"
                 :data-testid="`banner-row-${b.id}`"
               >
+                <TableCell class="py-3">
+                  <Checkbox
+                    :checked="selectedBannerIds.includes(Number(b.id))"
+                    :data-testid="`select-banner-${b.id}`"
+                    @update:checked="(val) => toggleBannerSelection(b, val)"
+                  />
+                </TableCell>
                 <!-- Thumbnail -->
                 <TableCell class="py-3">
                   <div class="relative w-24 h-14 rounded-lg overflow-hidden border border-border bg-muted/40 shadow-xs">
@@ -738,6 +1183,7 @@ function getPositionLabel(pos) {
         </div>
       </CardContent>
     </Card>
+    </template>
 
     <!-- Dialog: Create / Edit Banner -->
     <Dialog :open="isFormModalOpen" @update:open="val => { if (!val && !isSubmitting) closeFormModal() }">
@@ -970,5 +1416,147 @@ function getPositionLabel(pos) {
         </AlertDialogFooter>
       </AlertDialogContent>
     </AlertDialog>
+
+    <!-- Bulk Reject Dialog -->
+    <Dialog :open="bulkRejectDialog.isOpen" @update:open="(v) => !v && (bulkRejectDialog.isOpen = false)">
+      <DialogContent class="sm:max-w-[450px]">
+        <DialogHeader>
+          <DialogTitle class="text-sm font-bold flex items-center gap-2 text-status-danger">
+            <Ban class="w-4 h-4" />
+            <span>Từ Chối Hàng Loạt Banner ({{ selectedBannerIds.length }})</span>
+          </DialogTitle>
+          <DialogDescription class="text-xs text-muted-foreground">
+            Nhập lý do từ chối áp dụng cho các banner đã chọn.
+          </DialogDescription>
+        </DialogHeader>
+
+        <Alert v-if="bulkRejectDialog.error" variant="destructive" class="py-2">
+          <AlertDescription class="text-xs">{{ bulkRejectDialog.error }}</AlertDescription>
+        </Alert>
+
+        <div class="space-y-1.5 py-2">
+          <label class="block text-xs font-semibold text-foreground">Lý do từ chối <span class="text-destructive">*</span></label>
+          <Input
+            v-model="bulkRejectDialog.reason"
+            placeholder="VD: Hình ảnh không đạt chuẩn..."
+            class="h-9 text-xs"
+            data-testid="input-bulk-banner-reject-reason"
+          />
+        </div>
+
+        <DialogFooter>
+          <Button type="button" variant="outline" size="sm" class="text-xs" :disabled="isBulkMutating" @click="bulkRejectDialog.isOpen = false">
+            Hủy Bỏ
+          </Button>
+          <Button
+            type="button"
+            size="sm"
+            variant="destructive"
+            class="text-xs font-semibold"
+            :disabled="isBulkMutating"
+            data-testid="btn-confirm-bulk-reject-banners"
+            @click="executeBulkRejectBanners"
+          >
+            <Loader2 v-if="isBulkMutating" class="w-3.5 h-3.5 mr-1.5 animate-spin" />
+            <span>Xác Nhận Từ Chối</span>
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+
+    <!-- Bulk Soft Delete AlertDialog -->
+    <AlertDialog :open="isBulkSoftDeleteOpen" @update:open="(v) => !v && (isBulkSoftDeleteOpen = false)">
+      <AlertDialogContent>
+        <AlertDialogHeader>
+          <AlertDialogTitle class="text-sm font-bold flex items-center gap-2 text-destructive">
+            <Trash2 class="w-4 h-4" />
+            <span>Chuyển {{ selectedBannerIds.length }} Banner Vào Thùng Rác?</span>
+          </AlertDialogTitle>
+          <AlertDialogDescription class="text-xs text-muted-foreground">
+            Các banner được chọn sẽ bị xóa mềm và có thể khôi phục lại từ tab Thùng rác.
+          </AlertDialogDescription>
+        </AlertDialogHeader>
+        <AlertDialogFooter>
+          <AlertDialogCancel size="sm" class="text-xs" :disabled="isBulkMutating">Hủy</AlertDialogCancel>
+          <AlertDialogAction
+            size="sm"
+            variant="destructive"
+            class="text-xs font-semibold"
+            :disabled="isBulkMutating"
+            @click.prevent="executeBulkSoftDeleteBanners"
+          >
+            <Loader2 v-if="isBulkMutating" class="w-3.5 h-3.5 mr-1.5 animate-spin" />
+            <span>Xác Nhận</span>
+          </AlertDialogAction>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
+
+    <!-- Single Hard Delete AlertDialog (Super Admin Only) -->
+    <AlertDialog :open="!!hardDeleteTarget" @update:open="(v) => !v && (hardDeleteTarget = null)">
+      <AlertDialogContent>
+        <AlertDialogHeader>
+          <AlertDialogTitle class="text-sm font-bold flex items-center gap-2 text-destructive">
+            <AlertTriangle class="w-4 h-4" />
+            <span>Xóa Vĩnh Viễn Banner</span>
+          </AlertDialogTitle>
+          <AlertDialogDescription class="text-xs space-y-1">
+            <p>Bạn có chắc chắn muốn xóa vĩnh viễn banner <strong>{{ hardDeleteTarget?.title }}</strong>?</p>
+            <p class="text-destructive font-medium">Hành động này không thể hoàn tác!</p>
+          </AlertDialogDescription>
+        </AlertDialogHeader>
+        <AlertDialogFooter>
+          <AlertDialogCancel size="sm" class="text-xs" :disabled="isBulkMutating">Hủy</AlertDialogCancel>
+          <AlertDialogAction
+            size="sm"
+            variant="destructive"
+            class="text-xs font-semibold"
+            :disabled="isBulkMutating"
+            data-testid="confirm-hard-delete-banner"
+            @click.prevent="executeHardDeleteBanner"
+          >
+            <Loader2 v-if="isBulkMutating" class="w-3.5 h-3.5 mr-1.5 animate-spin" />
+            <span>Xóa Vĩnh Viễn</span>
+          </AlertDialogAction>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
+
+    <!-- Bulk Hard Delete AlertDialog (Super Admin Only) -->
+    <AlertDialog :open="isBulkHardDeleteOpen" @update:open="(v) => !v && (isBulkHardDeleteOpen = false)">
+      <AlertDialogContent>
+        <AlertDialogHeader>
+          <AlertDialogTitle class="text-sm font-bold flex items-center gap-2 text-destructive">
+            <AlertTriangle class="w-4 h-4" />
+            <span>Xóa Vĩnh Viễn {{ selectedBannerIds.length }} Banner?</span>
+          </AlertDialogTitle>
+          <AlertDialogDescription class="text-xs space-y-1">
+            <p>Dữ liệu của các banner được chọn sẽ bị xóa hoàn toàn khỏi cơ sở dữ liệu.</p>
+            <p class="text-destructive font-medium">Hành động này không thể hoàn tác!</p>
+          </AlertDialogDescription>
+        </AlertDialogHeader>
+        <AlertDialogFooter>
+          <AlertDialogCancel size="sm" class="text-xs" :disabled="isBulkMutating">Hủy</AlertDialogCancel>
+          <AlertDialogAction
+            size="sm"
+            variant="destructive"
+            class="text-xs font-semibold"
+            :disabled="isBulkMutating"
+            data-testid="confirm-bulk-hard-delete-banners"
+            @click.prevent="executeBulkHardDeleteBanners"
+          >
+            <Loader2 v-if="isBulkMutating" class="w-3.5 h-3.5 mr-1.5 animate-spin" />
+            <span>Xóa Vĩnh Viễn</span>
+          </AlertDialogAction>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
+
+    <!-- Bulk Result Dialog -->
+    <BulkResultDialog
+      v-model:open="bulkResultOpen"
+      :title="bulkResultTitle"
+      :result="bulkResultData"
+    />
   </div>
 </template>

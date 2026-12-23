@@ -19,7 +19,7 @@ public class DriverRepositoryImpl implements DriverRepository {
 
     @Override
     public Optional<Driver> findById(Long id) {
-        return repository.findById(id).map(PartnerEntityMapper::toDomain);
+        return repository.findByIdAndDeletedAtIsNull(id).map(PartnerEntityMapper::toDomain);
     }
 
     @Override

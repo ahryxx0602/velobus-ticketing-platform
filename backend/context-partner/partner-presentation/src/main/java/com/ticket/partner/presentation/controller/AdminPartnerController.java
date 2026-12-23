@@ -7,8 +7,17 @@ import com.ticket.partner.domain.model.BannerStatus;
 import com.ticket.partner.domain.model.WithdrawalStatus;
 import com.ticket.partner.domain.port.PartnerIdentityPort;
 import com.ticket.shared.dto.ApiResponse;
+import com.ticket.shared.dto.BulkActionResult;
+import com.ticket.shared.dto.BulkIdsRequest;
 import com.ticket.shared.exception.ForbiddenException;
+import com.ticket.shared.security.SuperAdminGuard;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.DecimalMax;
+import jakarta.validation.constraints.DecimalMin;
+import jakarta.validation.constraints.NotEmpty;
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Size;
+import lombok.Data;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
@@ -89,7 +98,68 @@ public class AdminPartnerController {
     ) {
         Long adminId = getAdminId(principal);
         adminService.deleteOperatorByAdmin(operatorId, adminId);
-        return ResponseEntity.ok(ApiResponse.ok("Operator deleted successfully", null));
+        return ResponseEntity.ok(ApiResponse.ok("Operator soft-deleted successfully", null));
+    }
+
+    @GetMapping("/partners/operators/trash")
+    public ResponseEntity<ApiResponse<List<OperatorResponse>>> getTrashedOperators() {
+        return ResponseEntity.ok(ApiResponse.ok(adminService.getTrashedOperators()));
+    }
+
+    @PostMapping("/partners/operators/{operatorId}/restore")
+    public ResponseEntity<ApiResponse<Void>> restoreOperator(@PathVariable Long operatorId) {
+        adminService.restoreOperatorByAdmin(operatorId);
+        return ResponseEntity.ok(ApiResponse.ok("Operator restored successfully", null));
+    }
+
+    @DeleteMapping("/partners/operators/{operatorId}/hard")
+    public ResponseEntity<ApiResponse<Void>> hardDeleteOperator(@PathVariable Long operatorId) {
+        SuperAdminGuard.requireSuperAdmin();
+        adminService.hardDeleteOperatorByAdmin(operatorId);
+        return ResponseEntity.ok(ApiResponse.ok("Operator permanently deleted", null));
+    }
+
+    @PostMapping("/partners/operators/bulk-approve")
+    public ResponseEntity<ApiResponse<BulkActionResult>> bulkApproveOperators(
+            Principal principal, @Valid @RequestBody BulkIdsRequest req) {
+        return ResponseEntity.ok(ApiResponse.ok(adminService.bulkApproveOperators(req.getIds(), getAdminId(principal))));
+    }
+
+    @PostMapping("/partners/operators/bulk-reject")
+    public ResponseEntity<ApiResponse<BulkActionResult>> bulkRejectOperators(
+            Principal principal, @Valid @RequestBody BulkIdsWithNoteRequest req) {
+        return ResponseEntity.ok(ApiResponse.ok(adminService.bulkRejectOperators(req.getIds(), req.getNote(), getAdminId(principal))));
+    }
+
+    @PostMapping("/partners/operators/bulk-suspend")
+    public ResponseEntity<ApiResponse<BulkActionResult>> bulkSuspendOperators(
+            Principal principal, @Valid @RequestBody BulkIdsWithNoteRequest req) {
+        return ResponseEntity.ok(ApiResponse.ok(adminService.bulkSuspendOperators(req.getIds(), req.getNote(), getAdminId(principal))));
+    }
+
+    @PostMapping("/partners/operators/bulk-commission")
+    public ResponseEntity<ApiResponse<BulkActionResult>> bulkCommissionOperators(
+            @Valid @RequestBody BulkOperatorCommissionRequest req) {
+        return ResponseEntity.ok(ApiResponse.ok(adminService.bulkUpdateOperatorCommission(req.getIds(), req.getCommissionRate())));
+    }
+
+    @PostMapping("/partners/operators/bulk-soft-delete")
+    public ResponseEntity<ApiResponse<BulkActionResult>> bulkSoftDeleteOperators(
+            Principal principal, @Valid @RequestBody BulkIdsRequest req) {
+        return ResponseEntity.ok(ApiResponse.ok(adminService.bulkSoftDeleteOperators(req.getIds(), getAdminId(principal))));
+    }
+
+    @PostMapping("/partners/operators/bulk-restore")
+    public ResponseEntity<ApiResponse<BulkActionResult>> bulkRestoreOperators(
+            @Valid @RequestBody BulkIdsRequest req) {
+        return ResponseEntity.ok(ApiResponse.ok(adminService.bulkRestoreOperators(req.getIds())));
+    }
+
+    @PostMapping("/partners/operators/bulk-hard-delete")
+    public ResponseEntity<ApiResponse<BulkActionResult>> bulkHardDeleteOperators(
+            @Valid @RequestBody BulkIdsRequest req) {
+        SuperAdminGuard.requireSuperAdmin();
+        return ResponseEntity.ok(ApiResponse.ok(adminService.bulkHardDeleteOperators(req.getIds())));
     }
 
     @PutMapping("/partners/operators/{operatorId}/approve")
@@ -253,6 +323,74 @@ public class AdminPartnerController {
     ) {
         Long adminId = getAdminId(principal);
         adminService.deleteBannerByAdmin(bannerId, adminId);
-        return ResponseEntity.ok(ApiResponse.ok("Banner deleted successfully", null));
+        return ResponseEntity.ok(ApiResponse.ok("Banner soft-deleted successfully", null));
+    }
+
+    @GetMapping("/partners/banners/trash")
+    public ResponseEntity<ApiResponse<List<BannerResponse>>> getTrashedBanners() {
+        return ResponseEntity.ok(ApiResponse.ok(adminService.getTrashedBanners()));
+    }
+
+    @PostMapping("/partners/banners/{bannerId}/restore")
+    public ResponseEntity<ApiResponse<Void>> restoreBanner(@PathVariable Long bannerId) {
+        adminService.restoreBannerByAdmin(bannerId);
+        return ResponseEntity.ok(ApiResponse.ok("Banner restored successfully", null));
+    }
+
+    @DeleteMapping({"/partners/banners/{bannerId}/hard", "/partners/banners/platform/{bannerId}/hard"})
+    public ResponseEntity<ApiResponse<Void>> hardDeleteBanner(@PathVariable Long bannerId) {
+        SuperAdminGuard.requireSuperAdmin();
+        adminService.hardDeleteBannerByAdmin(bannerId);
+        return ResponseEntity.ok(ApiResponse.ok("Banner permanently deleted", null));
+    }
+
+    @PostMapping("/partners/banners/bulk-approve")
+    public ResponseEntity<ApiResponse<BulkActionResult>> bulkApproveBanners(
+            Principal principal, @Valid @RequestBody BulkIdsRequest req) {
+        return ResponseEntity.ok(ApiResponse.ok(adminService.bulkApproveBanners(req.getIds(), getAdminId(principal))));
+    }
+
+    @PostMapping("/partners/banners/bulk-reject")
+    public ResponseEntity<ApiResponse<BulkActionResult>> bulkRejectBanners(
+            Principal principal, @Valid @RequestBody BulkIdsWithNoteRequest req) {
+        return ResponseEntity.ok(ApiResponse.ok(adminService.bulkRejectBanners(req.getIds(), req.getNote(), getAdminId(principal))));
+    }
+
+    @PostMapping("/partners/banners/bulk-soft-delete")
+    public ResponseEntity<ApiResponse<BulkActionResult>> bulkSoftDeleteBanners(
+            Principal principal, @Valid @RequestBody BulkIdsRequest req) {
+        return ResponseEntity.ok(ApiResponse.ok(adminService.bulkSoftDeleteBanners(req.getIds(), getAdminId(principal))));
+    }
+
+    @PostMapping("/partners/banners/bulk-restore")
+    public ResponseEntity<ApiResponse<BulkActionResult>> bulkRestoreBanners(
+            @Valid @RequestBody BulkIdsRequest req) {
+        return ResponseEntity.ok(ApiResponse.ok(adminService.bulkRestoreBanners(req.getIds())));
+    }
+
+    @PostMapping("/partners/banners/bulk-hard-delete")
+    public ResponseEntity<ApiResponse<BulkActionResult>> bulkHardDeleteBanners(
+            @Valid @RequestBody BulkIdsRequest req) {
+        SuperAdminGuard.requireSuperAdmin();
+        return ResponseEntity.ok(ApiResponse.ok(adminService.bulkHardDeleteBanners(req.getIds())));
+    }
+
+    @Data
+    public static class BulkIdsWithNoteRequest {
+        @NotEmpty
+        @Size(max = 200, message = "Tối đa 200 bản ghi mỗi lần")
+        private List<@NotNull Long> ids;
+        private String note;
+    }
+
+    @Data
+    public static class BulkOperatorCommissionRequest {
+        @NotEmpty
+        @Size(max = 200, message = "Tối đa 200 bản ghi mỗi lần")
+        private List<@NotNull Long> ids;
+        @NotNull
+        @DecimalMin("0")
+        @DecimalMax("100")
+        private java.math.BigDecimal commissionRate;
     }
 }

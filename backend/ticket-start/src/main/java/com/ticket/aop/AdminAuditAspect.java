@@ -57,6 +57,8 @@ public class AdminAuditAspect {
     private static final Set<String> SAFE_DTO_ALLOWLIST_KEYS = Set.of(
             "id", "userid", "bookingid", "paymentid", "tripid", "stationid",
             "operatorid", "withdrawalid", "bannerid", "roleid", "runid",
+            "ids", "items", "targetids", "harddelete", "restore", "softdelete",
+            "deletedids", "failedcount", "successcount",
             "status", "action", "type", "rolecode", "baserole", "permissions",
             "page", "size", "enabled", "active", "locked", "commissionrate",
             "globalcommissionrate", "amount", "statementdate", "filename",
@@ -180,7 +182,14 @@ public class AdminAuditAspect {
                 }
             }
             String json = objectMapper.writeValueAsString(summary);
-            return json.length() > MAX_SUMMARY_LENGTH ? json.substring(0, MAX_SUMMARY_LENGTH) : json;
+            if (json.length() <= MAX_SUMMARY_LENGTH) {
+                return json;
+            }
+            return objectMapper.writeValueAsString(Map.of(
+                    "_truncated", true,
+                    "originalLength", json.length(),
+                    "preview", json.substring(0, Math.min(1800, json.length()))
+            ));
         } catch (Exception ex) {
             return "{\"_error\":\"summary_serialization_failed\"}";
         }

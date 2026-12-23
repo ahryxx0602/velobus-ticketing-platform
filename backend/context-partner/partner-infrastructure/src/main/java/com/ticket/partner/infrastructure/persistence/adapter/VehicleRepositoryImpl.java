@@ -19,7 +19,7 @@ public class VehicleRepositoryImpl implements VehicleRepository {
 
     @Override
     public Optional<Vehicle> findById(Long id) {
-        return repository.findById(id).map(PartnerEntityMapper::toDomain);
+        return repository.findByIdAndDeletedAtIsNull(id).map(PartnerEntityMapper::toDomain);
     }
 
     @Override

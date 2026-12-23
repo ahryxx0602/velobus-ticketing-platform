@@ -29,7 +29,8 @@ import {
   ChevronsLeft,
   ChevronsRight,
   AlertCircle,
-  Search
+  Search,
+  X
 } from 'lucide-vue-next'
 
 const props = withDefaults(
@@ -146,7 +147,6 @@ const table = useTable<any, any>({
   },
   onRowSelectionChange: (updater: any) => {
     rowSelection.value = typeof updater === 'function' ? updater(rowSelection.value) : updater
-    emitSelectedRows()
   },
   onColumnVisibilityChange: (updater: any) => {
     columnVisibility.value = typeof updater === 'function' ? updater(columnVisibility.value) : updater
@@ -274,10 +274,33 @@ const selectedCount = computed(() => {
   return table.getSelectedRowModel().rows.length
 })
 
+const selectedRows = computed<TData[]>(() => {
+  return table.getSelectedRowModel().rows.map((r: any) => r.original)
+})
+
+function clearSelection() {
+  table.resetRowSelection()
+}
+
+watch(
+  () => props.data,
+  () => {
+    if (Object.keys(rowSelection.value).length > 0) {
+      rowSelection.value = {}
+    }
+  }
+)
+
+watch(currentPageIndex, () => {
+  if (Object.keys(rowSelection.value).length > 0) {
+    rowSelection.value = {}
+  }
+})
+
 defineExpose({
   table,
-  getSelectedRows: () => table.getSelectedRowModel().rows.map((r: any) => r.original),
-  clearSelection: () => table.resetRowSelection()
+  getSelectedRows: () => selectedRows.value,
+  clearSelection
 })
 </script>
 
@@ -363,6 +386,37 @@ defineExpose({
             </template>
           </TableBody>
         </Table>
+      </div>
+    </div>
+
+    <!-- Selection & Bulk Actions Bar -->
+    <div
+      v-if="selectedCount > 0"
+      data-testid="table-selection-bar"
+      class="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-card px-4 py-2.5 shadow-sm text-xs"
+    >
+      <div class="flex items-center gap-2">
+        <span class="text-foreground font-medium">
+          Đã chọn <strong class="font-mono text-primary">{{ selectedCount }}</strong> dòng
+        </span>
+        <Button
+          variant="ghost"
+          size="sm"
+          class="h-7 px-2 text-xs gap-1 text-muted-foreground hover:text-foreground"
+          data-testid="clear-selection-btn"
+          @click="clearSelection"
+        >
+          <X class="h-3.5 w-3.5" />
+          <span>Bỏ chọn</span>
+        </Button>
+      </div>
+      <div v-if="$slots['bulk-actions']" class="flex flex-wrap items-center gap-2">
+        <slot
+          name="bulk-actions"
+          :selected-rows="selectedRows"
+          :selected-count="selectedCount"
+          :clear-selection="clearSelection"
+        />
       </div>
     </div>
 

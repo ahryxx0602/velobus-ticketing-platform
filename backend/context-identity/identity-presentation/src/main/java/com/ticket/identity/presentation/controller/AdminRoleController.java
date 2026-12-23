@@ -5,6 +5,9 @@ import com.ticket.identity.application.dto.SystemRoleRequest;
 import com.ticket.identity.application.dto.SystemRoleResponse;
 import com.ticket.identity.application.usecase.AdminRoleManagementUseCase;
 import com.ticket.shared.dto.ApiResponse;
+import com.ticket.shared.dto.BulkActionResult;
+import com.ticket.shared.dto.BulkIdsRequest;
+import com.ticket.shared.security.SuperAdminGuard;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
@@ -61,6 +64,51 @@ public class AdminRoleController {
             Principal principal) {
         String adminUsername = principal != null ? principal.getName() : "admin";
         roleManagementUseCase.deleteRole(id, adminUsername);
-        return ApiResponse.ok("System role deleted successfully", null);
+        return ApiResponse.ok("System role soft-deleted successfully", null);
+    }
+
+    @GetMapping("/trash")
+    public ApiResponse<List<SystemRoleResponse>> getTrashedRoles() {
+        return ApiResponse.ok("Trashed roles retrieved successfully", roleManagementUseCase.getTrashedRoles());
+    }
+
+    @PostMapping("/{id}/restore")
+    public ApiResponse<Void> restoreRole(@PathVariable Long id, Principal principal) {
+        String adminUsername = principal != null ? principal.getName() : "admin";
+        roleManagementUseCase.restoreRole(id, adminUsername);
+        return ApiResponse.ok("System role restored successfully", null);
+    }
+
+    @DeleteMapping("/{id}/hard")
+    public ApiResponse<Void> hardDeleteRole(@PathVariable Long id, Principal principal) {
+        SuperAdminGuard.requireSuperAdmin();
+        String adminUsername = principal != null ? principal.getName() : "admin";
+        roleManagementUseCase.hardDeleteRole(id, adminUsername);
+        return ApiResponse.ok("System role permanently deleted", null);
+    }
+
+    @PostMapping("/bulk-soft-delete")
+    public ApiResponse<BulkActionResult> bulkSoftDeleteRoles(
+            @Valid @RequestBody BulkIdsRequest request,
+            Principal principal) {
+        String adminUsername = principal != null ? principal.getName() : "admin";
+        return ApiResponse.ok("Bulk soft-delete roles processed", roleManagementUseCase.bulkSoftDeleteRoles(request.getIds(), adminUsername));
+    }
+
+    @PostMapping("/bulk-restore")
+    public ApiResponse<BulkActionResult> bulkRestoreRoles(
+            @Valid @RequestBody BulkIdsRequest request,
+            Principal principal) {
+        String adminUsername = principal != null ? principal.getName() : "admin";
+        return ApiResponse.ok("Bulk restore roles processed", roleManagementUseCase.bulkRestoreRoles(request.getIds(), adminUsername));
+    }
+
+    @PostMapping("/bulk-hard-delete")
+    public ApiResponse<BulkActionResult> bulkHardDeleteRoles(
+            @Valid @RequestBody BulkIdsRequest request,
+            Principal principal) {
+        SuperAdminGuard.requireSuperAdmin();
+        String adminUsername = principal != null ? principal.getName() : "admin";
+        return ApiResponse.ok("Bulk hard-delete roles processed", roleManagementUseCase.bulkHardDeleteRoles(request.getIds(), adminUsername));
     }
 }

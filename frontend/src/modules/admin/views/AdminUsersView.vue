@@ -12,13 +12,27 @@ import {
   AlertCircle,
   AlertTriangle,
   RefreshCw,
-  MoreHorizontal
+  MoreHorizontal,
+  RotateCcw,
+  UserCog,
+  Loader2
 } from 'lucide-vue-next'
 import StatusBadge from '@/shared/components/StatusBadge.vue'
+import BulkActionBar from '@/shared/components/BulkActionBar.vue'
+import BulkResultDialog from '@/shared/components/BulkResultDialog.vue'
 import { Button } from '@/components/ui/button'
 import { Input, PasswordInput } from '@/components/ui/input'
 import { Badge } from '@/components/ui/badge'
+import { Checkbox } from '@/components/ui/checkbox'
 import DataTable from '@/components/ui/table/DataTable.vue'
+import {
+  Table,
+  TableHeader,
+  TableHead,
+  TableBody,
+  TableRow,
+  TableCell
+} from '@/components/ui/table'
 import {
   Select,
   SelectTrigger,
@@ -100,6 +114,7 @@ function notify(msg, type = 'success') {
 }
 
 // 1. Users list state
+const activeTab = ref('ACTIVE')
 const users = ref([])
 const isLoadingUsers = ref(false)
 const usersError = ref(null)
@@ -110,6 +125,24 @@ const userTotalPages = ref(1)
 
 const activeUserCategory = ref('ALL')
 const userSearchKeyword = ref('')
+
+// Trash & Bulk Selection State
+const userTableRef = ref(null)
+const selectedActiveUsers = ref([])
+const trashedUsers = ref([])
+const isLoadingTrashed = ref(false)
+const trashedError = ref(null)
+const selectedTrashUserIds = ref([])
+const isBulkMutating = ref(false)
+const bulkResultOpen = ref(false)
+const bulkResultTitle = ref('Kết quả xử lý hàng loạt')
+const bulkResultData = ref(null)
+const isBulkSoftDeleteOpen = ref(false)
+const hardDeleteTarget = ref(null)
+const isBulkHardDeleteOpen = ref(false)
+const isBulkRoleModalOpen = ref(false)
+const bulkRoleSelected = ref('ROLE_CUSTOMER')
+const bulkRoleError = ref('')
 
 // Roles for select
 const systemRoles = ref([])
@@ -416,7 +449,243 @@ async function handleConfirmResetPassword() {
   }
 }
 
+function isUserUnselectable(u) {
+  if (!u) return true
+  if (isSelfUser(u)) return true
+  if (u.role === 'ROLE_ADMIN' && !isSuperAdmin.value) return true
+  return false
+}
+
+function onUserSelectionChange(rows) {
+  selectedActiveUsers.value = (rows || []).filter(u => !isUserUnselectable(u))
+}
+
+const selectedActiveUserIds = computed(() => {
+  return selectedActiveUsers.value
+    .filter(u => !isSelfUser(u))
+    .map(u => Number(u.id))
+    .filter(id => Number.isFinite(id))
+})
+
+function clearActiveSelection() {
+  selectedActiveUsers.value = []
+  userTableRef.value?.clearSelection?.()
+}
+
+async function fetchTrashedUsers() {
+  if (!hasPermission('USER_VIEW')) return
+  isLoadingTrashed.value = true
+  trashedError.value = null
+  try {
+    const res = await adminApi.getTrashedUsers()
+    const data = res?.data?.data !== undefined ? res.data.data : res?.data
+    trashedUsers.value = Array.isArray(data) ? data : []
+  } catch (err) {
+    trashedError.value = err?.response?.data?.message || err?.message || 'Không thể tải danh sách người dùng trong thùng rác.'
+    trashedUsers.value = []
+  } finally {
+    isLoadingTrashed.value = false
+  }
+}
+
+function switchTab(tab) {
+  activeTab.value = tab
+  clearActiveSelection()
+  selectedTrashUserIds.value = []
+  if (tab === 'TRASH') {
+    fetchTrashedUsers()
+  } else {
+    fetchUsers()
+  }
+}
+
+const isAllTrashSelected = computed(() => {
+  if (trashedUsers.value.length === 0) return false
+  return trashedUsers.value.every(u => selectedTrashUserIds.value.includes(Number(u.id)))
+})
+
+function toggleSelectAllTrash(checked) {
+  if (checked) {
+    selectedTrashUserIds.value = trashedUsers.value.map(u => Number(u.id))
+  } else {
+    selectedTrashUserIds.value = []
+  }
+}
+
+function toggleTrashUserSelection(u, checked) {
+  const numId = Number(u.id)
+  if (checked) {
+    if (!selectedTrashUserIds.value.includes(numId)) {
+      selectedTrashUserIds.value = [...selectedTrashUserIds.value, numId]
+    }
+  } else {
+    selectedTrashUserIds.value = selectedTrashUserIds.value.filter(id => id !== numId)
+  }
+}
+
+function showBulkResult(title, res) {
+  const data = res?.data?.data !== undefined ? res.data.data : res?.data
+  if (data && typeof data.totalRequested === 'number') {
+    bulkResultTitle.value = title
+    bulkResultData.value = data
+    bulkResultOpen.value = true
+  } else {
+    notify(`${title} thành công`)
+  }
+}
+
+async function handleBulkUserStatus(targetStatus) {
+  if (!hasPermission('USER_STATUS_LOCK') || selectedActiveUserIds.value.length === 0) return
+  isBulkMutating.value = true
+  try {
+    const res = await adminApi.bulkUpdateUserStatus(selectedActiveUserIds.value, targetStatus)
+    clearActiveSelection()
+    showBulkResult(
+      targetStatus === 'LOCKED' ? 'Kết quả khóa tài khoản hàng loạt' : 'Kết quả mở khóa tài khoản hàng loạt',
+      res
+    )
+    await fetchUsers()
+  } catch (err) {
+    notify(err?.response?.data?.message || err?.message || 'Lỗi khi cập nhật trạng thái hàng loạt.', 'error')
+  } finally {
+    isBulkMutating.value = false
+  }
+}
+
+function openBulkRoleModal() {
+  bulkRoleError.value = ''
+  const firstAssignable = systemRoles.value.find(r => isSuperAdmin.value || r.code !== 'ROLE_ADMIN')
+  bulkRoleSelected.value = firstAssignable?.code || 'ROLE_CUSTOMER'
+  isBulkRoleModalOpen.value = true
+}
+
+async function executeBulkRoleAssign() {
+  bulkRoleError.value = ''
+  if (!hasPermission('USER_ROLE_ASSIGN') || selectedActiveUserIds.value.length === 0) return
+  if (bulkRoleSelected.value === 'ROLE_ADMIN' && !isSuperAdmin.value) {
+    bulkRoleError.value = 'Chỉ Super Admin mới có quyền gán ROLE_ADMIN.'
+    return
+  }
+  isBulkMutating.value = true
+  try {
+    const res = await adminApi.bulkChangeUserRole(selectedActiveUserIds.value, bulkRoleSelected.value)
+    isBulkRoleModalOpen.value = false
+    clearActiveSelection()
+    showBulkResult('Kết quả phân quyền hàng loạt', res)
+    await fetchUsers()
+  } catch (err) {
+    bulkRoleError.value = err?.response?.data?.message || err?.message || 'Lỗi khi phân quyền hàng loạt.'
+  } finally {
+    isBulkMutating.value = false
+  }
+}
+
+async function executeBulkSoftDeleteUsers() {
+  if (!hasPermission('USER_CREATE_UPDATE_DELETE') || selectedActiveUserIds.value.length === 0) return
+  isBulkMutating.value = true
+  try {
+    const res = await adminApi.bulkSoftDeleteUsers(selectedActiveUserIds.value)
+    isBulkSoftDeleteOpen.value = false
+    clearActiveSelection()
+    showBulkResult('Kết quả chuyển tài khoản vào thùng rác', res)
+    await fetchUsers()
+  } catch (err) {
+    notify(err?.response?.data?.message || err?.message || 'Lỗi khi xóa hàng loạt tài khoản.', 'error')
+  } finally {
+    isBulkMutating.value = false
+  }
+}
+
+async function handleRestoreUser(u) {
+  if (!hasPermission('USER_CREATE_UPDATE_DELETE')) return
+  isBulkMutating.value = true
+  try {
+    const numId = Number(u.id)
+    await adminApi.restoreUser(u.id)
+    selectedTrashUserIds.value = selectedTrashUserIds.value.filter(id => id !== numId)
+    notify(`Đã khôi phục tài khoản @${u.username}`)
+    await fetchTrashedUsers()
+  } catch (err) {
+    notify(err?.response?.data?.message || err?.message || 'Không thể khôi phục tài khoản.', 'error')
+  } finally {
+    isBulkMutating.value = false
+  }
+}
+
+async function handleBulkRestoreUsers() {
+  if (!hasPermission('USER_CREATE_UPDATE_DELETE') || selectedTrashUserIds.value.length === 0) return
+  isBulkMutating.value = true
+  try {
+    const res = await adminApi.bulkRestoreUsers(selectedTrashUserIds.value)
+    selectedTrashUserIds.value = []
+    showBulkResult('Kết quả khôi phục tài khoản', res)
+    await fetchTrashedUsers()
+  } catch (err) {
+    notify(err?.response?.data?.message || err?.message || 'Lỗi khi khôi phục hàng loạt tài khoản.', 'error')
+  } finally {
+    isBulkMutating.value = false
+  }
+}
+
+async function executeHardDeleteUser() {
+  if (!isSuperAdmin.value || !hardDeleteTarget.value) return
+  isBulkMutating.value = true
+  try {
+    const numId = Number(hardDeleteTarget.value.id)
+    await adminApi.hardDeleteUser(hardDeleteTarget.value.id)
+    selectedTrashUserIds.value = selectedTrashUserIds.value.filter(id => id !== numId)
+    notify(`Đã xóa vĩnh viễn tài khoản @${hardDeleteTarget.value.username}`)
+    hardDeleteTarget.value = null
+    await fetchTrashedUsers()
+  } catch (err) {
+    notify(err?.response?.data?.message || err?.message || 'Không thể xóa vĩnh viễn tài khoản.', 'error')
+  } finally {
+    isBulkMutating.value = false
+  }
+}
+
+async function executeBulkHardDeleteUsers() {
+  if (!isSuperAdmin.value || selectedTrashUserIds.value.length === 0) return
+  isBulkMutating.value = true
+  try {
+    const res = await adminApi.bulkHardDeleteUsers(selectedTrashUserIds.value)
+    isBulkHardDeleteOpen.value = false
+    selectedTrashUserIds.value = []
+    showBulkResult('Kết quả xóa vĩnh viễn tài khoản', res)
+    await fetchTrashedUsers()
+  } catch (err) {
+    notify(err?.response?.data?.message || err?.message || 'Lỗi khi xóa vĩnh viễn hàng loạt tài khoản.', 'error')
+  } finally {
+    isBulkMutating.value = false
+  }
+}
+
 const userColumns = [
+  {
+    id: 'select',
+    header: ({ table }) => {
+      const selectableRows = table.getRowModel().rows.filter(r => !isUserUnselectable(r.original))
+      const allSelected = selectableRows.length > 0 && selectableRows.every(r => r.getIsSelected())
+      return h(Checkbox, {
+        checked: allSelected,
+        disabled: selectableRows.length === 0,
+        'data-testid': 'select-all-users',
+        'onUpdate:checked': (val) => {
+          selectableRows.forEach(r => r.toggleSelected(Boolean(val)))
+        }
+      })
+    },
+    cell: ({ row }) => {
+      const u = row.original
+      const disabled = isUserUnselectable(u)
+      return h(Checkbox, {
+        checked: row.getIsSelected(),
+        disabled,
+        'data-testid': `select-user-${u.username}`,
+        'onUpdate:checked': (val) => row.toggleSelected(Boolean(val))
+      })
+    }
+  },
   {
     accessorKey: 'username',
     header: 'Người Dùng',
@@ -564,47 +833,71 @@ const userColumns = [
 
     <!-- Toolbar & Category filters -->
     <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-      <div class="flex items-center gap-1.5 flex-wrap">
-        <Button
-          size="sm"
-          :variant="activeUserCategory === 'ALL' ? 'default' : 'outline'"
-          class="h-8 text-xs font-semibold"
-          data-testid="category-tab-ALL"
-          @click="handleCategoryChange('ALL')"
-        >
-          Tất cả
-        </Button>
-        <Button
-          size="sm"
-          :variant="activeUserCategory === 'CUSTOMER' ? 'default' : 'outline'"
-          class="h-8 text-xs font-semibold"
-          data-testid="category-tab-CUSTOMER"
-          @click="handleCategoryChange('CUSTOMER')"
-        >
-          Khách hàng
-        </Button>
-        <Button
-          size="sm"
-          :variant="activeUserCategory === 'OPERATOR' ? 'default' : 'outline'"
-          class="h-8 text-xs font-semibold"
-          data-testid="category-tab-OPERATOR"
-          @click="handleCategoryChange('OPERATOR')"
-        >
-          Chủ xe
-        </Button>
-        <Button
-          size="sm"
-          :variant="activeUserCategory === 'SYSTEM' ? 'default' : 'outline'"
-          class="h-8 text-xs font-semibold"
-          data-testid="category-tab-SYSTEM"
-          @click="handleCategoryChange('SYSTEM')"
-        >
-          Phía hệ thống
-        </Button>
+      <div class="flex items-center gap-2 flex-wrap">
+        <div class="inline-flex rounded-lg border border-border bg-muted/30 p-0.5">
+          <Button
+            size="sm"
+            :variant="activeTab === 'ACTIVE' ? 'default' : 'ghost'"
+            class="h-7 px-3 text-xs font-semibold"
+            data-testid="tab-active"
+            @click="switchTab('ACTIVE')"
+          >
+            Đang hoạt động
+          </Button>
+          <Button
+            size="sm"
+            :variant="activeTab === 'TRASH' ? 'default' : 'ghost'"
+            class="h-7 px-3 text-xs font-semibold gap-1"
+            data-testid="tab-trash"
+            @click="switchTab('TRASH')"
+          >
+            <Trash2 class="w-3.5 h-3.5" />
+            <span>Thùng rác</span>
+          </Button>
+        </div>
+
+        <div v-if="activeTab === 'ACTIVE'" class="flex items-center gap-1.5 flex-wrap">
+          <Button
+            size="sm"
+            :variant="activeUserCategory === 'ALL' ? 'default' : 'outline'"
+            class="h-8 text-xs font-semibold"
+            data-testid="category-tab-ALL"
+            @click="handleCategoryChange('ALL')"
+          >
+            Tất cả
+          </Button>
+          <Button
+            size="sm"
+            :variant="activeUserCategory === 'CUSTOMER' ? 'default' : 'outline'"
+            class="h-8 text-xs font-semibold"
+            data-testid="category-tab-CUSTOMER"
+            @click="handleCategoryChange('CUSTOMER')"
+          >
+            Khách hàng
+          </Button>
+          <Button
+            size="sm"
+            :variant="activeUserCategory === 'OPERATOR' ? 'default' : 'outline'"
+            class="h-8 text-xs font-semibold"
+            data-testid="category-tab-OPERATOR"
+            @click="handleCategoryChange('OPERATOR')"
+          >
+            Chủ xe
+          </Button>
+          <Button
+            size="sm"
+            :variant="activeUserCategory === 'SYSTEM' ? 'default' : 'outline'"
+            class="h-8 text-xs font-semibold"
+            data-testid="category-tab-SYSTEM"
+            @click="handleCategoryChange('SYSTEM')"
+          >
+            Phía hệ thống
+          </Button>
+        </div>
       </div>
 
       <div class="flex items-center gap-2">
-        <div class="relative w-full sm:w-64">
+        <div v-if="activeTab === 'ACTIVE'" class="relative w-full sm:w-64">
           <Search class="w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 text-muted-foreground" />
           <Input
             v-model="userSearchKeyword"
@@ -615,7 +908,7 @@ const userColumns = [
           />
         </div>
         <Button
-          v-if="hasPermission('USER_CREATE_UPDATE_DELETE')"
+          v-if="activeTab === 'ACTIVE' && hasPermission('USER_CREATE_UPDATE_DELETE')"
           size="sm"
           class="h-8 px-3 text-xs font-semibold gap-1 shadow-xs"
           data-testid="btn-open-create-user"
@@ -624,35 +917,224 @@ const userColumns = [
           <Plus class="w-3.5 h-3.5" />
           <span>Thêm</span>
         </Button>
+        <Button
+          v-if="activeTab === 'TRASH'"
+          variant="outline"
+          size="sm"
+          class="h-8 px-3 text-xs font-semibold gap-1"
+          :disabled="isLoadingTrashed"
+          @click="fetchTrashedUsers"
+        >
+          <RefreshCw class="w-3.5 h-3.5" :class="{ 'animate-spin': isLoadingTrashed }" />
+          <span>Làm mới</span>
+        </Button>
       </div>
     </div>
 
-    <!-- Error State -->
-    <Alert v-if="usersError" variant="destructive">
-      <AlertCircle class="h-4 w-4" />
-      <AlertTitle>Lỗi tải danh sách người dùng</AlertTitle>
-      <AlertDescription class="flex items-center justify-between text-xs mt-1">
-        <span>{{ usersError }}</span>
-        <Button size="sm" variant="outline" class="h-6 px-2 text-xs bg-background text-foreground" @click="fetchUsers">
-          Thử lại
+    <!-- Bulk Action Bar -->
+    <BulkActionBar
+      :selected-count="activeTab === 'TRASH' ? selectedTrashUserIds.length : selectedActiveUserIds.length"
+      item-label="người dùng"
+      @clear="activeTab === 'TRASH' ? (selectedTrashUserIds = []) : clearActiveSelection()"
+    >
+      <template v-if="activeTab === 'ACTIVE'">
+        <Button
+          v-if="hasPermission('USER_STATUS_LOCK')"
+          size="sm"
+          variant="outline"
+          class="h-7 px-2.5 text-xs font-semibold gap-1"
+          data-testid="btn-bulk-lock-users"
+          :disabled="isBulkMutating"
+          @click="handleBulkUserStatus('LOCKED')"
+        >
+          <Lock class="w-3.5 h-3.5" />
+          <span>Khóa</span>
         </Button>
-      </AlertDescription>
-    </Alert>
+        <Button
+          v-if="hasPermission('USER_STATUS_LOCK')"
+          size="sm"
+          variant="outline"
+          class="h-7 px-2.5 text-xs font-semibold gap-1"
+          data-testid="btn-bulk-unlock-users"
+          :disabled="isBulkMutating"
+          @click="handleBulkUserStatus('ACTIVE')"
+        >
+          <Unlock class="w-3.5 h-3.5" />
+          <span>Mở khóa</span>
+        </Button>
+        <Button
+          v-if="hasPermission('USER_ROLE_ASSIGN')"
+          size="sm"
+          variant="outline"
+          class="h-7 px-2.5 text-xs font-semibold gap-1"
+          data-testid="btn-bulk-role-users"
+          :disabled="isBulkMutating"
+          @click="openBulkRoleModal"
+        >
+          <UserCog class="w-3.5 h-3.5" />
+          <span>Gán Role</span>
+        </Button>
+        <Button
+          v-if="hasPermission('USER_CREATE_UPDATE_DELETE')"
+          size="sm"
+          variant="destructive"
+          class="h-7 px-2.5 text-xs font-semibold gap-1"
+          data-testid="btn-bulk-soft-delete-users"
+          :disabled="isBulkMutating"
+          @click="isBulkSoftDeleteOpen = true"
+        >
+          <Trash2 class="w-3.5 h-3.5" />
+          <span>Chuyển vào thùng rác</span>
+        </Button>
+      </template>
+      <template v-else>
+        <Button
+          v-if="hasPermission('USER_CREATE_UPDATE_DELETE')"
+          size="sm"
+          variant="outline"
+          class="h-7 px-2.5 text-xs font-semibold gap-1"
+          data-testid="btn-bulk-restore-users"
+          :disabled="isBulkMutating"
+          @click="handleBulkRestoreUsers"
+        >
+          <RotateCcw class="w-3.5 h-3.5" />
+          <span>Khôi phục</span>
+        </Button>
+        <Button
+          v-if="isSuperAdmin"
+          size="sm"
+          variant="destructive"
+          class="h-7 px-2.5 text-xs font-semibold gap-1"
+          data-testid="btn-bulk-hard-delete-users"
+          :disabled="isBulkMutating"
+          @click="isBulkHardDeleteOpen = true"
+        >
+          <Trash2 class="w-3.5 h-3.5" />
+          <span>Xóa vĩnh viễn</span>
+        </Button>
+      </template>
+    </BulkActionBar>
 
-    <!-- Users DataTable -->
-    <DataTable
-      :columns="userColumns"
-      :data="users"
-      :loading="isLoadingUsers"
-      :page-size="userPageSize"
-      :manual-pagination="true"
-      :page-index="userPage"
-      :page-count="userTotalPages"
-      :total-elements="userTotalElements"
-      :get-row-id="(row) => String(row.id || row.username)"
-      empty-text="Không tìm thấy người dùng nào phù hợp."
-      @update:page-index="onUserPageChange"
-    />
+    <!-- Trash Tab Content -->
+    <template v-if="activeTab === 'TRASH'">
+      <Alert v-if="trashedError" variant="destructive">
+        <AlertCircle class="h-4 w-4" />
+        <AlertTitle>Lỗi tải thùng rác người dùng</AlertTitle>
+        <AlertDescription class="flex items-center justify-between text-xs mt-1">
+          <span>{{ trashedError }}</span>
+          <Button size="sm" variant="outline" class="h-6 px-2 text-xs bg-background text-foreground" @click="fetchTrashedUsers">
+            Thử lại
+          </Button>
+        </AlertDescription>
+      </Alert>
+
+      <div class="rounded-lg border border-border bg-card shadow-xs overflow-hidden">
+        <div v-if="isLoadingTrashed" class="p-8 text-center text-xs text-muted-foreground">
+          <Loader2 class="w-6 h-6 animate-spin mx-auto mb-2 text-primary" />
+          Đang tải danh sách người dùng trong thùng rác...
+        </div>
+        <div v-else-if="trashedUsers.length === 0" class="p-8 text-center text-xs text-muted-foreground">
+          Thùng rác trống. Không có tài khoản nào đã bị xóa mềm.
+        </div>
+        <div v-else class="overflow-x-auto">
+          <Table>
+            <TableHeader>
+              <TableRow class="bg-muted/40 hover:bg-muted/40">
+                <TableHead class="w-10 py-2.5">
+                  <Checkbox
+                    :checked="isAllTrashSelected"
+                    data-testid="select-all-trash-users"
+                    @update:checked="toggleSelectAllTrash"
+                  />
+                </TableHead>
+                <TableHead class="text-xs font-semibold py-2.5">Người Dùng</TableHead>
+                <TableHead class="text-xs font-semibold py-2.5">Họ Tên</TableHead>
+                <TableHead class="text-xs font-semibold py-2.5">Vai Trò</TableHead>
+                <TableHead class="text-xs font-semibold py-2.5 text-right">Thao Tác</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              <TableRow v-for="u in trashedUsers" :key="u.id" class="hover:bg-muted/30">
+                <TableCell class="py-2.5">
+                  <Checkbox
+                    :checked="selectedTrashUserIds.includes(Number(u.id))"
+                    :data-testid="`select-trash-user-${u.username}`"
+                    @update:checked="(val) => toggleTrashUserSelection(u, val)"
+                  />
+                </TableCell>
+                <TableCell class="text-xs">
+                  <span class="font-mono font-bold text-foreground block">@{{ u.username }}</span>
+                  <span class="text-[12px] text-muted-foreground">{{ u.email }}</span>
+                </TableCell>
+                <TableCell class="text-xs font-semibold text-foreground">
+                  {{ u.fullName }}
+                </TableCell>
+                <TableCell class="text-xs font-mono text-muted-foreground">
+                  {{ u.role }}
+                </TableCell>
+                <TableCell class="text-right space-x-1.5 whitespace-nowrap text-xs">
+                  <Button
+                    v-if="hasPermission('USER_CREATE_UPDATE_DELETE')"
+                    size="sm"
+                    variant="outline"
+                    class="h-7 px-2 text-xs gap-1"
+                    :disabled="isBulkMutating"
+                    :data-testid="`btn-restore-user-${u.username}`"
+                    @click="handleRestoreUser(u)"
+                  >
+                    <RotateCcw class="w-3 h-3" />
+                    <span>Khôi phục</span>
+                  </Button>
+                  <Button
+                    v-if="isSuperAdmin"
+                    size="sm"
+                    variant="destructive"
+                    class="h-7 px-2 text-xs gap-1"
+                    :disabled="isBulkMutating"
+                    :data-testid="`btn-hard-delete-user-${u.username}`"
+                    @click="hardDeleteTarget = u"
+                  >
+                    <Trash2 class="w-3 h-3" />
+                    <span>Xóa vĩnh viễn</span>
+                  </Button>
+                </TableCell>
+              </TableRow>
+            </TableBody>
+          </Table>
+        </div>
+      </div>
+    </template>
+
+    <template v-else>
+      <!-- Error State -->
+      <Alert v-if="usersError" variant="destructive">
+        <AlertCircle class="h-4 w-4" />
+        <AlertTitle>Lỗi tải danh sách người dùng</AlertTitle>
+        <AlertDescription class="flex items-center justify-between text-xs mt-1">
+          <span>{{ usersError }}</span>
+          <Button size="sm" variant="outline" class="h-6 px-2 text-xs bg-background text-foreground" @click="fetchUsers">
+            Thử lại
+          </Button>
+        </AlertDescription>
+      </Alert>
+
+      <!-- Users DataTable -->
+      <DataTable
+        ref="userTableRef"
+        :columns="userColumns"
+        :data="users"
+        :loading="isLoadingUsers"
+        :page-size="userPageSize"
+        :manual-pagination="true"
+        :page-index="userPage"
+        :page-count="userTotalPages"
+        :total-elements="userTotalElements"
+        :get-row-id="(row) => String(row.id || row.username)"
+        empty-text="Không tìm thấy người dùng nào phù hợp."
+        @update:page-index="onUserPageChange"
+        @update:selection="onUserSelectionChange"
+      />
+    </template>
 
     <!-- Create/Edit User Dialog -->
     <Dialog v-model:open="isUserModalOpen">
@@ -856,5 +1338,142 @@ const userColumns = [
         </AlertDialogFooter>
       </AlertDialogContent>
     </AlertDialog>
+
+    <!-- Bulk Role Assign Dialog -->
+    <Dialog v-model:open="isBulkRoleModalOpen">
+      <DialogContent class="sm:max-w-sm">
+        <DialogHeader>
+          <DialogTitle>Gán Vai Trò Hàng Loạt</DialogTitle>
+          <DialogDescription class="text-xs">
+            Thay đổi vai trò cho {{ selectedActiveUserIds.length }} tài khoản đã chọn (không bao gồm tài khoản của chính bạn).
+          </DialogDescription>
+        </DialogHeader>
+
+        <Alert v-if="bulkRoleError" variant="destructive" class="py-2 text-xs">
+          <AlertCircle class="h-4 w-4" />
+          <AlertDescription>{{ bulkRoleError }}</AlertDescription>
+        </Alert>
+
+        <div class="space-y-2 py-2 text-xs">
+          <label class="block font-semibold text-foreground">Vai trò mới (Role)</label>
+          <Select v-model="bulkRoleSelected">
+            <SelectTrigger class="h-8 text-xs font-mono" data-testid="select-bulk-user-role">
+              <SelectValue placeholder="Chọn vai trò" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem
+                v-for="role in systemRoles.filter(r => isSuperAdmin || r.code !== 'ROLE_ADMIN')"
+                :key="role.code"
+                :value="role.code"
+              >
+                {{ role.name }} ({{ role.code }})
+              </SelectItem>
+            </SelectContent>
+          </Select>
+        </div>
+
+        <DialogFooter>
+          <Button variant="outline" size="sm" class="h-8 text-xs" :disabled="isBulkMutating" @click="isBulkRoleModalOpen = false">
+            Hủy
+          </Button>
+          <Button
+            size="sm"
+            class="h-8 text-xs"
+            :disabled="isBulkMutating"
+            data-testid="btn-confirm-bulk-role"
+            @click="executeBulkRoleAssign"
+          >
+            <Loader2 v-if="isBulkMutating" class="w-3.5 h-3.5 mr-1.5 animate-spin" />
+            Áp Dụng
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+
+    <!-- Bulk Soft Delete AlertDialog -->
+    <AlertDialog v-model:open="isBulkSoftDeleteOpen">
+      <AlertDialogContent>
+        <AlertDialogHeader>
+          <AlertDialogTitle class="flex items-center gap-2 text-destructive">
+            <AlertTriangle class="w-5 h-5" />
+            <span>Chuyển {{ selectedActiveUserIds.length }} tài khoản vào thùng rác?</span>
+          </AlertDialogTitle>
+          <AlertDialogDescription class="text-xs mt-2">
+            Các tài khoản được chọn sẽ bị xóa mềm và có thể khôi phục lại từ tab Thùng rác.
+          </AlertDialogDescription>
+        </AlertDialogHeader>
+        <AlertDialogFooter>
+          <AlertDialogCancel :disabled="isBulkMutating" @click="isBulkSoftDeleteOpen = false">Hủy</AlertDialogCancel>
+          <Button
+            variant="destructive"
+            :disabled="isBulkMutating"
+            @click="executeBulkSoftDeleteUsers"
+          >
+            {{ isBulkMutating ? 'Đang xử lý...' : 'Xác nhận' }}
+          </Button>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
+
+    <!-- Single Hard Delete AlertDialog (Super Admin Only) -->
+    <AlertDialog :open="!!hardDeleteTarget" @update:open="(val) => { if (!val) hardDeleteTarget = null }">
+      <AlertDialogContent>
+        <AlertDialogHeader>
+          <AlertDialogTitle class="flex items-center gap-2 text-destructive">
+            <AlertTriangle class="w-5 h-5" />
+            <span>Xóa vĩnh viễn người dùng</span>
+          </AlertDialogTitle>
+          <AlertDialogDescription class="text-xs mt-2 space-y-1">
+            <p>Bạn có chắc chắn muốn xóa vĩnh viễn tài khoản <strong class="font-mono text-foreground">@{{ hardDeleteTarget?.username }}</strong>?</p>
+            <p class="text-destructive font-medium">Hành động này không thể hoàn tác!</p>
+          </AlertDialogDescription>
+        </AlertDialogHeader>
+        <AlertDialogFooter>
+          <AlertDialogCancel :disabled="isBulkMutating" @click="hardDeleteTarget = null">Hủy</AlertDialogCancel>
+          <Button
+            variant="destructive"
+            :disabled="isBulkMutating"
+            data-testid="confirm-hard-delete-user"
+            @click="executeHardDeleteUser"
+          >
+            {{ isBulkMutating ? 'Đang xóa...' : 'Xóa vĩnh viễn' }}
+          </Button>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
+
+    <!-- Bulk Hard Delete AlertDialog (Super Admin Only) -->
+    <AlertDialog v-model:open="isBulkHardDeleteOpen">
+      <AlertDialogContent>
+        <AlertDialogHeader>
+          <AlertDialogTitle class="flex items-center gap-2 text-destructive">
+            <AlertTriangle class="w-5 h-5" />
+            <span>Xóa vĩnh viễn {{ selectedTrashUserIds.length }} tài khoản?</span>
+          </AlertDialogTitle>
+          <AlertDialogDescription class="text-xs mt-2 space-y-1">
+            <p>Dữ liệu của các tài khoản được chọn sẽ bị xóa hoàn toàn khỏi cơ sở dữ liệu.</p>
+            <p class="text-destructive font-medium">Hành động này không thể hoàn tác!</p>
+          </AlertDialogDescription>
+        </AlertDialogHeader>
+        <AlertDialogFooter>
+          <AlertDialogCancel :disabled="isBulkMutating" @click="isBulkHardDeleteOpen = false">Hủy</AlertDialogCancel>
+          <Button
+            variant="destructive"
+            :disabled="isBulkMutating"
+            data-testid="confirm-bulk-hard-delete-users"
+            @click="executeBulkHardDeleteUsers"
+          >
+            {{ isBulkMutating ? 'Đang xóa...' : 'Xóa vĩnh viễn' }}
+          </Button>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
+
+    <!-- Bulk Result Dialog -->
+    <BulkResultDialog
+      v-model:open="bulkResultOpen"
+      :title="bulkResultTitle"
+      :result="bulkResultData"
+    />
   </div>
 </template>

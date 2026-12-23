@@ -18,11 +18,18 @@ import {
   IdCard,
   Phone,
   Car,
-  Layers
+  Layers,
+  Trash2,
+  RotateCcw,
+  Archive,
+  X
 } from 'lucide-vue-next'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { Input } from '@/components/ui/input'
+import { Checkbox } from '@/components/ui/checkbox'
+import BulkActionBar from '@/shared/components/BulkActionBar.vue'
+import BulkResultDialog from '@/shared/components/BulkResultDialog.vue'
 import {
   Dialog,
   DialogContent,
@@ -59,7 +66,35 @@ const driversError = ref('')
 
 // Authoritative data lists
 const vehicles = ref([])
+const trashedVehicles = ref([])
 const drivers = ref([])
+const trashedDrivers = ref([])
+
+// View mode toggles: ACTIVE vs TRASH
+const vehicleViewMode = ref('ACTIVE')
+const driverViewMode = ref('ACTIVE')
+
+// Multi-select state
+const selectedVehicleIds = ref([])
+const selectedDriverIds = ref([])
+
+// Bulk Result Dialog state
+const isBulkResultOpen = ref(false)
+const bulkResultTitle = ref('Kết quả xử lý hàng loạt')
+const bulkResultData = ref(null)
+
+function extractApiData(res) {
+  return res?.data?.data !== undefined ? res.data.data : res?.data
+}
+
+function showBulkResult(title, res) {
+  const data = extractApiData(res)
+  if (data && typeof data === 'object') {
+    bulkResultTitle.value = title
+    bulkResultData.value = data
+    isBulkResultOpen.value = true
+  }
+}
 
 // ---------------------------------------------------------------------------
 // VEHICLE DATA FETCHING & MUTATIONS
@@ -74,6 +109,7 @@ async function fetchVehicles() {
       throw new Error('Dữ liệu danh sách phương tiện từ máy chủ không hợp lệ (không phải danh sách)')
     }
     vehicles.value = data.filter(v => v && v.id != null)
+    selectedVehicleIds.value = []
   } catch (err) {
     if (isOperatorNotFoundError(err)) {
       missingOperatorProfile.value = true
@@ -84,6 +120,237 @@ async function fetchVehicles() {
     toast.error('Lỗi khi tải danh sách phương tiện: ' + vehiclesError.value)
   } finally {
     isLoadingVehicles.value = false
+  }
+}
+
+async function fetchTrashedVehicles() {
+  isLoadingVehicles.value = true
+  vehiclesError.value = ''
+  try {
+    const res = await partnerApi.getTrashedVehicles()
+    const data = extractApiData(res)
+    if (!Array.isArray(data)) {
+      throw new Error('Dữ liệu thùng rác phương tiện từ máy chủ không hợp lệ')
+    }
+    trashedVehicles.value = data.filter(v => v && v.id != null)
+    selectedVehicleIds.value = []
+  } catch (err) {
+    if (isOperatorNotFoundError(err)) {
+      missingOperatorProfile.value = true
+      vehiclesError.value = 'Tài khoản chưa có hồ sơ Nhà xe.'
+      return
+    }
+    vehiclesError.value = err?.response?.data?.message || err?.message || 'Không thể tải thùng rác phương tiện'
+    toast.error('Lỗi khi tải thùng rác phương tiện: ' + vehiclesError.value)
+  } finally {
+    isLoadingVehicles.value = false
+  }
+}
+
+function switchVehicleViewMode(mode) {
+  if (vehicleViewMode.value === mode) return
+  vehicleViewMode.value = mode
+  selectedVehicleIds.value = []
+  if (mode === 'TRASH') {
+    fetchTrashedVehicles()
+  } else {
+    fetchVehicles()
+  }
+}
+
+const currentVehiclesList = computed(() =>
+  vehicleViewMode.value === 'TRASH' ? trashedVehicles.value : vehicles.value
+)
+
+const isAllVehiclesSelected = computed(() => {
+  const list = currentVehiclesList.value
+  return list.length > 0 && list.every(v => selectedVehicleIds.value.includes(v.id))
+})
+
+function toggleSelectAllVehicles(checked) {
+  if (checked) {
+    selectedVehicleIds.value = currentVehiclesList.value.map(v => v.id)
+  } else {
+    selectedVehicleIds.value = []
+  }
+}
+
+function toggleVehicleSelection(id, checked) {
+  if (checked) {
+    if (!selectedVehicleIds.value.includes(id)) {
+      selectedVehicleIds.value = [...selectedVehicleIds.value, id]
+    }
+  } else {
+    selectedVehicleIds.value = selectedVehicleIds.value.filter(item => item !== id)
+  }
+}
+
+const isBulkVehicleActionLoading = ref(false)
+
+async function handleBulkSetVehicleStatus(maintenance) {
+  if (selectedVehicleIds.value.length === 0 || isBulkVehicleActionLoading.value) return
+  isBulkVehicleActionLoading.value = true
+  try {
+    const res = await partnerApi.bulkSetVehicleStatus(selectedVehicleIds.value, maintenance)
+    showBulkResult(
+      maintenance ? 'Kết quả chuyển bảo dưỡng hàng loạt' : 'Kết quả kích hoạt hàng loạt',
+      res
+    )
+    await fetchVehicles()
+  } catch (err) {
+    toast.error(err?.response?.data?.message || err?.message || 'Lỗi khi cập nhật trạng thái hàng loạt')
+  } finally {
+    isBulkVehicleActionLoading.value = false
+  }
+}
+
+async function handleSoftDeleteVehicle(vehicle) {
+  if (!vehicle?.id) return
+  try {
+    await partnerApi.deleteVehicle(vehicle.id)
+    toast.success(`Đã chuyển xe ${vehicle.plateNumber} vào thùng rác`)
+    await fetchVehicles()
+  } catch (err) {
+    toast.error(err?.response?.data?.message || err?.message || 'Không thể chuyển xe vào thùng rác')
+  }
+}
+
+async function handleBulkSoftDeleteVehicles() {
+  if (selectedVehicleIds.value.length === 0 || isBulkVehicleActionLoading.value) return
+  isBulkVehicleActionLoading.value = true
+  try {
+    const res = await partnerApi.bulkSoftDeleteVehicles(selectedVehicleIds.value)
+    showBulkResult('Kết quả chuyển phương tiện vào thùng rác', res)
+    await fetchVehicles()
+  } catch (err) {
+    toast.error(err?.response?.data?.message || err?.message || 'Lỗi khi chuyển phương tiện vào thùng rác')
+  } finally {
+    isBulkVehicleActionLoading.value = false
+  }
+}
+
+async function handleRestoreVehicle(vehicle) {
+  if (!vehicle?.id) return
+  try {
+    await partnerApi.restoreVehicle(vehicle.id)
+    toast.success(`Đã khôi phục xe ${vehicle.plateNumber}`)
+    await fetchTrashedVehicles()
+  } catch (err) {
+    toast.error(err?.response?.data?.message || err?.message || 'Không thể khôi phục phương tiện')
+  }
+}
+
+async function handleBulkRestoreVehicles() {
+  if (selectedVehicleIds.value.length === 0 || isBulkVehicleActionLoading.value) return
+  isBulkVehicleActionLoading.value = true
+  try {
+    const res = await partnerApi.bulkRestoreVehicles(selectedVehicleIds.value)
+    showBulkResult('Kết quả khôi phục phương tiện hàng loạt', res)
+    await fetchTrashedVehicles()
+  } catch (err) {
+    toast.error(err?.response?.data?.message || err?.message || 'Lỗi khi khôi phục phương tiện hàng loạt')
+  } finally {
+    isBulkVehicleActionLoading.value = false
+  }
+}
+
+// Bulk Add Vehicles Modal
+const isBulkVehicleModalOpen = ref(false)
+const isSavingBulkVehicles = ref(false)
+const bulkVehicleFormError = ref('')
+const bulkVehicleRows = ref([])
+
+function createEmptyBulkVehicleRow() {
+  return {
+    plateNumber: '',
+    modelName: 'Xe Khách Tiêu Chuẩn',
+    vehicleType: 'SLEEPER',
+    seatRows: 9,
+    seatsPerRow: 4,
+    totalSeats: 36,
+    vipRows: 2
+  }
+}
+
+function openBulkAddVehicleModal() {
+  bulkVehicleFormError.value = ''
+  bulkVehicleRows.value = [createEmptyBulkVehicleRow(), createEmptyBulkVehicleRow()]
+  isBulkVehicleModalOpen.value = true
+}
+
+function addBulkVehicleRow() {
+  bulkVehicleRows.value.push(createEmptyBulkVehicleRow())
+}
+
+function removeBulkVehicleRow(idx) {
+  if (bulkVehicleRows.value.length <= 1) return
+  bulkVehicleRows.value.splice(idx, 1)
+}
+
+function updateBulkVehicleRowSeats(row) {
+  const rows = Number(row.seatRows) || 0
+  const cols = Number(row.seatsPerRow) || 0
+  if (rows > 0 && cols > 0) {
+    row.totalSeats = rows * cols
+  }
+}
+
+async function handleBulkCreateVehicles() {
+  bulkVehicleFormError.value = ''
+  const plateRegex = /^[0-9]{2}[A-Z]-[0-9]{3,5}(\.[0-9]{2})?$/i
+  const items = []
+
+  for (let i = 0; i < bulkVehicleRows.value.length; i++) {
+    const row = bulkVehicleRows.value[i]
+    const rowNum = i + 1
+    const plate = row.plateNumber?.trim()
+    if (!plate || !plateRegex.test(plate)) {
+      bulkVehicleFormError.value = `Dòng ${rowNum}: Biển số xe không hợp lệ (VD: 29B-123.45)`
+      return
+    }
+    const model = row.modelName?.trim()
+    if (!model) {
+      bulkVehicleFormError.value = `Dòng ${rowNum}: Tên model xe không được để trống`
+      return
+    }
+    const seatRows = Number(row.seatRows)
+    const seatsPerRow = Number(row.seatsPerRow)
+    const vipRows = Number(row.vipRows) || 0
+    const totalSeats = Number(row.totalSeats)
+    if (!seatRows || seatRows <= 0 || !seatsPerRow || seatsPerRow <= 0) {
+      bulkVehicleFormError.value = `Dòng ${rowNum}: Số hàng ghế và ghế/hàng phải lớn hơn 0`
+      return
+    }
+    if (vipRows < 0 || vipRows > seatRows) {
+      bulkVehicleFormError.value = `Dòng ${rowNum}: Số hàng VIP không hợp lệ`
+      return
+    }
+    if (!totalSeats || totalSeats <= 0 || totalSeats > 100) {
+      bulkVehicleFormError.value = `Dòng ${rowNum}: Tổng số ghế phải từ 1 đến 100`
+      return
+    }
+    items.push({
+      plateNumber: plate.toUpperCase(),
+      modelName: model,
+      vehicleType: row.vehicleType,
+      totalSeats,
+      seatRows,
+      seatsPerRow,
+      vipRows
+    })
+  }
+
+  isSavingBulkVehicles.value = true
+  try {
+    const res = await partnerApi.bulkCreateVehicles(items)
+    isBulkVehicleModalOpen.value = false
+    showBulkResult('Kết quả thêm nhiều phương tiện', res)
+    await fetchVehicles()
+  } catch (err) {
+    bulkVehicleFormError.value = err?.response?.data?.message || err?.message || 'Lỗi khi thêm nhiều phương tiện'
+    toast.error(bulkVehicleFormError.value)
+  } finally {
+    isSavingBulkVehicles.value = false
   }
 }
 
@@ -270,6 +537,7 @@ async function fetchDrivers() {
       throw new Error('Dữ liệu danh sách tài xế từ máy chủ không hợp lệ (không phải danh sách)')
     }
     drivers.value = data.filter(d => d && d.id != null)
+    selectedDriverIds.value = []
   } catch (err) {
     if (isOperatorNotFoundError(err)) {
       missingOperatorProfile.value = true
@@ -280,6 +548,189 @@ async function fetchDrivers() {
     toast.error('Lỗi khi tải danh sách tài xế: ' + driversError.value)
   } finally {
     isLoadingDrivers.value = false
+  }
+}
+
+async function fetchTrashedDrivers() {
+  isLoadingDrivers.value = true
+  driversError.value = ''
+  try {
+    const res = await partnerApi.getTrashedDrivers()
+    const data = extractApiData(res)
+    if (!Array.isArray(data)) {
+      throw new Error('Dữ liệu thùng rác tài xế từ máy chủ không hợp lệ')
+    }
+    trashedDrivers.value = data.filter(d => d && d.id != null)
+    selectedDriverIds.value = []
+  } catch (err) {
+    if (isOperatorNotFoundError(err)) {
+      missingOperatorProfile.value = true
+      driversError.value = 'Tài khoản chưa có hồ sơ Nhà xe.'
+      return
+    }
+    driversError.value = err?.response?.data?.message || err?.message || 'Không thể tải thùng rác tài xế'
+    toast.error('Lỗi khi tải thùng rác tài xế: ' + driversError.value)
+  } finally {
+    isLoadingDrivers.value = false
+  }
+}
+
+function switchDriverViewMode(mode) {
+  if (driverViewMode.value === mode) return
+  driverViewMode.value = mode
+  selectedDriverIds.value = []
+  if (mode === 'TRASH') {
+    fetchTrashedDrivers()
+  } else {
+    fetchDrivers()
+  }
+}
+
+const currentDriversList = computed(() =>
+  driverViewMode.value === 'TRASH' ? trashedDrivers.value : drivers.value
+)
+
+const isAllDriversSelected = computed(() => {
+  const list = currentDriversList.value
+  return list.length > 0 && list.every(d => selectedDriverIds.value.includes(d.id))
+})
+
+function toggleSelectAllDrivers(checked) {
+  if (checked) {
+    selectedDriverIds.value = currentDriversList.value.map(d => d.id)
+  } else {
+    selectedDriverIds.value = []
+  }
+}
+
+function toggleDriverSelection(id, checked) {
+  if (checked) {
+    if (!selectedDriverIds.value.includes(id)) {
+      selectedDriverIds.value = [...selectedDriverIds.value, id]
+    }
+  } else {
+    selectedDriverIds.value = selectedDriverIds.value.filter(item => item !== id)
+  }
+}
+
+const isBulkDriverActionLoading = ref(false)
+
+async function handleSoftDeleteDriver(driver) {
+  if (!driver?.id) return
+  try {
+    await partnerApi.deleteDriver(driver.id)
+    toast.success(`Đã chuyển tài xế ${driver.fullName} vào thùng rác`)
+    await fetchDrivers()
+  } catch (err) {
+    toast.error(err?.response?.data?.message || err?.message || 'Không thể chuyển tài xế vào thùng rác')
+  }
+}
+
+async function handleBulkSoftDeleteDrivers() {
+  if (selectedDriverIds.value.length === 0 || isBulkDriverActionLoading.value) return
+  isBulkDriverActionLoading.value = true
+  try {
+    const res = await partnerApi.bulkSoftDeleteDrivers(selectedDriverIds.value)
+    showBulkResult('Kết quả chuyển tài xế vào thùng rác', res)
+    await fetchDrivers()
+  } catch (err) {
+    toast.error(err?.response?.data?.message || err?.message || 'Lỗi khi chuyển tài xế vào thùng rác')
+  } finally {
+    isBulkDriverActionLoading.value = false
+  }
+}
+
+async function handleRestoreDriver(driver) {
+  if (!driver?.id) return
+  try {
+    await partnerApi.restoreDriver(driver.id)
+    toast.success(`Đã khôi phục tài xế ${driver.fullName}`)
+    await fetchTrashedDrivers()
+  } catch (err) {
+    toast.error(err?.response?.data?.message || err?.message || 'Không thể khôi phục tài xế')
+  }
+}
+
+async function handleBulkRestoreDrivers() {
+  if (selectedDriverIds.value.length === 0 || isBulkDriverActionLoading.value) return
+  isBulkDriverActionLoading.value = true
+  try {
+    const res = await partnerApi.bulkRestoreDrivers(selectedDriverIds.value)
+    showBulkResult('Kết quả khôi phục tài xế hàng loạt', res)
+    await fetchTrashedDrivers()
+  } catch (err) {
+    toast.error(err?.response?.data?.message || err?.message || 'Lỗi khi khôi phục tài xế hàng loạt')
+  } finally {
+    isBulkDriverActionLoading.value = false
+  }
+}
+
+// Bulk Add Drivers Modal
+const isBulkDriverModalOpen = ref(false)
+const isSavingBulkDrivers = ref(false)
+const bulkDriverFormError = ref('')
+const bulkDriverRows = ref([])
+
+function createEmptyBulkDriverRow() {
+  return {
+    fullName: '',
+    phone: '',
+    licenseNumber: ''
+  }
+}
+
+function openBulkAddDriverModal() {
+  bulkDriverFormError.value = ''
+  bulkDriverRows.value = [createEmptyBulkDriverRow(), createEmptyBulkDriverRow()]
+  isBulkDriverModalOpen.value = true
+}
+
+function addBulkDriverRow() {
+  bulkDriverRows.value.push(createEmptyBulkDriverRow())
+}
+
+function removeBulkDriverRow(idx) {
+  if (bulkDriverRows.value.length <= 1) return
+  bulkDriverRows.value.splice(idx, 1)
+}
+
+async function handleBulkCreateDrivers() {
+  bulkDriverFormError.value = ''
+  const phoneRegex = /(84|0[3|5|7|8|9])+([0-9]{8})\b/
+  const items = []
+
+  for (let i = 0; i < bulkDriverRows.value.length; i++) {
+    const row = bulkDriverRows.value[i]
+    const rowNum = i + 1
+    const fullName = row.fullName?.trim()
+    if (!fullName) {
+      bulkDriverFormError.value = `Dòng ${rowNum}: Họ và tên tài xế không được để trống`
+      return
+    }
+    const phone = row.phone?.trim()
+    if (!phone || !phoneRegex.test(phone)) {
+      bulkDriverFormError.value = `Dòng ${rowNum}: Số điện thoại không hợp lệ (10 số VN)`
+      return
+    }
+    const licenseNumber = row.licenseNumber?.trim()
+    if (!licenseNumber) {
+      bulkDriverFormError.value = `Dòng ${rowNum}: Số GPLX không được để trống`
+      return
+    }
+    items.push({ fullName, phone, licenseNumber })
+  }
+
+  isSavingBulkDrivers.value = true
+  try {
+    const res = await partnerApi.bulkCreateDrivers(items)
+    isBulkDriverModalOpen.value = false
+    showBulkResult('Kết quả thêm nhiều tài xế', res)
+    await fetchDrivers()
+  } catch (err) {
+    bulkDriverFormError.value = err?.response?.data?.message || err?.message || 'Lỗi khi thêm nhiều tài xế'
+    toast.error(bulkDriverFormError.value)
+  } finally {
+    isSavingBulkDrivers.value = false
   }
 }
 
@@ -403,25 +854,47 @@ onMounted(() => {
       </div>
 
       <div class="flex items-center gap-2">
-        <Button
-          v-if="activeTab === 'VEHICLES'"
-          size="sm"
-          data-testid="btn-add-vehicle"
-          class="bg-primary hover:bg-primary/90 text-primary-foreground text-xs font-semibold"
-          @click="openAddVehicleModal"
-        >
-          <Plus class="w-3.5 h-3.5 mr-1" /> Thêm Phương Tiện
-        </Button>
+        <template v-if="activeTab === 'VEHICLES'">
+          <Button
+            v-if="vehicleViewMode === 'ACTIVE'"
+            variant="outline"
+            size="sm"
+            data-testid="btn-bulk-add-vehicles"
+            class="text-xs font-semibold"
+            @click="openBulkAddVehicleModal"
+          >
+            <Layers class="w-3.5 h-3.5 mr-1" /> Thêm nhiều xe
+          </Button>
+          <Button
+            size="sm"
+            data-testid="btn-add-vehicle"
+            class="bg-primary hover:bg-primary/90 text-primary-foreground text-xs font-semibold"
+            @click="openAddVehicleModal"
+          >
+            <Plus class="w-3.5 h-3.5 mr-1" /> Thêm Phương Tiện
+          </Button>
+        </template>
 
-        <Button
-          v-else
-          size="sm"
-          data-testid="btn-add-driver"
-          class="bg-primary hover:bg-primary/90 text-primary-foreground text-xs font-semibold"
-          @click="openAddDriverModal"
-        >
-          <Plus class="w-3.5 h-3.5 mr-1" /> Thêm Tài Xế
-        </Button>
+        <template v-else>
+          <Button
+            v-if="driverViewMode === 'ACTIVE'"
+            variant="outline"
+            size="sm"
+            data-testid="btn-bulk-add-drivers"
+            class="text-xs font-semibold"
+            @click="openBulkAddDriverModal"
+          >
+            <Layers class="w-3.5 h-3.5 mr-1" /> Thêm nhiều tài xế
+          </Button>
+          <Button
+            size="sm"
+            data-testid="btn-add-driver"
+            class="bg-primary hover:bg-primary/90 text-primary-foreground text-xs font-semibold"
+            @click="openAddDriverModal"
+          >
+            <Plus class="w-3.5 h-3.5 mr-1" /> Thêm Tài Xế
+          </Button>
+        </template>
       </div>
     </div>
 
@@ -443,7 +916,7 @@ onMounted(() => {
           variant="outline"
           size="sm"
           class="h-8 text-xs"
-          @click="activeTab === 'VEHICLES' ? fetchVehicles() : fetchDrivers()"
+          @click="activeTab === 'VEHICLES' ? (vehicleViewMode === 'TRASH' ? fetchTrashedVehicles() : fetchVehicles()) : (driverViewMode === 'TRASH' ? fetchTrashedDrivers() : fetchDrivers())"
         >
           <RefreshCw class="w-3.5 h-3.5 mr-1" /> Làm mới
         </Button>
@@ -451,6 +924,85 @@ onMounted(() => {
 
       <!-- TAB 1: VEHICLES -->
       <TabsContent value="VEHICLES" class="space-y-4 m-0">
+        <!-- Active vs Trash Toggle -->
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <div class="inline-flex items-center rounded-lg border border-border bg-muted/40 p-1">
+            <Button
+              type="button"
+              size="sm"
+              :variant="vehicleViewMode === 'ACTIVE' ? 'default' : 'ghost'"
+              class="h-7 px-3 text-xs"
+              data-testid="vehicles-view-active"
+              @click="switchVehicleViewMode('ACTIVE')"
+            >
+              Đang hoạt động
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              :variant="vehicleViewMode === 'TRASH' ? 'default' : 'ghost'"
+              class="h-7 px-3 text-xs gap-1.5"
+              data-testid="vehicles-view-trash"
+              @click="switchVehicleViewMode('TRASH')"
+            >
+              <Archive class="w-3.5 h-3.5" />
+              <span>Thùng rác</span>
+            </Button>
+          </div>
+        </div>
+
+        <!-- Bulk Action Bar for Vehicles -->
+        <BulkActionBar
+          :selected-count="selectedVehicleIds.length"
+          item-label="phương tiện"
+          @clear="selectedVehicleIds = []"
+        >
+          <template v-if="vehicleViewMode === 'ACTIVE'">
+            <Button
+              size="sm"
+              variant="outline"
+              class="h-7 text-xs gap-1"
+              :disabled="isBulkVehicleActionLoading"
+              data-testid="btn-bulk-vehicles-maintenance"
+              @click="handleBulkSetVehicleStatus(true)"
+            >
+              <Wrench class="w-3.5 h-3.5" /> Bảo dưỡng hàng loạt
+            </Button>
+            <Button
+              size="sm"
+              variant="outline"
+              class="h-7 text-xs gap-1"
+              :disabled="isBulkVehicleActionLoading"
+              data-testid="btn-bulk-vehicles-activate"
+              @click="handleBulkSetVehicleStatus(false)"
+            >
+              <CheckCircle class="w-3.5 h-3.5" /> Kích hoạt hàng loạt
+            </Button>
+            <Button
+              size="sm"
+              variant="destructive"
+              class="h-7 text-xs gap-1"
+              :disabled="isBulkVehicleActionLoading"
+              data-testid="btn-bulk-vehicles-soft-delete"
+              @click="handleBulkSoftDeleteVehicles"
+            >
+              <Trash2 class="w-3.5 h-3.5" /> Chuyển vào thùng rác
+            </Button>
+          </template>
+          <template v-else>
+            <Button
+              size="sm"
+              variant="default"
+              class="h-7 text-xs gap-1"
+              :disabled="isBulkVehicleActionLoading"
+              data-testid="btn-bulk-vehicles-restore"
+              @click="handleBulkRestoreVehicles"
+            >
+              <RotateCcw class="w-3.5 h-3.5" /> Khôi phục hàng loạt
+            </Button>
+          </template>
+        </BulkActionBar>
+
         <div v-if="isLoadingVehicles" class="p-8 text-center text-xs text-muted-foreground">
           <RefreshCw class="w-5 h-5 mx-auto animate-spin mb-2 text-primary" />
           Đang tải dữ liệu đội xe từ máy chủ...
@@ -461,16 +1013,20 @@ onMounted(() => {
             <AlertTriangle class="w-4 h-4" />
             <span>{{ vehiclesError }}</span>
           </div>
-          <Button variant="outline" size="sm" @click="fetchVehicles" class="text-xs">Thử lại</Button>
+          <Button variant="outline" size="sm" @click="vehicleViewMode === 'TRASH' ? fetchTrashedVehicles() : fetchVehicles()" class="text-xs">Thử lại</Button>
         </div>
 
-        <div v-else-if="vehicles.length === 0" class="p-12 text-center border border-dashed rounded-xl bg-muted/20">
+        <div v-else-if="currentVehiclesList.length === 0" class="p-12 text-center border border-dashed rounded-xl bg-muted/20">
           <Car class="w-10 h-10 mx-auto text-muted-foreground/50 mb-2" />
-          <h3 class="text-sm font-semibold text-foreground">Chưa có phương tiện nào</h3>
+          <h3 class="text-sm font-semibold text-foreground">
+            {{ vehicleViewMode === 'TRASH' ? 'Thùng rác phương tiện trống' : 'Chưa có phương tiện nào' }}
+          </h3>
           <p class="text-xs text-muted-foreground mt-1 max-w-sm mx-auto">
-            Nhà xe chưa đăng ký xe nào vào đội xe. Hãy thêm xe đầu tiên để bắt đầu lập lịch trình.
+            {{ vehicleViewMode === 'TRASH'
+              ? 'Không có phương tiện nào trong thùng rác.'
+              : 'Nhà xe chưa đăng ký xe nào vào đội xe. Hãy thêm xe đầu tiên để bắt đầu lập lịch trình.' }}
           </p>
-          <Button size="sm" class="mt-4 text-xs" @click="openAddVehicleModal">
+          <Button v-if="vehicleViewMode === 'ACTIVE'" size="sm" class="mt-4 text-xs" @click="openAddVehicleModal">
             <Plus class="w-3.5 h-3.5 mr-1" /> Thêm Phương Tiện Đầu Tiên
           </Button>
         </div>
@@ -480,6 +1036,13 @@ onMounted(() => {
             <table class="w-full text-left border-collapse text-xs">
               <thead>
                 <tr class="bg-muted/40 border-b border-border text-muted-foreground uppercase tracking-wider text-[12px]">
+                  <th class="py-3 px-4 w-10">
+                    <Checkbox
+                      :model-value="isAllVehiclesSelected"
+                      aria-label="Chọn tất cả phương tiện"
+                      @update:model-value="toggleSelectAllVehicles"
+                    />
+                  </th>
                   <th class="py-3 px-4 font-semibold">Biển Số Xe</th>
                   <th class="py-3 px-4 font-semibold">Dòng Xe / Model</th>
                   <th class="py-3 px-4 font-semibold">Phân Loại</th>
@@ -490,7 +1053,14 @@ onMounted(() => {
                 </tr>
               </thead>
               <tbody class="divide-y divide-border">
-                <tr v-for="v in vehicles" :key="v.id" class="hover:bg-muted/30 transition-colors">
+                <tr v-for="v in currentVehiclesList" :key="v.id" class="hover:bg-muted/30 transition-colors">
+                  <td class="py-3.5 px-4">
+                    <Checkbox
+                      :model-value="selectedVehicleIds.includes(v.id)"
+                      :aria-label="`Chọn xe ${v.plateNumber}`"
+                      @update:model-value="val => toggleVehicleSelection(v.id, val)"
+                    />
+                  </td>
                   <td class="py-3.5 px-4 font-mono font-bold text-primary text-sm">{{ v.plateNumber }}</td>
                   <td class="py-3.5 px-4 font-medium text-foreground">{{ v.modelName || 'Chưa cập nhật' }}</td>
                   <td class="py-3.5 px-4 text-muted-foreground">
@@ -518,7 +1088,7 @@ onMounted(() => {
                     </Badge>
                   </td>
                   <td class="py-3.5 px-4 text-right">
-                    <div class="flex items-center justify-end gap-1.5">
+                    <div v-if="vehicleViewMode === 'ACTIVE'" class="flex items-center justify-end gap-1.5">
                       <Button
                         variant="ghost"
                         size="sm"
@@ -532,12 +1102,31 @@ onMounted(() => {
                         variant="outline"
                         size="sm"
                         class="h-7 px-2 text-xs"
-                        :class="v.status === 'ACTIVE' ? 'text-status-warning border-status-warning/25 hover:bg-amber-50' : 'text-status-success border-status-success/25 hover:bg-emerald-50'"
+                        :class="v.status === 'ACTIVE' ? 'text-status-warning border-status-warning/25 hover:bg-muted' : 'text-status-success border-status-success/25 hover:bg-muted'"
                         @click="openStatusConfirm(v)"
                       >
                         <Wrench v-if="v.status === 'ACTIVE'" class="w-3.5 h-3.5 mr-1" />
                         <CheckCircle v-else class="w-3.5 h-3.5 mr-1" />
                         {{ v.status === 'ACTIVE' ? 'Bảo Dưỡng' : 'Kích Hoạt' }}
+                      </Button>
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        class="h-7 px-2 text-xs text-destructive hover:text-destructive hover:bg-destructive/10"
+                        title="Chuyển vào thùng rác"
+                        @click="handleSoftDeleteVehicle(v)"
+                      >
+                        <Trash2 class="w-3.5 h-3.5 mr-1" /> Xóa tạm
+                      </Button>
+                    </div>
+                    <div v-else class="flex items-center justify-end gap-1.5">
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        class="h-7 px-2 text-xs text-primary border-primary/30 hover:bg-primary/10"
+                        @click="handleRestoreVehicle(v)"
+                      >
+                        <RotateCcw class="w-3.5 h-3.5 mr-1" /> Khôi phục
                       </Button>
                     </div>
                   </td>
@@ -550,6 +1139,65 @@ onMounted(() => {
 
       <!-- TAB 2: DRIVERS -->
       <TabsContent value="DRIVERS" class="space-y-4 m-0">
+        <!-- Active vs Trash Toggle -->
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <div class="inline-flex items-center rounded-lg border border-border bg-muted/40 p-1">
+            <Button
+              type="button"
+              size="sm"
+              :variant="driverViewMode === 'ACTIVE' ? 'default' : 'ghost'"
+              class="h-7 px-3 text-xs"
+              data-testid="drivers-view-active"
+              @click="switchDriverViewMode('ACTIVE')"
+            >
+              Đang hoạt động
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              :variant="driverViewMode === 'TRASH' ? 'default' : 'ghost'"
+              class="h-7 px-3 text-xs gap-1.5"
+              data-testid="drivers-view-trash"
+              @click="switchDriverViewMode('TRASH')"
+            >
+              <Archive class="w-3.5 h-3.5" />
+              <span>Thùng rác</span>
+            </Button>
+          </div>
+        </div>
+
+        <!-- Bulk Action Bar for Drivers -->
+        <BulkActionBar
+          :selected-count="selectedDriverIds.length"
+          item-label="tài xế"
+          @clear="selectedDriverIds = []"
+        >
+          <template v-if="driverViewMode === 'ACTIVE'">
+            <Button
+              size="sm"
+              variant="destructive"
+              class="h-7 text-xs gap-1"
+              :disabled="isBulkDriverActionLoading"
+              data-testid="btn-bulk-drivers-soft-delete"
+              @click="handleBulkSoftDeleteDrivers"
+            >
+              <Trash2 class="w-3.5 h-3.5" /> Chuyển vào thùng rác
+            </Button>
+          </template>
+          <template v-else>
+            <Button
+              size="sm"
+              variant="default"
+              class="h-7 text-xs gap-1"
+              :disabled="isBulkDriverActionLoading"
+              data-testid="btn-bulk-drivers-restore"
+              @click="handleBulkRestoreDrivers"
+            >
+              <RotateCcw class="w-3.5 h-3.5" /> Khôi phục hàng loạt
+            </Button>
+          </template>
+        </BulkActionBar>
+
         <div v-if="isLoadingDrivers" class="p-8 text-center text-xs text-muted-foreground">
           <RefreshCw class="w-5 h-5 mx-auto animate-spin mb-2 text-primary" />
           Đang tải danh sách tài xế từ máy chủ...
@@ -560,16 +1208,20 @@ onMounted(() => {
             <AlertTriangle class="w-4 h-4" />
             <span>{{ driversError }}</span>
           </div>
-          <Button variant="outline" size="sm" @click="fetchDrivers" class="text-xs">Thử lại</Button>
+          <Button variant="outline" size="sm" @click="driverViewMode === 'TRASH' ? fetchTrashedDrivers() : fetchDrivers()" class="text-xs">Thử lại</Button>
         </div>
 
-        <div v-else-if="drivers.length === 0" class="p-12 text-center border border-dashed rounded-xl bg-muted/20">
+        <div v-else-if="currentDriversList.length === 0" class="p-12 text-center border border-dashed rounded-xl bg-muted/20">
           <Users class="w-10 h-10 mx-auto text-muted-foreground/50 mb-2" />
-          <h3 class="text-sm font-semibold text-foreground">Chưa có tài xế nào</h3>
+          <h3 class="text-sm font-semibold text-foreground">
+            {{ driverViewMode === 'TRASH' ? 'Thùng rác tài xế trống' : 'Chưa có tài xế nào' }}
+          </h3>
           <p class="text-xs text-muted-foreground mt-1 max-w-sm mx-auto">
-            Nhà xe chưa khai báo tài xế. Hãy thêm bác tài đầu tiên để phục vụ vận hành chuyến đi.
+            {{ driverViewMode === 'TRASH'
+              ? 'Không có tài xế nào trong thùng rác.'
+              : 'Nhà xe chưa khai báo tài xế. Hãy thêm bác tài đầu tiên để phục vụ vận hành chuyến đi.' }}
           </p>
-          <Button size="sm" class="mt-4 text-xs" @click="openAddDriverModal">
+          <Button v-if="driverViewMode === 'ACTIVE'" size="sm" class="mt-4 text-xs" @click="openAddDriverModal">
             <Plus class="w-3.5 h-3.5 mr-1" /> Thêm Tài Xế Đầu Tiên
           </Button>
         </div>
@@ -579,6 +1231,13 @@ onMounted(() => {
             <table class="w-full text-left border-collapse text-xs">
               <thead>
                 <tr class="bg-muted/40 border-b border-border text-muted-foreground uppercase tracking-wider text-[12px]">
+                  <th class="py-3 px-4 w-10">
+                    <Checkbox
+                      :model-value="isAllDriversSelected"
+                      aria-label="Chọn tất cả tài xế"
+                      @update:model-value="toggleSelectAllDrivers"
+                    />
+                  </th>
                   <th class="py-3 px-4 font-semibold">Họ Và Tên Tài Xế</th>
                   <th class="py-3 px-4 font-semibold">Số Điện Thoại</th>
                   <th class="py-3 px-4 font-semibold">Số Bằng Lái (GPLX)</th>
@@ -587,7 +1246,14 @@ onMounted(() => {
                 </tr>
               </thead>
               <tbody class="divide-y divide-border">
-                <tr v-for="d in drivers" :key="d.id" class="hover:bg-muted/30 transition-colors">
+                <tr v-for="d in currentDriversList" :key="d.id" class="hover:bg-muted/30 transition-colors">
+                  <td class="py-3.5 px-4">
+                    <Checkbox
+                      :model-value="selectedDriverIds.includes(d.id)"
+                      :aria-label="`Chọn tài xế ${d.fullName}`"
+                      @update:model-value="val => toggleDriverSelection(d.id, val)"
+                    />
+                  </td>
                   <td class="py-3.5 px-4 font-bold text-foreground">{{ d.fullName }}</td>
                   <td class="py-3.5 px-4 font-mono text-primary font-medium">{{ d.phone }}</td>
                   <td class="py-3.5 px-4 font-mono text-muted-foreground">{{ d.licenseNumber }}</td>
@@ -601,15 +1267,36 @@ onMounted(() => {
                     </Badge>
                   </td>
                   <td class="py-3.5 px-4 text-right">
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      class="h-7 px-2 text-xs"
-                      @click="openEditDriverModal(d)"
-                      title="Chỉnh sửa thông tin tài xế"
-                    >
-                      <Pencil class="w-3.5 h-3.5 mr-1" /> Sửa
-                    </Button>
+                    <div v-if="driverViewMode === 'ACTIVE'" class="flex items-center justify-end gap-1.5">
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        class="h-7 px-2 text-xs"
+                        @click="openEditDriverModal(d)"
+                        title="Chỉnh sửa thông tin tài xế"
+                      >
+                        <Pencil class="w-3.5 h-3.5 mr-1" /> Sửa
+                      </Button>
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        class="h-7 px-2 text-xs text-destructive hover:text-destructive hover:bg-destructive/10"
+                        title="Chuyển vào thùng rác"
+                        @click="handleSoftDeleteDriver(d)"
+                      >
+                        <Trash2 class="w-3.5 h-3.5 mr-1" /> Xóa tạm
+                      </Button>
+                    </div>
+                    <div v-else class="flex items-center justify-end gap-1.5">
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        class="h-7 px-2 text-xs text-primary border-primary/30 hover:bg-primary/10"
+                        @click="handleRestoreDriver(d)"
+                      >
+                        <RotateCcw class="w-3.5 h-3.5 mr-1" /> Khôi phục
+                      </Button>
+                    </div>
                   </td>
                 </tr>
               </tbody>
@@ -824,5 +1511,241 @@ onMounted(() => {
         </AlertDialogFooter>
       </AlertDialogContent>
     </AlertDialog>
+
+    <!-- MODAL 3: BULK ADD VEHICLES -->
+    <Dialog :open="isBulkVehicleModalOpen" @update:open="isBulkVehicleModalOpen = $event">
+      <DialogContent class="sm:max-w-4xl" data-testid="bulk-add-vehicles-modal">
+        <DialogHeader>
+          <DialogTitle class="text-base font-bold text-foreground flex items-center gap-2">
+            <Layers class="w-4 h-4 text-primary" />
+            <span>Thêm nhiều xe (Nhập nhanh hàng loạt)</span>
+          </DialogTitle>
+          <DialogDescription class="text-xs text-muted-foreground">
+            Nhập thông số nhiều phương tiện cùng lúc để đăng ký vào đội xe.
+          </DialogDescription>
+        </DialogHeader>
+
+        <div v-if="bulkVehicleFormError" class="p-3 bg-destructive/10 border border-destructive/20 rounded-md text-xs text-destructive">
+          {{ bulkVehicleFormError }}
+        </div>
+
+        <div class="max-h-[55vh] overflow-y-auto space-y-3 py-2 pr-1">
+          <div
+            v-for="(row, idx) in bulkVehicleRows"
+            :key="idx"
+            class="p-3 rounded-xl border border-border bg-muted/20 space-y-2.5"
+          >
+            <div class="flex items-center justify-between">
+              <span class="text-xs font-semibold text-foreground">Xe #{{ idx + 1 }}</span>
+              <Button
+                v-if="bulkVehicleRows.length > 1"
+                type="button"
+                variant="ghost"
+                size="sm"
+                class="h-6 px-2 text-xs text-muted-foreground hover:text-destructive"
+                @click="removeBulkVehicleRow(idx)"
+              >
+                <X class="w-3.5 h-3.5 mr-1" /> Xóa dòng
+              </Button>
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-6 gap-2.5">
+              <div class="sm:col-span-1">
+                <label class="text-[11px] font-medium text-muted-foreground">Biển số *</label>
+                <Input
+                  v-model="row.plateNumber"
+                  placeholder="29B-123.45"
+                  class="mt-1 h-8 text-xs font-mono uppercase"
+                  :disabled="isSavingBulkVehicles"
+                />
+              </div>
+              <div class="sm:col-span-2">
+                <label class="text-[11px] font-medium text-muted-foreground">Dòng xe / Model *</label>
+                <Input
+                  v-model="row.modelName"
+                  placeholder="Thaco Mobihome"
+                  class="mt-1 h-8 text-xs"
+                  :disabled="isSavingBulkVehicles"
+                />
+              </div>
+              <div class="sm:col-span-1">
+                <label class="text-[11px] font-medium text-muted-foreground">Loại xe</label>
+                <select
+                  v-model="row.vehicleType"
+                  class="mt-1 w-full h-8 px-2 rounded-md border border-input bg-background text-xs text-foreground"
+                  :disabled="isSavingBulkVehicles"
+                >
+                  <option value="SLEEPER">Giường nằm</option>
+                  <option value="LIMOUSINE">Limousine</option>
+                  <option value="SEAT">Ghế ngồi</option>
+                </select>
+              </div>
+              <div class="grid grid-cols-3 gap-1.5 sm:col-span-2">
+                <div>
+                  <label class="text-[11px] font-medium text-muted-foreground">Hàng</label>
+                  <Input
+                    v-model.number="row.seatRows"
+                    type="number"
+                    min="1"
+                    class="mt-1 h-8 text-xs tabular-nums"
+                    :disabled="isSavingBulkVehicles"
+                    @input="updateBulkVehicleRowSeats(row)"
+                  />
+                </div>
+                <div>
+                  <label class="text-[11px] font-medium text-muted-foreground">Ghế/hàng</label>
+                  <Input
+                    v-model.number="row.seatsPerRow"
+                    type="number"
+                    min="1"
+                    class="mt-1 h-8 text-xs tabular-nums"
+                    :disabled="isSavingBulkVehicles"
+                    @input="updateBulkVehicleRowSeats(row)"
+                  />
+                </div>
+                <div>
+                  <label class="text-[11px] font-medium text-muted-foreground">VIP (Tổng {{ row.totalSeats }})</label>
+                  <Input
+                    v-model.number="row.vipRows"
+                    type="number"
+                    min="0"
+                    class="mt-1 h-8 text-xs tabular-nums"
+                    :disabled="isSavingBulkVehicles"
+                  />
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="flex items-center justify-between pt-1">
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            class="text-xs"
+            :disabled="isSavingBulkVehicles"
+            @click="addBulkVehicleRow"
+          >
+            <Plus class="w-3.5 h-3.5 mr-1" /> Thêm dòng xe
+          </Button>
+          <span class="text-xs text-muted-foreground">Tổng cộng: {{ bulkVehicleRows.length }} xe</span>
+        </div>
+
+        <DialogFooter class="gap-2 sm:gap-0">
+          <Button variant="outline" size="sm" @click="isBulkVehicleModalOpen = false" :disabled="isSavingBulkVehicles" class="text-xs">
+            Hủy Bỏ
+          </Button>
+          <Button size="sm" @click="handleBulkCreateVehicles" :disabled="isSavingBulkVehicles" class="text-xs">
+            <RefreshCw v-if="isSavingBulkVehicles" class="w-3.5 h-3.5 mr-1.5 animate-spin" />
+            Lưu {{ bulkVehicleRows.length }} Phương Tiện
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+
+    <!-- MODAL 4: BULK ADD DRIVERS -->
+    <Dialog :open="isBulkDriverModalOpen" @update:open="isBulkDriverModalOpen = $event">
+      <DialogContent class="sm:max-w-3xl" data-testid="bulk-add-drivers-modal">
+        <DialogHeader>
+          <DialogTitle class="text-base font-bold text-foreground flex items-center gap-2">
+            <Layers class="w-4 h-4 text-primary" />
+            <span>Thêm nhiều tài xế (Nhập nhanh hàng loạt)</span>
+          </DialogTitle>
+          <DialogDescription class="text-xs text-muted-foreground">
+            Nhập thông tin nhiều tài xế cùng lúc để bổ sung vào đội ngũ vận hành.
+          </DialogDescription>
+        </DialogHeader>
+
+        <div v-if="bulkDriverFormError" class="p-3 bg-destructive/10 border border-destructive/20 rounded-md text-xs text-destructive">
+          {{ bulkDriverFormError }}
+        </div>
+
+        <div class="max-h-[55vh] overflow-y-auto space-y-3 py-2 pr-1">
+          <div
+            v-for="(row, idx) in bulkDriverRows"
+            :key="idx"
+            class="p-3 rounded-xl border border-border bg-muted/20 space-y-2.5"
+          >
+            <div class="flex items-center justify-between">
+              <span class="text-xs font-semibold text-foreground">Tài xế #{{ idx + 1 }}</span>
+              <Button
+                v-if="bulkDriverRows.length > 1"
+                type="button"
+                variant="ghost"
+                size="sm"
+                class="h-6 px-2 text-xs text-muted-foreground hover:text-destructive"
+                @click="removeBulkDriverRow(idx)"
+              >
+                <X class="w-3.5 h-3.5 mr-1" /> Xóa dòng
+              </Button>
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+              <div>
+                <label class="text-[11px] font-medium text-muted-foreground">Họ và tên *</label>
+                <Input
+                  v-model="row.fullName"
+                  placeholder="Nguyễn Văn Tuấn"
+                  class="mt-1 h-8 text-xs"
+                  :disabled="isSavingBulkDrivers"
+                />
+              </div>
+              <div>
+                <label class="text-[11px] font-medium text-muted-foreground">Số điện thoại *</label>
+                <Input
+                  v-model="row.phone"
+                  type="tel"
+                  placeholder="0987654321"
+                  class="mt-1 h-8 text-xs font-mono"
+                  :disabled="isSavingBulkDrivers"
+                />
+              </div>
+              <div>
+                <label class="text-[11px] font-medium text-muted-foreground">Số GPLX *</label>
+                <Input
+                  v-model="row.licenseNumber"
+                  placeholder="GPLX-790123456"
+                  class="mt-1 h-8 text-xs font-mono uppercase"
+                  :disabled="isSavingBulkDrivers"
+                />
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="flex items-center justify-between pt-1">
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            class="text-xs"
+            :disabled="isSavingBulkDrivers"
+            @click="addBulkDriverRow"
+          >
+            <Plus class="w-3.5 h-3.5 mr-1" /> Thêm dòng tài xế
+          </Button>
+          <span class="text-xs text-muted-foreground">Tổng cộng: {{ bulkDriverRows.length }} tài xế</span>
+        </div>
+
+        <DialogFooter class="gap-2 sm:gap-0">
+          <Button variant="outline" size="sm" @click="isBulkDriverModalOpen = false" :disabled="isSavingBulkDrivers" class="text-xs">
+            Hủy Bỏ
+          </Button>
+          <Button size="sm" @click="handleBulkCreateDrivers" :disabled="isSavingBulkDrivers" class="text-xs">
+            <RefreshCw v-if="isSavingBulkDrivers" class="w-3.5 h-3.5 mr-1.5 animate-spin" />
+            Lưu {{ bulkDriverRows.length }} Tài Xế
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+
+    <!-- BULK RESULT DIALOG -->
+    <BulkResultDialog
+      :open="isBulkResultOpen"
+      :title="bulkResultTitle"
+      :result="bulkResultData"
+      @update:open="isBulkResultOpen = $event"
+    />
   </div>
 </template>

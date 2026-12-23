@@ -9,14 +9,23 @@ import com.ticket.identity.domain.model.SystemRole;
 import com.ticket.identity.domain.model.User;
 import com.ticket.identity.domain.repository.SystemRoleRepository;
 import com.ticket.identity.domain.repository.UserRepository;
+import com.ticket.identity.infrastructure.persistence.entity.SystemRoleJpaEntity;
+import com.ticket.identity.infrastructure.persistence.repository.SpringDataSystemRoleRepository;
+import com.ticket.shared.dto.BulkActionResult;
 import com.ticket.shared.exception.BusinessException;
 import com.ticket.shared.exception.EntityNotFoundException;
 import com.ticket.shared.exception.ForbiddenException;
+import com.ticket.shared.security.SuperAdminGuard;
+import com.ticket.shared.tx.IsolatedTxHelper;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.LocalDateTime;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -28,6 +37,12 @@ public class AdminRoleServiceImpl implements AdminRoleManagementUseCase {
 
     private final SystemRoleRepository systemRoleRepository;
     private final UserRepository userRepository;
+
+    @Autowired(required = false)
+    private SpringDataSystemRoleRepository springRoleRepository;
+
+    @Autowired(required = false)
+    private PlatformTransactionManager transactionManager;
 
     @Override
     @Transactional(readOnly = true)
@@ -152,8 +167,125 @@ public class AdminRoleServiceImpl implements AdminRoleManagementUseCase {
                     "Không thể xóa Role '" + existing.getCode() + "' vì đang có " + assignedUsers + " tài khoản được gán Role này. Vui lòng đổi Role cho các tài khoản đó trước.");
         }
 
+        if (springRoleRepository != null) {
+            SystemRoleJpaEntity entity = springRoleRepository.findByIdAndDeletedAtIsNull(id)
+                    .orElseThrow(() -> new EntityNotFoundException("SystemRole", id));
+            entity.setDeletedAt(LocalDateTime.now());
+            if (currentAdminUsername != null && !currentAdminUsername.isBlank()) {
+                userRepository.findByUsername(currentAdminUsername).ifPresent(u -> entity.setDeletedBy(u.getId()));
+            }
+            springRoleRepository.save(entity);
+            log.info("[ADMIN ROLE] Soft-deleted custom role {} by {}", existing.getCode(), currentAdminUsername);
+            return;
+        }
         systemRoleRepository.deleteById(existing.getId());
         log.info("[ADMIN ROLE] Deleted custom role {} by {}", existing.getCode(), currentAdminUsername);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<SystemRoleResponse> getTrashedRoles() {
+        if (springRoleRepository == null) return List.of();
+        return springRoleRepository.findAllByDeletedAtIsNotNullOrderByDeletedAtDesc().stream()
+                .map(r -> SystemRoleResponse.builder()
+                        .id(r.getId()).code(r.getCode()).name(r.getName())
+                        .description(r.getDescription()).category(r.getCategory())
+                        .systemDefault(r.isSystemDefault())
+                        .permissions(r.getPermissionsText() == null || r.getPermissionsText().isBlank()
+                                ? List.of() : Arrays.stream(r.getPermissionsText().split(",")).map(String::trim).filter(s -> !s.isEmpty()).toList())
+                        .build())
+                .toList();
+    }
+
+    @Override
+    @Transactional
+    @com.ticket.shared.annotation.AdminAuditable(action = "ROLE_RESTORE", resourceType = "ROLE", resourceIdSpel = "#id")
+    public void restoreRole(Long id, String currentAdminUsername) {
+        if (springRoleRepository == null) throw new EntityNotFoundException("SystemRole", id);
+        SystemRoleJpaEntity entity = springRoleRepository.findById(id)
+                .orElseThrow(() -> new EntityNotFoundException("SystemRole", id));
+        if (entity.getDeletedAt() == null) return;
+        List<String> perms = entity.getPermissionsText() == null || entity.getPermissionsText().isBlank()
+                ? List.of()
+                : Arrays.stream(entity.getPermissionsText().split(",")).map(String::trim).filter(s -> !s.isEmpty()).toList();
+        enforceCannotModifyOwnCustomRole(entity.getCode(), currentAdminUsername);
+        enforcePermissionSubsetForCaller(perms, currentAdminUsername);
+        if (systemRoleRepository.existsByCode(entity.getCode())) {
+            throw new BusinessException("ROLE_CODE_EXISTS", "Mã vai trò '" + entity.getCode() + "' đã tồn tại.");
+        }
+        entity.setDeletedAt(null);
+        entity.setDeletedBy(null);
+        springRoleRepository.save(entity);
+    }
+
+    @Override
+    @Transactional
+    @com.ticket.shared.annotation.AdminAuditable(action = "ROLE_HARD_DELETE", resourceType = "ROLE", resourceIdSpel = "#id")
+    public void hardDeleteRole(Long id, String currentAdminUsername) {
+        SuperAdminGuard.requireSuperAdmin();
+        if (springRoleRepository == null) throw new EntityNotFoundException("SystemRole", id);
+        SystemRoleJpaEntity entity = springRoleRepository.findById(id)
+                .orElseThrow(() -> new EntityNotFoundException("SystemRole", id));
+        if (entity.getDeletedAt() == null) {
+            throw new BusinessException("SOFT_DELETE_REQUIRED", "Phải xóa mềm vai trò vào Thùng rác trước khi xóa vĩnh viễn.");
+        }
+        if (entity.isSystemDefault()) {
+            throw new BusinessException("SYSTEM_ROLE_PROTECTED", "Không thể xóa 3 Role mặc định gốc của hệ thống");
+        }
+        long assignedUsers = userRepository.countByRoleCode(entity.getCode());
+        if (assignedUsers > 0) {
+            throw new BusinessException("ROLE_IN_USE", "Không thể xóa vĩnh viễn Role vì còn " + assignedUsers + " tài khoản đang dùng.");
+        }
+        springRoleRepository.delete(entity);
+    }
+
+    @Override
+    @com.ticket.shared.annotation.AdminAuditable(action = "ROLE_BULK_SOFT_DELETE", resourceType = "ROLE")
+    public BulkActionResult bulkSoftDeleteRoles(List<Long> ids, String currentAdminUsername) {
+        List<Long> uniqueIds = IsolatedTxHelper.uniqueIds(ids);
+        BulkActionResult result = new BulkActionResult(uniqueIds.size());
+        for (Long id : uniqueIds) {
+            try {
+                IsolatedTxHelper.runInNewTransaction(transactionManager, () -> deleteRole(id, currentAdminUsername));
+                result.addSuccess(id);
+            } catch (Exception ex) {
+                result.addFailure(id, ex.getMessage());
+            }
+        }
+        return result;
+    }
+
+    @Override
+    @com.ticket.shared.annotation.AdminAuditable(action = "ROLE_BULK_RESTORE", resourceType = "ROLE")
+    public BulkActionResult bulkRestoreRoles(List<Long> ids, String currentAdminUsername) {
+        List<Long> uniqueIds = IsolatedTxHelper.uniqueIds(ids);
+        BulkActionResult result = new BulkActionResult(uniqueIds.size());
+        for (Long id : uniqueIds) {
+            try {
+                IsolatedTxHelper.runInNewTransaction(transactionManager, () -> restoreRole(id, currentAdminUsername));
+                result.addSuccess(id);
+            } catch (Exception ex) {
+                result.addFailure(id, ex.getMessage());
+            }
+        }
+        return result;
+    }
+
+    @Override
+    @com.ticket.shared.annotation.AdminAuditable(action = "ROLE_BULK_HARD_DELETE", resourceType = "ROLE")
+    public BulkActionResult bulkHardDeleteRoles(List<Long> ids, String currentAdminUsername) {
+        SuperAdminGuard.requireSuperAdmin();
+        List<Long> uniqueIds = IsolatedTxHelper.uniqueIds(ids);
+        BulkActionResult result = new BulkActionResult(uniqueIds.size());
+        for (Long id : uniqueIds) {
+            try {
+                IsolatedTxHelper.runInNewTransaction(transactionManager, () -> hardDeleteRole(id, currentAdminUsername));
+                result.addSuccess(id);
+            } catch (Exception ex) {
+                result.addFailure(id, ex.getMessage());
+            }
+        }
+        return result;
     }
 
     /**

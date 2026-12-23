@@ -13,30 +13,36 @@ import java.util.Optional;
 @Repository
 public interface SpringDataTripRepository extends JpaRepository<TripJpaEntity, Long> {
 
-    boolean existsByTripCode(String tripCode);
+    @Query("SELECT COUNT(t) > 0 FROM TripJpaEntity t WHERE t.tripCode = :tripCode AND t.deletedAt IS NULL")
+    boolean existsByTripCode(@Param("tripCode") String tripCode);
+
+    Optional<TripJpaEntity> findByIdAndDeletedAtIsNull(Long id);
+    List<TripJpaEntity> findAllByDeletedAtIsNotNullOrderByDeletedAtDesc();
 
     @Query("SELECT t FROM TripJpaEntity t " +
            "JOIN FETCH t.departureStation " +
            "JOIN FETCH t.arrivalStation " +
+           "WHERE t.deletedAt IS NULL " +
            "ORDER BY t.departureTime DESC")
     List<TripJpaEntity> findAllWithStations();
 
     @Query("SELECT t FROM TripJpaEntity t " +
            "JOIN FETCH t.departureStation " +
            "JOIN FETCH t.arrivalStation " +
-           "WHERE t.id = :id")
+           "WHERE t.id = :id AND t.deletedAt IS NULL")
     Optional<TripJpaEntity> findByIdWithStations(@Param("id") Long id);
 
     @Query("SELECT t FROM TripJpaEntity t " +
            "JOIN FETCH t.departureStation " +
            "JOIN FETCH t.arrivalStation " +
-           "WHERE t.tripCode = :tripCode")
+           "WHERE t.tripCode = :tripCode AND t.deletedAt IS NULL")
     Optional<TripJpaEntity> findByTripCodeWithStations(@Param("tripCode") String tripCode);
 
     @Query("SELECT t FROM TripJpaEntity t " +
            "JOIN FETCH t.departureStation ds " +
            "JOIN FETCH t.arrivalStation as " +
-           "WHERE (:depCity IS NULL OR ds.city = :depCity) " +
+           "WHERE t.deletedAt IS NULL " +
+           "AND (:depCity IS NULL OR ds.city = :depCity) " +
            "AND (:arrCity IS NULL OR as.city = :arrCity) " +
            "AND t.status = com.ticket.catalog.domain.model.TripStatus.SCHEDULED " +
            "AND t.departureTime >= :fromTime AND t.departureTime <= :toTime")
@@ -48,7 +54,8 @@ public interface SpringDataTripRepository extends JpaRepository<TripJpaEntity, L
     );
 
     @Query("SELECT COUNT(t) > 0 FROM TripJpaEntity t " +
-           "WHERE t.vehicleId = :vehicleId " +
+           "WHERE t.deletedAt IS NULL " +
+           "AND t.vehicleId = :vehicleId " +
            "AND (:excludeTripId IS NULL OR t.id != :excludeTripId) " +
            "AND t.departureTime < :end AND t.arrivalTime > :start")
     boolean checkVehicleScheduleOverlap(
@@ -59,14 +66,16 @@ public interface SpringDataTripRepository extends JpaRepository<TripJpaEntity, L
     );
 
     @Query("SELECT t FROM TripJpaEntity t " +
-           "WHERE t.status != com.ticket.catalog.domain.model.TripStatus.CANCELLED " +
+           "WHERE t.deletedAt IS NULL " +
+           "AND t.status != com.ticket.catalog.domain.model.TripStatus.CANCELLED " +
            "AND t.settlementStatus = 'UNSETTLED' " +
            "AND t.departureTime <= :threshold " +
            "ORDER BY t.operatorId ASC, t.id ASC")
     List<TripJpaEntity> findUnsettledTripsBefore(@Param("threshold") LocalDateTime threshold);
 
     @Query("SELECT t FROM TripJpaEntity t " +
-           "WHERE t.status != com.ticket.catalog.domain.model.TripStatus.CANCELLED " +
+           "WHERE t.deletedAt IS NULL " +
+           "AND t.status != com.ticket.catalog.domain.model.TripStatus.CANCELLED " +
            "AND t.settlementStatus = 'UNSETTLED' " +
            "AND t.departureTime <= :threshold " +
            "ORDER BY t.operatorId ASC, t.id ASC")
@@ -74,7 +83,8 @@ public interface SpringDataTripRepository extends JpaRepository<TripJpaEntity, L
                                                  org.springframework.data.domain.Pageable pageable);
 
     @Query("SELECT t FROM TripJpaEntity t " +
-           "WHERE t.status != com.ticket.catalog.domain.model.TripStatus.CANCELLED " +
+           "WHERE t.deletedAt IS NULL " +
+           "AND t.status != com.ticket.catalog.domain.model.TripStatus.CANCELLED " +
            "AND t.settlementStatus = 'UNSETTLED' " +
            "AND t.departureTime <= :threshold " +
            "AND t.id > :afterTripId " +
@@ -93,12 +103,14 @@ public interface SpringDataTripRepository extends JpaRepository<TripJpaEntity, L
     @Query(value = "SELECT t FROM TripJpaEntity t " +
            "JOIN FETCH t.departureStation " +
            "JOIN FETCH t.arrivalStation " +
-           "WHERE t.operatorId = :operatorId " +
+           "WHERE t.deletedAt IS NULL " +
+           "AND t.operatorId = :operatorId " +
            "AND (:status IS NULL OR t.status = :status) " +
            "AND (:vehicleId IS NULL OR t.vehicleId = :vehicleId) " +
            "ORDER BY t.departureTime DESC",
            countQuery = "SELECT COUNT(t) FROM TripJpaEntity t " +
-           "WHERE t.operatorId = :operatorId " +
+           "WHERE t.deletedAt IS NULL " +
+           "AND t.operatorId = :operatorId " +
            "AND (:status IS NULL OR t.status = :status) " +
            "AND (:vehicleId IS NULL OR t.vehicleId = :vehicleId)")
     org.springframework.data.domain.Page<TripJpaEntity> findByOperatorIdWithFilters(

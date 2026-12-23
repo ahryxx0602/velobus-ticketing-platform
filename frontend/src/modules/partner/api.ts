@@ -1,5 +1,5 @@
 import httpClient from '@/shared/api/httpClient'
-import type { ApiResponse } from '@/types/api'
+import type { ApiResponse, BulkActionResult } from '@/types/api'
 import type {
   BannerDto,
   DriverDto,
@@ -39,6 +39,27 @@ export const partnerApi = {
   activateVehicle(id: number | string) {
     return httpClient.put<ApiResponse<VehicleDto>>(`/partners/vehicles/${id}/activate`)
   },
+  deleteVehicle(id: number | string) {
+    return httpClient.delete<ApiResponse<void>>(`/partners/vehicles/${id}`)
+  },
+  getTrashedVehicles() {
+    return httpClient.get<ApiResponse<VehicleDto[]>>('/partners/vehicles/trash')
+  },
+  restoreVehicle(id: number | string) {
+    return httpClient.post<ApiResponse<void>>(`/partners/vehicles/${id}/restore`)
+  },
+  bulkCreateVehicles(items: Record<string, any>[]) {
+    return httpClient.post<ApiResponse<BulkActionResult>>('/partners/vehicles/bulk', items)
+  },
+  bulkSetVehicleStatus(ids: number[], maintenance: boolean) {
+    return httpClient.post<ApiResponse<BulkActionResult>>('/partners/vehicles/bulk-status', { ids, maintenance })
+  },
+  bulkSoftDeleteVehicles(ids: number[]) {
+    return httpClient.post<ApiResponse<BulkActionResult>>('/partners/vehicles/bulk-soft-delete', { ids })
+  },
+  bulkRestoreVehicles(ids: number[]) {
+    return httpClient.post<ApiResponse<BulkActionResult>>('/partners/vehicles/bulk-restore', { ids })
+  },
 
   // Drivers
   getDrivers() {
@@ -50,6 +71,24 @@ export const partnerApi = {
   updateDriver(id: number | string, payload: Record<string, any>) {
     return httpClient.put<ApiResponse<DriverDto>>(`/partners/drivers/${id}`, payload)
   },
+  deleteDriver(id: number | string) {
+    return httpClient.delete<ApiResponse<void>>(`/partners/drivers/${id}`)
+  },
+  getTrashedDrivers() {
+    return httpClient.get<ApiResponse<DriverDto[]>>('/partners/drivers/trash')
+  },
+  restoreDriver(id: number | string) {
+    return httpClient.post<ApiResponse<void>>(`/partners/drivers/${id}/restore`)
+  },
+  bulkCreateDrivers(items: Record<string, any>[]) {
+    return httpClient.post<ApiResponse<BulkActionResult>>('/partners/drivers/bulk', items)
+  },
+  bulkSoftDeleteDrivers(ids: number[]) {
+    return httpClient.post<ApiResponse<BulkActionResult>>('/partners/drivers/bulk-soft-delete', { ids })
+  },
+  bulkRestoreDrivers(ids: number[]) {
+    return httpClient.post<ApiResponse<BulkActionResult>>('/partners/drivers/bulk-restore', { ids })
+  },
 
   // Trips
   getMyTrips(params?: Record<string, any>) {
@@ -57,6 +96,9 @@ export const partnerApi = {
   },
   createPartnerTrip(payload: Record<string, any>) {
     return httpClient.post<ApiResponse<PartnerTripResponse>>('/partners/trips', payload)
+  },
+  bulkCreateTrips(items: Record<string, any>[]) {
+    return httpClient.post<ApiResponse<BulkActionResult>>('/partners/trips/bulk', items)
   },
 
   // Fintech Escrow & Wallet
@@ -83,5 +125,20 @@ export const partnerApi = {
   },
   createBanner(payload: Record<string, any>) {
     return httpClient.post<ApiResponse<BannerDto>>('/partners/banners', payload)
+  },
+  deleteBanner(id: number | string) {
+    return httpClient.delete<ApiResponse<void>>(`/partners/banners/${id}`)
+  },
+  getTrashedBanners() {
+    return httpClient.get<ApiResponse<BannerDto[]>>('/partners/banners/trash')
+  },
+  restoreBanner(id: number | string) {
+    return httpClient.post<ApiResponse<void>>(`/partners/banners/${id}/restore`)
+  },
+  bulkSoftDeleteBanners(ids: number[]) {
+    return httpClient.post<ApiResponse<BulkActionResult>>('/partners/banners/bulk-soft-delete', { ids })
+  },
+  bulkRestoreBanners(ids: number[]) {
+    return httpClient.post<ApiResponse<BulkActionResult>>('/partners/banners/bulk-restore', { ids })
   },
 }

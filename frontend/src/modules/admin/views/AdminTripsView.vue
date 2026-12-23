@@ -12,12 +12,24 @@ import {
   Search,
   ChevronLeft,
   ChevronRight,
-  X
+  X,
+  Trash2,
+  RotateCcw,
+  CalendarPlus
 } from 'lucide-vue-next'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
+import { Checkbox } from '@/components/ui/checkbox'
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogDescription,
+  DialogFooter
+} from '@/components/ui/dialog'
 import {
   Select,
   SelectTrigger,
@@ -45,6 +57,8 @@ import {
 } from '@/components/ui/table'
 import EmptyState from '@/shared/components/EmptyState.vue'
 import StatusBadge from '@/shared/components/StatusBadge.vue'
+import BulkActionBar from '@/shared/components/BulkActionBar.vue'
+import BulkResultDialog from '@/shared/components/BulkResultDialog.vue'
 import { useAdminPermissions } from '@/modules/admin/composables/useAdminPermissions'
 import { adminApi } from '@/modules/admin/api'
 
@@ -55,7 +69,37 @@ const props = defineProps({
   }
 })
 
-const { hasPermission } = useAdminPermissions()
+const { hasPermission, isSuperAdmin } = useAdminPermissions()
+
+const activeTab = ref('ACTIVE')
+const trashedTrips = ref([])
+const trashedLoading = ref(false)
+const trashedError = ref('')
+const selectedTripIds = ref([])
+const bulkResultOpen = ref(false)
+const bulkResultTitle = ref('Kết quả xử lý hàng loạt')
+const bulkResultData = ref(null)
+const isBulkSoftDeleteOpen = ref(false)
+const hardDeleteTarget = ref(null)
+const isBulkHardDeleteOpen = ref(false)
+const isBulkMutating = ref(false)
+
+// Bulk Create Trips modal state
+const isBulkCreateOpen = ref(false)
+const isSubmittingBulkCreate = ref(false)
+const bulkTripForm = ref({
+  tripCodePrefix: 'VB-BATCH',
+  departureStationId: '',
+  arrivalStationId: '',
+  datesInput: '',
+  departureClock: '08:00',
+  durationHours: 8,
+  transportType: 'BUS',
+  basePrice: 400000,
+  totalRows: 9,
+  seatsPerRow: 4,
+  vipRows: 2
+})
 
 // Stations for selectors
 const stations = ref([])
@@ -284,6 +328,312 @@ async function executeCancelTrip() {
   }
 }
 
+async function fetchTrashedTrips() {
+  if (!hasPermission('TRIP_MANAGE_CRUD')) return
+  trashedLoading.value = true
+  trashedError.value = ''
+  try {
+    const res = await adminApi.getTrashedTrips()
+    const data = res?.data?.data !== undefined ? res.data.data : res?.data
+    if (Array.isArray(data)) {
+      trashedTrips.value = data.map(t => ({
+        id: t.id || t.tripCode,
+        rawId: t.id,
+        tripCode: t.tripCode,
+        route: t.departureCity && t.arrivalCity
+          ? `${t.departureCity} → ${t.arrivalCity}`
+          : (t.departureStationName && t.arrivalStationName
+              ? `${t.departureStationName} → ${t.arrivalStationName}`
+              : (t.route || 'Tuyến liên tỉnh')),
+        departureTime: t.departureTime ? String(t.departureTime).replace('T', ' ').substring(0, 16) : '---',
+        basePrice: Number(t.basePrice) || 0,
+        status: t.status || 'CANCELLED'
+      }))
+    } else {
+      trashedTrips.value = []
+    }
+  } catch (err) {
+    trashedError.value = err?.response?.data?.message || err?.message || 'Không thể tải danh sách chuyến xe trong thùng rác.'
+    trashedTrips.value = []
+  } finally {
+    trashedLoading.value = false
+  }
+}
+
+function switchTab(tab) {
+  activeTab.value = tab
+  selectedTripIds.value = []
+  if (tab === 'TRASH') {
+    fetchTrashedTrips()
+  } else {
+    fetchTrips()
+  }
+}
+
+function refreshCurrentTab() {
+  if (activeTab.value === 'TRASH') {
+    fetchTrashedTrips()
+  } else {
+    fetchTrips()
+  }
+}
+
+function getTripNumericId(t) {
+  return Number(t.rawId ?? t.id)
+}
+
+const currentVisibleTrips = computed(() => {
+  return activeTab.value === 'TRASH' ? trashedTrips.value : paginatedTrips.value
+})
+
+const isAllCurrentSelected = computed(() => {
+  const list = currentVisibleTrips.value
+  if (list.length === 0) return false
+  return list.every(t => selectedTripIds.value.includes(getTripNumericId(t)))
+})
+
+function toggleSelectAllCurrent(checked) {
+  const list = currentVisibleTrips.value
+  if (checked) {
+    const ids = new Set(selectedTripIds.value)
+    list.forEach(t => ids.add(getTripNumericId(t)))
+    selectedTripIds.value = Array.from(ids)
+  } else {
+    const visibleSet = new Set(list.map(t => getTripNumericId(t)))
+    selectedTripIds.value = selectedTripIds.value.filter(id => !visibleSet.has(id))
+  }
+}
+
+function toggleTripSelection(trip, checked) {
+  const numId = getTripNumericId(trip)
+  if (checked) {
+    if (!selectedTripIds.value.includes(numId)) {
+      selectedTripIds.value = [...selectedTripIds.value, numId]
+    }
+  } else {
+    selectedTripIds.value = selectedTripIds.value.filter(id => id !== numId)
+  }
+}
+
+function showBulkResult(title, res) {
+  const data = res?.data?.data !== undefined ? res.data.data : res?.data
+  if (data && typeof data.totalRequested === 'number') {
+    bulkResultTitle.value = title
+    bulkResultData.value = data
+    bulkResultOpen.value = true
+  } else {
+    toast.success(`${title} thành công`)
+  }
+}
+
+function openBulkCreateModal() {
+  const today = new Date()
+  const d1 = new Date(today.getTime() + 86400000).toISOString().slice(0, 10)
+  const d2 = new Date(today.getTime() + 2 * 86400000).toISOString().slice(0, 10)
+  bulkTripForm.value = {
+    tripCodePrefix: 'VB-BATCH',
+    departureStationId: stations.value[0]?.rawId ? String(stations.value[0].rawId) : '',
+    arrivalStationId: stations.value[1]?.rawId ? String(stations.value[1].rawId) : '',
+    datesInput: `${d1}, ${d2}`,
+    departureClock: '08:00',
+    durationHours: 8,
+    transportType: 'BUS',
+    basePrice: 400000,
+    totalRows: 9,
+    seatsPerRow: 4,
+    vipRows: 2
+  }
+  isBulkCreateOpen.value = true
+}
+
+function computeArrivalIso(dateStr, clockStr, durationHours) {
+  const base = new Date(`${dateStr}T${clockStr}:00`)
+  if (isNaN(base.getTime())) return ''
+  const arr = new Date(base.getTime() + Number(durationHours || 1) * 3600000)
+  const pad = (n) => String(n).padStart(2, '0')
+  return `${arr.getFullYear()}-${pad(arr.getMonth() + 1)}-${pad(arr.getDate())}T${pad(arr.getHours())}:${pad(arr.getMinutes())}:00`
+}
+
+async function handleBulkCreateTrips() {
+  if (!hasPermission('TRIP_MANAGE_CRUD')) return
+  const prefix = bulkTripForm.value.tripCodePrefix.trim().toUpperCase()
+  if (!prefix || prefix.length < 2) {
+    toast.error('Vui lòng nhập tiền tố mã chuyến hợp lệ.')
+    return
+  }
+  if (!bulkTripForm.value.departureStationId || !bulkTripForm.value.arrivalStationId) {
+    toast.error('Vui lòng chọn bến đi và bến đến.')
+    return
+  }
+  if (Number(bulkTripForm.value.departureStationId) === Number(bulkTripForm.value.arrivalStationId)) {
+    toast.error('Bến đi và bến đến không được trùng nhau.')
+    return
+  }
+
+  const dates = bulkTripForm.value.datesInput
+    .split(/[\s,;]+/)
+    .map(d => d.trim())
+    .filter(d => /^\d{4}-\d{2}-\d{2}$/.test(d))
+
+  if (dates.length === 0) {
+    toast.error('Vui lòng nhập ít nhất 1 ngày hợp lệ (định dạng YYYY-MM-DD).')
+    return
+  }
+
+  const durationHours = Number(bulkTripForm.value.durationHours)
+  if (!Number.isFinite(durationHours) || durationHours <= 0) {
+    toast.error('Thời lượng chuyến (giờ) phải lớn hơn 0.')
+    return
+  }
+  const basePrice = Number(bulkTripForm.value.basePrice)
+  if (!Number.isFinite(basePrice) || basePrice <= 0) {
+    toast.error('Giá vé cơ sở phải lớn hơn 0.')
+    return
+  }
+  const totalRows = Number(bulkTripForm.value.totalRows)
+  if (!Number.isInteger(totalRows) || totalRows < 1 || totalRows > 60) {
+    toast.error('Số hàng ghế phải từ 1 đến 60.')
+    return
+  }
+  const seatsPerRow = Number(bulkTripForm.value.seatsPerRow)
+  if (!Number.isInteger(seatsPerRow) || seatsPerRow < 1 || seatsPerRow > 10) {
+    toast.error('Số ghế mỗi hàng phải từ 1 đến 10.')
+    return
+  }
+  const vipRows = Number(bulkTripForm.value.vipRows)
+  if (!Number.isInteger(vipRows) || vipRows < 0 || vipRows > totalRows) {
+    toast.error('Số hàng VIP phải từ 0 đến tổng số hàng ghế.')
+    return
+  }
+
+  const clock = bulkTripForm.value.departureClock || '08:00'
+  const items = dates.map((dateStr, idx) => {
+    const compactDate = dateStr.replace(/-/g, '').slice(2)
+    const suffix = `-${compactDate}-${idx + 1}`
+    const safePrefix = prefix.slice(0, Math.max(1, 20 - suffix.length))
+    return {
+      tripCode: `${safePrefix}${suffix}`,
+      departureStationId: Number(bulkTripForm.value.departureStationId),
+      arrivalStationId: Number(bulkTripForm.value.arrivalStationId),
+      departureTime: `${dateStr}T${clock}:00`,
+      arrivalTime: computeArrivalIso(dateStr, clock, durationHours),
+      transportType: bulkTripForm.value.transportType,
+      basePrice,
+      totalRows,
+      seatsPerRow,
+      vipRows
+    }
+  })
+
+  isSubmittingBulkCreate.value = true
+  try {
+    const res = await adminApi.bulkCreateTrips(items)
+    isBulkCreateOpen.value = false
+    showBulkResult('Kết quả tạo lịch chuyến hàng loạt', res)
+    await fetchTrips()
+  } catch (err) {
+    toast.error(err?.response?.data?.message || err?.message || 'Lỗi khi tạo hàng loạt chuyến xe.')
+  } finally {
+    isSubmittingBulkCreate.value = false
+  }
+}
+
+async function handleSoftDeleteSingleTrip(trip) {
+  if (!hasPermission('TRIP_MANAGE_CRUD')) return
+  isBulkMutating.value = true
+  try {
+    const numId = getTripNumericId(trip)
+    await adminApi.deleteTrip(numId)
+    selectedTripIds.value = selectedTripIds.value.filter(id => id !== numId)
+    toast.success(`Đã chuyển chuyến xe ${trip.tripCode} vào thùng rác`)
+    await fetchTrips()
+  } catch (err) {
+    toast.error(err?.response?.data?.message || err?.message || 'Không thể xóa chuyến xe.')
+  } finally {
+    isBulkMutating.value = false
+  }
+}
+
+async function executeBulkSoftDeleteTrips() {
+  if (!hasPermission('TRIP_MANAGE_CRUD') || selectedTripIds.value.length === 0) return
+  isBulkMutating.value = true
+  try {
+    const res = await adminApi.bulkSoftDeleteTrips(selectedTripIds.value)
+    isBulkSoftDeleteOpen.value = false
+    selectedTripIds.value = []
+    showBulkResult('Kết quả chuyển chuyến xe vào thùng rác', res)
+    await fetchTrips()
+  } catch (err) {
+    toast.error(err?.response?.data?.message || err?.message || 'Lỗi khi xóa hàng loạt chuyến xe.')
+  } finally {
+    isBulkMutating.value = false
+  }
+}
+
+async function handleRestoreTrip(trip) {
+  if (!hasPermission('TRIP_MANAGE_CRUD')) return
+  isBulkMutating.value = true
+  try {
+    const numId = getTripNumericId(trip)
+    await adminApi.restoreTrip(numId)
+    selectedTripIds.value = selectedTripIds.value.filter(id => id !== numId)
+    toast.success(`Đã khôi phục chuyến xe ${trip.tripCode}`)
+    await fetchTrashedTrips()
+  } catch (err) {
+    toast.error(err?.response?.data?.message || err?.message || 'Không thể khôi phục chuyến xe.')
+  } finally {
+    isBulkMutating.value = false
+  }
+}
+
+async function handleBulkRestoreTrips() {
+  if (!hasPermission('TRIP_MANAGE_CRUD') || selectedTripIds.value.length === 0) return
+  isBulkMutating.value = true
+  try {
+    const res = await adminApi.bulkRestoreTrips(selectedTripIds.value)
+    selectedTripIds.value = []
+    showBulkResult('Kết quả khôi phục chuyến xe', res)
+    await fetchTrashedTrips()
+  } catch (err) {
+    toast.error(err?.response?.data?.message || err?.message || 'Lỗi khi khôi phục hàng loạt chuyến xe.')
+  } finally {
+    isBulkMutating.value = false
+  }
+}
+
+async function executeHardDeleteTrip() {
+  if (!isSuperAdmin.value || !hardDeleteTarget.value) return
+  isBulkMutating.value = true
+  try {
+    const numId = getTripNumericId(hardDeleteTarget.value)
+    await adminApi.hardDeleteTrip(numId)
+    selectedTripIds.value = selectedTripIds.value.filter(id => id !== numId)
+    toast.success(`Đã xóa vĩnh viễn chuyến xe ${hardDeleteTarget.value.tripCode}`)
+    hardDeleteTarget.value = null
+    await fetchTrashedTrips()
+  } catch (err) {
+    toast.error(err?.response?.data?.message || err?.message || 'Không thể xóa vĩnh viễn chuyến xe.')
+  } finally {
+    isBulkMutating.value = false
+  }
+}
+
+async function executeBulkHardDeleteTrips() {
+  if (!isSuperAdmin.value || selectedTripIds.value.length === 0) return
+  isBulkMutating.value = true
+  try {
+    const res = await adminApi.bulkHardDeleteTrips(selectedTripIds.value)
+    isBulkHardDeleteOpen.value = false
+    selectedTripIds.value = []
+    showBulkResult('Kết quả xóa vĩnh viễn chuyến xe', res)
+    await fetchTrashedTrips()
+  } catch (err) {
+    toast.error(err?.response?.data?.message || err?.message || 'Lỗi khi xóa vĩnh viễn hàng loạt chuyến xe.')
+  } finally {
+    isBulkMutating.value = false
+  }
+}
+
 onMounted(() => {
   fetchStations()
   fetchTrips()
@@ -308,20 +658,244 @@ defineExpose({
         </p>
       </div>
 
+      <div class="flex flex-wrap items-center gap-2 self-start sm:self-auto">
+        <div class="inline-flex rounded-lg border border-border bg-muted/30 p-0.5">
+          <Button
+            size="sm"
+            :variant="activeTab === 'ACTIVE' ? 'default' : 'ghost'"
+            class="h-7 px-3 text-xs font-semibold"
+            data-testid="tab-active"
+            @click="switchTab('ACTIVE')"
+          >
+            Đang hoạt động
+          </Button>
+          <Button
+            size="sm"
+            :variant="activeTab === 'TRASH' ? 'default' : 'ghost'"
+            class="h-7 px-3 text-xs font-semibold gap-1"
+            data-testid="tab-trash"
+            @click="switchTab('TRASH')"
+          >
+            <Trash2 class="w-3.5 h-3.5" />
+            <span>Thùng rác</span>
+          </Button>
+        </div>
+
+        <Button
+          v-if="activeTab === 'ACTIVE' && hasPermission('TRIP_MANAGE_CRUD')"
+          variant="outline"
+          size="sm"
+          class="h-8 px-3 text-xs font-semibold gap-1 shadow-xs"
+          data-testid="btn-bulk-create-trips"
+          @click="openBulkCreateModal"
+        >
+          <CalendarPlus class="w-3.5 h-3.5" />
+          <span>Tạo lịch hàng loạt</span>
+        </Button>
+
+        <Button
+          variant="outline"
+          size="sm"
+          class="h-8 px-3 text-xs font-semibold gap-1 shadow-xs"
+          :disabled="tripsLoading || trashedLoading"
+          @click="refreshCurrentTab"
+        >
+          <RefreshCw class="w-3.5 h-3.5" :class="{ 'animate-spin': tripsLoading || trashedLoading }" />
+          <span>Làm Mới</span>
+        </Button>
+      </div>
+    </div>
+
+    <!-- Embedded Toolbar -->
+    <div v-if="props.embedded" class="flex flex-wrap items-center justify-between gap-2">
+      <div class="inline-flex rounded-lg border border-border bg-muted/30 p-0.5">
+        <Button
+          size="sm"
+          :variant="activeTab === 'ACTIVE' ? 'default' : 'ghost'"
+          class="h-7 px-3 text-xs font-semibold"
+          data-testid="tab-active"
+          @click="switchTab('ACTIVE')"
+        >
+          Đang hoạt động
+        </Button>
+        <Button
+          size="sm"
+          :variant="activeTab === 'TRASH' ? 'default' : 'ghost'"
+          class="h-7 px-3 text-xs font-semibold gap-1"
+          data-testid="tab-trash"
+          @click="switchTab('TRASH')"
+        >
+          <Trash2 class="w-3.5 h-3.5" />
+          <span>Thùng rác</span>
+        </Button>
+      </div>
+
       <Button
+        v-if="activeTab === 'ACTIVE' && hasPermission('TRIP_MANAGE_CRUD')"
         variant="outline"
         size="sm"
-        class="h-8 px-3 text-xs font-semibold gap-1 shadow-xs self-start sm:self-auto"
-        :disabled="tripsLoading"
-        @click="fetchTrips"
+        class="h-8 px-3 text-xs font-semibold gap-1 shadow-xs"
+        data-testid="btn-bulk-create-trips"
+        @click="openBulkCreateModal"
       >
-        <RefreshCw class="w-3.5 h-3.5" :class="{ 'animate-spin': tripsLoading }" />
-        <span>Làm Mới</span>
+        <CalendarPlus class="w-3.5 h-3.5" />
+        <span>Tạo lịch hàng loạt</span>
       </Button>
     </div>
 
+    <!-- Bulk Action Bar -->
+    <BulkActionBar
+      :selected-count="selectedTripIds.length"
+      item-label="chuyến xe"
+      @clear="selectedTripIds = []"
+    >
+      <template v-if="activeTab === 'ACTIVE'">
+        <Button
+          v-if="hasPermission('TRIP_MANAGE_CRUD')"
+          size="sm"
+          variant="destructive"
+          class="h-7 px-2.5 text-xs font-semibold gap-1"
+          data-testid="btn-bulk-soft-delete-trips"
+          :disabled="isBulkMutating"
+          @click="isBulkSoftDeleteOpen = true"
+        >
+          <Trash2 class="w-3.5 h-3.5" />
+          <span>Chuyển vào thùng rác</span>
+        </Button>
+      </template>
+      <template v-else>
+        <Button
+          v-if="hasPermission('TRIP_MANAGE_CRUD')"
+          size="sm"
+          variant="outline"
+          class="h-7 px-2.5 text-xs font-semibold gap-1"
+          data-testid="btn-bulk-restore-trips"
+          :disabled="isBulkMutating"
+          @click="handleBulkRestoreTrips"
+        >
+          <RotateCcw class="w-3.5 h-3.5" />
+          <span>Khôi phục</span>
+        </Button>
+        <Button
+          v-if="isSuperAdmin"
+          size="sm"
+          variant="destructive"
+          class="h-7 px-2.5 text-xs font-semibold gap-1"
+          data-testid="btn-bulk-hard-delete-trips"
+          :disabled="isBulkMutating"
+          @click="isBulkHardDeleteOpen = true"
+        >
+          <Trash2 class="w-3.5 h-3.5" />
+          <span>Xóa vĩnh viễn</span>
+        </Button>
+      </template>
+    </BulkActionBar>
+
+    <!-- Trash Tab Content -->
+    <Card v-if="activeTab === 'TRASH'" class="border-border shadow-sm overflow-hidden">
+      <CardHeader class="p-4 border-b border-border flex flex-row items-center justify-between gap-2">
+        <div>
+          <CardTitle class="text-sm font-bold text-foreground flex items-center gap-2">
+            <Trash2 class="w-4 h-4 text-destructive" />
+            <span>Thùng Rác Chuyến Xe ({{ trashedTrips.length }})</span>
+          </CardTitle>
+          <p class="text-xs text-muted-foreground mt-0.5">
+            Khôi phục chuyến xe đã xóa mềm hoặc xóa vĩnh viễn (chỉ Super Admin).
+          </p>
+        </div>
+        <Button variant="ghost" size="sm" :disabled="trashedLoading" @click="fetchTrashedTrips" class="h-8 text-xs">
+          <RefreshCw class="w-3.5 h-3.5 mr-1" :class="{ 'animate-spin': trashedLoading }" /> Làm mới
+        </Button>
+      </CardHeader>
+
+      <div v-if="trashedLoading" class="p-8 text-center text-xs text-muted-foreground">
+        <Loader2 class="w-6 h-6 animate-spin mx-auto mb-2 text-primary" />
+        Đang tải danh sách chuyến xe trong thùng rác...
+      </div>
+
+      <div v-else-if="trashedError" class="p-6 text-center text-xs text-destructive space-y-2">
+        <AlertCircle class="w-6 h-6 mx-auto" />
+        <p>{{ trashedError }}</p>
+        <Button variant="outline" size="sm" @click="fetchTrashedTrips" class="text-xs">Thử lại</Button>
+      </div>
+
+      <div v-else-if="trashedTrips.length === 0" class="p-6">
+        <EmptyState title="Thùng rác trống" description="Không có chuyến xe nào đã bị xóa mềm." />
+      </div>
+
+      <div v-else class="overflow-x-auto">
+        <Table>
+          <TableHeader>
+            <TableRow class="bg-muted/40 hover:bg-muted/40">
+              <TableHead class="w-10 py-2.5">
+                <Checkbox
+                  :checked="isAllCurrentSelected"
+                  data-testid="select-all-trash-trips"
+                  @update:checked="toggleSelectAllCurrent"
+                />
+              </TableHead>
+              <TableHead class="text-xs font-semibold py-2.5">Mã Tuyến</TableHead>
+              <TableHead class="text-xs font-semibold py-2.5">Lộ Trình</TableHead>
+              <TableHead class="text-xs font-semibold py-2.5">Giờ Khởi Hành</TableHead>
+              <TableHead class="text-xs font-semibold py-2.5 text-right">Giá Cơ Bản</TableHead>
+              <TableHead class="text-xs font-semibold py-2.5 text-right">Thao Tác</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            <TableRow v-for="t in trashedTrips" :key="t.id" class="hover:bg-muted/30">
+              <TableCell class="py-2.5">
+                <Checkbox
+                  :checked="selectedTripIds.includes(getTripNumericId(t))"
+                  :data-testid="`select-trash-trip-${getTripNumericId(t)}`"
+                  @update:checked="(val) => toggleTripSelection(t, val)"
+                />
+              </TableCell>
+              <TableCell class="font-bold text-primary tabular-nums text-xs">
+                {{ t.tripCode }}
+              </TableCell>
+              <TableCell class="font-semibold text-foreground text-xs">
+                {{ t.route }}
+              </TableCell>
+              <TableCell class="text-muted-foreground text-xs tabular-nums">
+                {{ t.departureTime }}
+              </TableCell>
+              <TableCell class="text-right font-bold text-foreground text-xs tabular-nums">
+                {{ Number(t.basePrice).toLocaleString('vi-VN') }} đ
+              </TableCell>
+              <TableCell class="text-right space-x-1 whitespace-nowrap text-xs">
+                <Button
+                  v-if="hasPermission('TRIP_MANAGE_CRUD')"
+                  variant="outline"
+                  size="sm"
+                  class="h-7 px-2 text-xs gap-1"
+                  :disabled="isBulkMutating"
+                  :data-testid="`btn-restore-trip-${getTripNumericId(t)}`"
+                  @click="handleRestoreTrip(t)"
+                >
+                  <RotateCcw class="w-3 h-3" />
+                  <span>Khôi phục</span>
+                </Button>
+                <Button
+                  v-if="isSuperAdmin"
+                  variant="destructive"
+                  size="sm"
+                  class="h-7 px-2 text-xs gap-1"
+                  :disabled="isBulkMutating"
+                  :data-testid="`btn-hard-delete-trip-${getTripNumericId(t)}`"
+                  @click="hardDeleteTarget = t"
+                >
+                  <Trash2 class="w-3 h-3" />
+                  <span>Xóa vĩnh viễn</span>
+                </Button>
+              </TableCell>
+            </TableRow>
+          </TableBody>
+        </Table>
+      </div>
+    </Card>
+
     <!-- Trips Content -->
-    <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+    <div v-else class="grid grid-cols-1 lg:grid-cols-3 gap-6">
       <!-- Form Create Trip -->
       <Card class="border-border shadow-sm h-fit">
         <CardHeader class="pb-3 border-b border-border">
@@ -610,6 +1184,13 @@ defineExpose({
             <Table>
               <TableHeader>
                 <TableRow class="bg-muted/40 hover:bg-muted/40">
+                  <TableHead class="w-10 py-2.5">
+                    <Checkbox
+                      :checked="isAllCurrentSelected"
+                      data-testid="select-all-trips"
+                      @update:checked="toggleSelectAllCurrent"
+                    />
+                  </TableHead>
                   <TableHead class="text-xs font-semibold py-2.5">Mã Tuyến</TableHead>
                   <TableHead class="text-xs font-semibold py-2.5">Lộ Trình</TableHead>
                   <TableHead class="text-xs font-semibold py-2.5">Giờ Khởi Hành</TableHead>
@@ -620,6 +1201,13 @@ defineExpose({
               </TableHeader>
               <TableBody>
                 <TableRow v-for="t in paginatedTrips" :key="t.id" class="hover:bg-muted/30">
+                  <TableCell class="py-2.5">
+                    <Checkbox
+                      :checked="selectedTripIds.includes(getTripNumericId(t))"
+                      :data-testid="`select-trip-${getTripNumericId(t)}`"
+                      @update:checked="(val) => toggleTripSelection(t, val)"
+                    />
+                  </TableCell>
                   <TableCell class="font-bold text-primary tabular-nums text-xs">
                     {{ t.tripCode }}
                   </TableCell>
@@ -648,6 +1236,17 @@ defineExpose({
                     <Badge v-else-if="t.status === 'CANCELLED'" variant="outline" class="text-[11px] text-muted-foreground">
                       Đã Hủy
                     </Badge>
+                    <Button
+                      v-if="hasPermission('TRIP_MANAGE_CRUD')"
+                      variant="ghost"
+                      size="sm"
+                      :disabled="isBulkMutating"
+                      :data-testid="`btn-delete-trip-${getTripNumericId(t)}`"
+                      @click="handleSoftDeleteSingleTrip(t)"
+                      class="h-7 px-2 text-xs text-destructive hover:bg-destructive/10"
+                    >
+                      <Trash2 class="w-3 h-3" />
+                    </Button>
                   </TableCell>
                 </TableRow>
               </TableBody>
@@ -749,5 +1348,222 @@ defineExpose({
         </AlertDialogFooter>
       </AlertDialogContent>
     </AlertDialog>
+
+    <!-- Bulk Create Trips Dialog -->
+    <Dialog v-model:open="isBulkCreateOpen">
+      <DialogContent class="sm:max-w-lg">
+        <DialogHeader>
+          <DialogTitle class="text-base font-bold flex items-center gap-2">
+            <CalendarPlus class="w-5 h-5 text-primary" />
+            <span>Tạo Lịch Chuyến Xe Hàng Loạt</span>
+          </DialogTitle>
+          <DialogDescription class="text-xs">
+            Sinh tự động nhiều chuyến xe theo danh sách ngày khởi hành với cùng tuyến và cấu hình ghế.
+          </DialogDescription>
+        </DialogHeader>
+
+        <div class="space-y-3 py-2 text-xs">
+          <div class="space-y-1">
+            <label class="block font-semibold text-foreground">Tiền tố mã chuyến *</label>
+            <Input
+              v-model="bulkTripForm.tripCodePrefix"
+              placeholder="VD: VB-HN-DN"
+              class="h-8 text-xs uppercase tabular-nums"
+              data-testid="input-bulk-trip-prefix"
+            />
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+            <div class="space-y-1">
+              <label class="block font-semibold text-foreground">Bến Đi *</label>
+              <Select v-model="bulkTripForm.departureStationId">
+                <SelectTrigger class="h-8 text-xs">
+                  <SelectValue placeholder="-- Chọn bến đi --" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem v-for="s in stations" :key="s.rawId || s.id" :value="String(s.rawId || s.id)">
+                    {{ s.name }}
+                  </SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+
+            <div class="space-y-1">
+              <label class="block font-semibold text-foreground">Bến Đến *</label>
+              <Select v-model="bulkTripForm.arrivalStationId">
+                <SelectTrigger class="h-8 text-xs">
+                  <SelectValue placeholder="-- Chọn bến đến --" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem v-for="s in stations" :key="s.rawId || s.id" :value="String(s.rawId || s.id)">
+                    {{ s.name }}
+                  </SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+          </div>
+
+          <div class="space-y-1">
+            <label class="block font-semibold text-foreground">
+              Các ngày khởi hành (YYYY-MM-DD, cách nhau dấu phẩy) *
+            </label>
+            <Input
+              v-model="bulkTripForm.datesInput"
+              placeholder="2026-12-25, 2026-12-26, 2026-12-27"
+              class="h-8 text-xs font-mono"
+              data-testid="input-bulk-trip-dates"
+            />
+          </div>
+
+          <div class="grid grid-cols-3 gap-2">
+            <div class="space-y-1">
+              <label class="block font-semibold text-foreground">Giờ xuất bến</label>
+              <Input v-model="bulkTripForm.departureClock" type="time" class="h-8 text-xs tabular-nums" />
+            </div>
+            <div class="space-y-1">
+              <label class="block font-semibold text-foreground">Thời lượng (giờ)</label>
+              <Input v-model.number="bulkTripForm.durationHours" type="number" min="1" max="48" class="h-8 text-xs tabular-nums" />
+            </div>
+            <div class="space-y-1">
+              <label class="block font-semibold text-foreground">Giá vé (đ)</label>
+              <Input v-model.number="bulkTripForm.basePrice" type="number" min="10000" step="10000" class="h-8 text-xs tabular-nums" />
+            </div>
+          </div>
+
+          <div class="grid grid-cols-4 gap-2">
+            <div class="space-y-1">
+              <label class="block font-semibold text-foreground">Loại xe</label>
+              <Select v-model="bulkTripForm.transportType">
+                <SelectTrigger class="h-8 text-xs">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="BUS">BUS</SelectItem>
+                  <SelectItem value="TRAIN">TRAIN</SelectItem>
+                  <SelectItem value="FLIGHT">FLIGHT</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+            <div class="space-y-1">
+              <label class="block font-semibold text-foreground">Số hàng</label>
+              <Input v-model.number="bulkTripForm.totalRows" type="number" min="1" max="60" class="h-8 text-xs tabular-nums" />
+            </div>
+            <div class="space-y-1">
+              <label class="block font-semibold text-foreground">Ghế/hàng</label>
+              <Input v-model.number="bulkTripForm.seatsPerRow" type="number" min="1" max="10" class="h-8 text-xs tabular-nums" />
+            </div>
+            <div class="space-y-1">
+              <label class="block font-semibold text-foreground">Hàng VIP</label>
+              <Input v-model.number="bulkTripForm.vipRows" type="number" min="0" :max="bulkTripForm.totalRows" class="h-8 text-xs tabular-nums" />
+            </div>
+          </div>
+        </div>
+
+        <DialogFooter>
+          <Button variant="outline" size="sm" class="text-xs" :disabled="isSubmittingBulkCreate" @click="isBulkCreateOpen = false">
+            Hủy
+          </Button>
+          <Button
+            size="sm"
+            class="text-xs font-semibold"
+            :disabled="isSubmittingBulkCreate"
+            data-testid="btn-submit-bulk-trips"
+            @click="handleBulkCreateTrips"
+          >
+            <Loader2 v-if="isSubmittingBulkCreate" class="w-3.5 h-3.5 mr-1.5 animate-spin" />
+            <span>Tạo Hàng Loạt</span>
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+
+    <!-- Bulk Soft Delete AlertDialog -->
+    <AlertDialog :open="isBulkSoftDeleteOpen" @update:open="(val) => { if (!val) isBulkSoftDeleteOpen = false }">
+      <AlertDialogContent>
+        <AlertDialogHeader>
+          <AlertDialogTitle class="flex items-center gap-2 text-destructive">
+            <AlertTriangle class="w-5 h-5" />
+            Chuyển {{ selectedTripIds.length }} Chuyến Xe Vào Thùng Rác?
+          </AlertDialogTitle>
+          <AlertDialogDescription class="text-xs">
+            Các chuyến xe được chọn sẽ bị xóa mềm và có thể khôi phục lại từ tab Thùng rác.
+          </AlertDialogDescription>
+        </AlertDialogHeader>
+        <AlertDialogFooter>
+          <AlertDialogCancel :disabled="isBulkMutating">Hủy</AlertDialogCancel>
+          <AlertDialogAction
+            :disabled="isBulkMutating"
+            class="bg-destructive text-destructive-foreground hover:bg-destructive/90 text-xs"
+            @click="executeBulkSoftDeleteTrips"
+          >
+            <Loader2 v-if="isBulkMutating" class="w-3.5 h-3.5 mr-1.5 animate-spin" />
+            Xác Nhận
+          </AlertDialogAction>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
+
+    <!-- Single Hard Delete AlertDialog (Super Admin Only) -->
+    <AlertDialog :open="!!hardDeleteTarget" @update:open="(val) => { if (!val) hardDeleteTarget = null }">
+      <AlertDialogContent>
+        <AlertDialogHeader>
+          <AlertDialogTitle class="flex items-center gap-2 text-destructive">
+            <AlertTriangle class="w-5 h-5" />
+            Xóa Vĩnh Viễn Chuyến Xe
+          </AlertDialogTitle>
+          <AlertDialogDescription class="text-xs space-y-1">
+            <p>Bạn có chắc chắn muốn xóa vĩnh viễn chuyến xe <strong>{{ hardDeleteTarget?.tripCode }}</strong>?</p>
+            <p class="text-destructive font-medium">Hành động này không thể hoàn tác!</p>
+          </AlertDialogDescription>
+        </AlertDialogHeader>
+        <AlertDialogFooter>
+          <AlertDialogCancel :disabled="isBulkMutating">Hủy</AlertDialogCancel>
+          <AlertDialogAction
+            :disabled="isBulkMutating"
+            class="bg-destructive text-destructive-foreground hover:bg-destructive/90 text-xs"
+            data-testid="confirm-hard-delete-trip"
+            @click="executeHardDeleteTrip"
+          >
+            <Loader2 v-if="isBulkMutating" class="w-3.5 h-3.5 mr-1.5 animate-spin" />
+            Xóa Vĩnh Viễn
+          </AlertDialogAction>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
+
+    <!-- Bulk Hard Delete AlertDialog (Super Admin Only) -->
+    <AlertDialog :open="isBulkHardDeleteOpen" @update:open="(val) => { if (!val) isBulkHardDeleteOpen = false }">
+      <AlertDialogContent>
+        <AlertDialogHeader>
+          <AlertDialogTitle class="flex items-center gap-2 text-destructive">
+            <AlertTriangle class="w-5 h-5" />
+            Xóa Vĩnh Viễn {{ selectedTripIds.length }} Chuyến Xe?
+          </AlertDialogTitle>
+          <AlertDialogDescription class="text-xs space-y-1">
+            <p>Dữ liệu của các chuyến xe được chọn sẽ bị xóa hoàn toàn khỏi cơ sở dữ liệu.</p>
+            <p class="text-destructive font-medium">Hành động này không thể hoàn tác!</p>
+          </AlertDialogDescription>
+        </AlertDialogHeader>
+        <AlertDialogFooter>
+          <AlertDialogCancel :disabled="isBulkMutating">Hủy</AlertDialogCancel>
+          <AlertDialogAction
+            :disabled="isBulkMutating"
+            class="bg-destructive text-destructive-foreground hover:bg-destructive/90 text-xs"
+            data-testid="confirm-bulk-hard-delete-trips"
+            @click="executeBulkHardDeleteTrips"
+          >
+            <Loader2 v-if="isBulkMutating" class="w-3.5 h-3.5 mr-1.5 animate-spin" />
+            Xóa Vĩnh Viễn
+          </AlertDialogAction>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
+
+    <!-- Bulk Result Dialog -->
+    <BulkResultDialog
+      v-model:open="bulkResultOpen"
+      :title="bulkResultTitle"
+      :result="bulkResultData"
+    />
   </div>
 </template>

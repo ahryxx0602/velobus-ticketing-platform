@@ -22,7 +22,7 @@ public class BannerRepositoryImpl implements BannerRepository {
 
     @Override
     public Optional<Banner> findById(Long id) {
-        return repository.findById(id).map(PartnerEntityMapper::toDomain);
+        return repository.findByIdAndDeletedAtIsNull(id).map(PartnerEntityMapper::toDomain);
     }
 
     @Override
@@ -48,7 +48,7 @@ public class BannerRepositoryImpl implements BannerRepository {
 
     @Override
     public List<Banner> findAll() {
-        return repository.findAll().stream()
+        return repository.findAllByDeletedAtIsNull().stream()
                 .map(PartnerEntityMapper::toDomain)
                 .collect(Collectors.toList());
     }

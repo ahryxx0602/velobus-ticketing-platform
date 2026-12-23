@@ -16,7 +16,7 @@ public class StationJpaEntity {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
-    @Column(nullable = false, unique = true, length = 10)
+    @Column(nullable = false, length = 10)
     private String code;
 
     @Column(nullable = false, length = 100)
@@ -30,6 +30,12 @@ public class StationJpaEntity {
 
     @Column(precision = 10, scale = 7)
     private BigDecimal longitude;
+
+    @Column(name = "deleted_at")
+    private LocalDateTime deletedAt;
+
+    @Column(name = "deleted_by")
+    private Long deletedBy;
 
     @Column(name = "created_at", updatable = false)
     private LocalDateTime createdAt;

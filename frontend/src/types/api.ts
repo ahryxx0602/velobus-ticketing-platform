@@ -27,3 +27,16 @@ export interface ApiErrorPayload {
   timestamp?: string
   fieldErrors?: Record<string, string>
 }
+
+export interface BulkFailedItem {
+  id: number
+  reason: string
+}
+
+export interface BulkActionResult {
+  totalRequested: number
+  successCount: number
+  failureCount: number
+  succeededIds: number[]
+  failedItems: BulkFailedItem[]
+}

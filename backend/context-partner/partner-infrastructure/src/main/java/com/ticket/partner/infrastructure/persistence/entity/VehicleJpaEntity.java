@@ -25,7 +25,7 @@ public class VehicleJpaEntity {
     @Column(name = "operator_id", nullable = false)
     private Long operatorId;
 
-    @Column(name = "plate_number", nullable = false, unique = true, length = 30)
+    @Column(name = "plate_number", nullable = false, length = 30)
     private String plateNumber;
 
     @Column(name = "model_name", length = 100)
@@ -50,6 +50,12 @@ public class VehicleJpaEntity {
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 30)
     private VehicleStatus status;
+
+    @Column(name = "deleted_at")
+    private LocalDateTime deletedAt;
+
+    @Column(name = "deleted_by")
+    private Long deletedBy;
 
     @CreationTimestamp
     @Column(name = "created_at", updatable = false)

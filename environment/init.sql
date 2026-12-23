@@ -6,20 +6,24 @@ USE ticket_booking_db;
 -- 1. Identity Module Tables
 CREATE TABLE IF NOT EXISTS system_roles (
     id BIGINT AUTO_INCREMENT PRIMARY KEY,
-    code VARCHAR(50) NOT NULL UNIQUE,
+    code VARCHAR(50) NOT NULL,
     name VARCHAR(100) NOT NULL,
     description VARCHAR(255) NULL,
     category VARCHAR(20) NOT NULL DEFAULT 'SYSTEM', -- CUSTOMER, OPERATOR, SYSTEM
     permissions_text TEXT NOT NULL,
     system_default BOOLEAN NOT NULL DEFAULT FALSE,
+    deleted_at TIMESTAMP NULL,
+    deleted_by BIGINT NULL,
+    active_flag TINYINT AS (IF(deleted_at IS NULL, 1, NULL)) VIRTUAL,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    UNIQUE KEY uq_system_roles_code_active (code, active_flag)
 );
 
 CREATE TABLE IF NOT EXISTS users (
     id BIGINT AUTO_INCREMENT PRIMARY KEY,
-    username VARCHAR(50) NOT NULL UNIQUE,
-    email VARCHAR(100) NOT NULL UNIQUE,
+    username VARCHAR(50) NOT NULL,
+    email VARCHAR(100) NOT NULL,
     password_hash VARCHAR(255) NOT NULL,
     full_name VARCHAR(100) NOT NULL,
     phone VARCHAR(20),
@@ -27,24 +31,33 @@ CREATE TABLE IF NOT EXISTS users (
     custom_role_code VARCHAR(50) NULL,
     status VARCHAR(20) NOT NULL DEFAULT 'ACTIVE',
     token_version BIGINT NOT NULL DEFAULT 0,
+    deleted_at TIMESTAMP NULL,
+    deleted_by BIGINT NULL,
+    active_flag TINYINT AS (IF(deleted_at IS NULL, 1, NULL)) VIRTUAL,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    UNIQUE KEY uq_users_username_active (username, active_flag),
+    UNIQUE KEY uq_users_email_active (email, active_flag)
 );
 
 -- 2. Catalog Module Tables
 CREATE TABLE IF NOT EXISTS stations (
     id BIGINT AUTO_INCREMENT PRIMARY KEY,
-    code VARCHAR(10) NOT NULL UNIQUE,
+    code VARCHAR(10) NOT NULL,
     name VARCHAR(100) NOT NULL,
     city VARCHAR(50) NOT NULL,
     latitude DECIMAL(10,7) NULL,
     longitude DECIMAL(10,7) NULL,
-    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+    deleted_at TIMESTAMP NULL,
+    deleted_by BIGINT NULL,
+    active_flag TINYINT AS (IF(deleted_at IS NULL, 1, NULL)) VIRTUAL,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE KEY uq_stations_code_active (code, active_flag)
 );
 
 CREATE TABLE IF NOT EXISTS trips (
     id BIGINT AUTO_INCREMENT PRIMARY KEY,
-    trip_code VARCHAR(20) NOT NULL UNIQUE,
+    trip_code VARCHAR(20) NOT NULL,
     operator_id BIGINT NULL,
     vehicle_id BIGINT NULL,
     departure_station_id BIGINT NOT NULL,
@@ -56,8 +69,12 @@ CREATE TABLE IF NOT EXISTS trips (
     base_price DECIMAL(12,2) NOT NULL,
     status VARCHAR(20) NOT NULL DEFAULT 'SCHEDULED',
     settlement_status VARCHAR(30) NOT NULL DEFAULT 'UNSETTLED',
+    deleted_at TIMESTAMP NULL,
+    deleted_by BIGINT NULL,
+    active_flag TINYINT AS (IF(deleted_at IS NULL, 1, NULL)) VIRTUAL,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    UNIQUE KEY uq_trips_trip_code_active (trip_code, active_flag),
     FOREIGN KEY (departure_station_id) REFERENCES stations(id),
     FOREIGN KEY (arrival_station_id) REFERENCES stations(id),
     INDEX idx_trip_operator (operator_id),
@@ -176,10 +193,10 @@ CREATE TABLE IF NOT EXISTS notifications (
 -- 6. Partner Marketplace & Fleet Management Tables (Phase 6)
 CREATE TABLE IF NOT EXISTS bus_operators (
     id BIGINT AUTO_INCREMENT PRIMARY KEY,
-    user_id BIGINT NOT NULL UNIQUE,
+    user_id BIGINT NOT NULL,
     business_name VARCHAR(150) NOT NULL,
     brand_name VARCHAR(100) NOT NULL,
-    tax_code VARCHAR(30) NOT NULL UNIQUE,
+    tax_code VARCHAR(30) NOT NULL,
     contact_phone VARCHAR(20) NOT NULL,
     contact_email VARCHAR(100) NOT NULL,
     logo_url VARCHAR(500) NULL,
@@ -188,15 +205,20 @@ CREATE TABLE IF NOT EXISTS bus_operators (
     status VARCHAR(30) NOT NULL DEFAULT 'PENDING_APPROVAL',
     rejection_reason VARCHAR(500) NULL,
     version BIGINT NOT NULL DEFAULT 0,
+    deleted_at TIMESTAMP NULL,
+    deleted_by BIGINT NULL,
+    active_flag TINYINT AS (IF(deleted_at IS NULL, 1, NULL)) VIRTUAL,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    UNIQUE KEY uq_bus_operators_user_id_active (user_id, active_flag),
+    UNIQUE KEY uq_bus_operators_tax_code_active (tax_code, active_flag),
     INDEX idx_operator_status (status)
 );
 
 CREATE TABLE IF NOT EXISTS vehicles (
     id BIGINT AUTO_INCREMENT PRIMARY KEY,
     operator_id BIGINT NOT NULL,
-    plate_number VARCHAR(30) NOT NULL UNIQUE,
+    plate_number VARCHAR(30) NOT NULL,
     model_name VARCHAR(100) NULL,
     vehicle_type VARCHAR(30) NOT NULL, -- SEAT, SLEEPER, LIMOUSINE
     total_seats INT NOT NULL,
@@ -204,8 +226,12 @@ CREATE TABLE IF NOT EXISTS vehicles (
     seats_per_row INT NOT NULL DEFAULT 4,
     vip_rows INT NOT NULL DEFAULT 2,
     status VARCHAR(30) NOT NULL DEFAULT 'ACTIVE',
+    deleted_at TIMESTAMP NULL,
+    deleted_by BIGINT NULL,
+    active_flag TINYINT AS (IF(deleted_at IS NULL, 1, NULL)) VIRTUAL,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    UNIQUE KEY uq_vehicles_plate_number_active (plate_number, active_flag),
     INDEX idx_vehicle_operator (operator_id),
     FOREIGN KEY (operator_id) REFERENCES bus_operators(id)
 );
@@ -217,6 +243,8 @@ CREATE TABLE IF NOT EXISTS drivers (
     phone VARCHAR(20) NOT NULL,
     license_number VARCHAR(50) NOT NULL,
     status VARCHAR(30) NOT NULL DEFAULT 'ACTIVE',
+    deleted_at TIMESTAMP NULL,
+    deleted_by BIGINT NULL,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
     INDEX idx_driver_operator (operator_id),
@@ -291,6 +319,8 @@ CREATE TABLE IF NOT EXISTS banners (
     priority INT NOT NULL DEFAULT 0,
     status VARCHAR(30) NOT NULL DEFAULT 'PENDING_APPROVAL',
     rejection_reason VARCHAR(500) NULL,
+    deleted_at TIMESTAMP NULL,
+    deleted_by BIGINT NULL,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
     INDEX idx_banner_display (status, start_date, end_date, priority)

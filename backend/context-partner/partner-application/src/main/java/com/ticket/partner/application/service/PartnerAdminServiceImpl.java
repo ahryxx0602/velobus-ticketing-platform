@@ -2,16 +2,23 @@ package com.ticket.partner.application.service;
 
 import com.ticket.partner.application.dto.*;
 import com.ticket.partner.application.usecase.PartnerAdminService;
+import com.ticket.partner.application.usecase.PartnerSoftDeletePort;
 import com.ticket.partner.domain.model.*;
 import com.ticket.partner.domain.port.*;
+import com.ticket.shared.dto.BulkActionResult;
 import com.ticket.shared.exception.BusinessException;
+import com.ticket.shared.security.SuperAdminGuard;
+import com.ticket.shared.tx.IsolatedTxHelper;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
+import java.util.List;
 import java.util.Map;
 
 @Slf4j
@@ -33,6 +40,12 @@ public class PartnerAdminServiceImpl implements PartnerAdminService {
     private final BannerRepository bannerRepository;
     private final SystemSettingRepository systemSettingRepository;
     private final PartnerIdentityPort partnerIdentityPort;
+
+    @Autowired(required = false)
+    private PartnerSoftDeletePort softDeletePort;
+
+    @Autowired(required = false)
+    private PlatformTransactionManager transactionManager;
 
     @Override
     @Transactional
@@ -147,6 +160,11 @@ public class PartnerAdminServiceImpl implements PartnerAdminService {
     @Transactional
     @com.ticket.shared.annotation.AdminAuditable(action = "OPERATOR_DELETE", resourceType = "OPERATOR", resourceIdSpel = "#operatorId")
     public void deleteOperatorByAdmin(Long operatorId, Long adminId) {
+        if (softDeletePort != null) {
+            softDeletePort.softDeleteOperator(operatorId, adminId);
+            log.info("Admin ID={} soft-deleted operator ID={}", adminId, operatorId);
+            return;
+        }
         BusOperator operator = operatorRepository.findById(operatorId)
                 .orElseThrow(() -> new BusinessException("OPERATOR_NOT_FOUND", "Operator not found: " + operatorId));
         try {
@@ -156,6 +174,114 @@ public class PartnerAdminServiceImpl implements PartnerAdminService {
             throw new BusinessException("OPERATOR_HAS_LINKED_DATA",
                     "Nhà xe '" + operator.getBrandName() + "' đang có đội xe, ví ký quỹ hoặc chuyến xe liên kết. Vui lòng sử dụng chức năng 'Đình chỉ' thay vì xóa cứng.");
         }
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<OperatorResponse> getTrashedOperators() {
+        return softDeletePort != null ? softDeletePort.getTrashedOperators() : List.of();
+    }
+
+    @Override
+    @Transactional
+    @com.ticket.shared.annotation.AdminAuditable(action = "OPERATOR_RESTORE", resourceType = "OPERATOR", resourceIdSpel = "#operatorId")
+    public void restoreOperatorByAdmin(Long operatorId) {
+        if (softDeletePort == null) throw new BusinessException("UNSUPPORTED", "Soft delete port unavailable");
+        softDeletePort.restoreOperator(operatorId);
+    }
+
+    @Override
+    @Transactional
+    @com.ticket.shared.annotation.AdminAuditable(action = "OPERATOR_HARD_DELETE", resourceType = "OPERATOR", resourceIdSpel = "#operatorId")
+    public void hardDeleteOperatorByAdmin(Long operatorId) {
+        SuperAdminGuard.requireSuperAdmin();
+        if (softDeletePort == null) throw new BusinessException("UNSUPPORTED", "Soft delete port unavailable");
+        softDeletePort.hardDeleteOperator(operatorId);
+    }
+
+    @Override
+    @com.ticket.shared.annotation.AdminAuditable(action = "OPERATOR_BULK_APPROVE", resourceType = "OPERATOR")
+    public BulkActionResult bulkApproveOperators(List<Long> ids, Long adminId) {
+        List<Long> uniqueIds = IsolatedTxHelper.uniqueIds(ids);
+        BulkActionResult result = new BulkActionResult(uniqueIds.size());
+        for (Long id : uniqueIds) {
+            try { IsolatedTxHelper.runInNewTransaction(transactionManager, () -> approveOperator(id, adminId)); result.addSuccess(id); }
+            catch (Exception ex) { result.addFailure(id, ex.getMessage()); }
+        }
+        return result;
+    }
+
+    @Override
+    @com.ticket.shared.annotation.AdminAuditable(action = "OPERATOR_BULK_REJECT", resourceType = "OPERATOR")
+    public BulkActionResult bulkRejectOperators(List<Long> ids, String reason, Long adminId) {
+        List<Long> uniqueIds = IsolatedTxHelper.uniqueIds(ids);
+        BulkActionResult result = new BulkActionResult(uniqueIds.size());
+        for (Long id : uniqueIds) {
+            try { IsolatedTxHelper.runInNewTransaction(transactionManager, () -> rejectOperator(id, reason, adminId)); result.addSuccess(id); }
+            catch (Exception ex) { result.addFailure(id, ex.getMessage()); }
+        }
+        return result;
+    }
+
+    @Override
+    @com.ticket.shared.annotation.AdminAuditable(action = "OPERATOR_BULK_SUSPEND", resourceType = "OPERATOR")
+    public BulkActionResult bulkSuspendOperators(List<Long> ids, String reason, Long adminId) {
+        List<Long> uniqueIds = IsolatedTxHelper.uniqueIds(ids);
+        BulkActionResult result = new BulkActionResult(uniqueIds.size());
+        for (Long id : uniqueIds) {
+            try { IsolatedTxHelper.runInNewTransaction(transactionManager, () -> suspendOperator(id, reason, adminId)); result.addSuccess(id); }
+            catch (Exception ex) { result.addFailure(id, ex.getMessage()); }
+        }
+        return result;
+    }
+
+    @Override
+    @com.ticket.shared.annotation.AdminAuditable(action = "OPERATOR_BULK_COMMISSION", resourceType = "OPERATOR")
+    public BulkActionResult bulkUpdateOperatorCommission(List<Long> ids, BigDecimal rate) {
+        List<Long> uniqueIds = IsolatedTxHelper.uniqueIds(ids);
+        BulkActionResult result = new BulkActionResult(uniqueIds.size());
+        for (Long id : uniqueIds) {
+            try { IsolatedTxHelper.runInNewTransaction(transactionManager, () -> updateCommissionRate(id, rate)); result.addSuccess(id); }
+            catch (Exception ex) { result.addFailure(id, ex.getMessage()); }
+        }
+        return result;
+    }
+
+    @Override
+    @com.ticket.shared.annotation.AdminAuditable(action = "OPERATOR_BULK_SOFT_DELETE", resourceType = "OPERATOR")
+    public BulkActionResult bulkSoftDeleteOperators(List<Long> ids, Long adminId) {
+        List<Long> uniqueIds = IsolatedTxHelper.uniqueIds(ids);
+        BulkActionResult result = new BulkActionResult(uniqueIds.size());
+        for (Long id : uniqueIds) {
+            try { IsolatedTxHelper.runInNewTransaction(transactionManager, () -> deleteOperatorByAdmin(id, adminId)); result.addSuccess(id); }
+            catch (Exception ex) { result.addFailure(id, ex.getMessage()); }
+        }
+        return result;
+    }
+
+    @Override
+    @com.ticket.shared.annotation.AdminAuditable(action = "OPERATOR_BULK_RESTORE", resourceType = "OPERATOR")
+    public BulkActionResult bulkRestoreOperators(List<Long> ids) {
+        List<Long> uniqueIds = IsolatedTxHelper.uniqueIds(ids);
+        BulkActionResult result = new BulkActionResult(uniqueIds.size());
+        for (Long id : uniqueIds) {
+            try { IsolatedTxHelper.runInNewTransaction(transactionManager, () -> restoreOperatorByAdmin(id)); result.addSuccess(id); }
+            catch (Exception ex) { result.addFailure(id, ex.getMessage()); }
+        }
+        return result;
+    }
+
+    @Override
+    @com.ticket.shared.annotation.AdminAuditable(action = "OPERATOR_BULK_HARD_DELETE", resourceType = "OPERATOR")
+    public BulkActionResult bulkHardDeleteOperators(List<Long> ids) {
+        SuperAdminGuard.requireSuperAdmin();
+        List<Long> uniqueIds = IsolatedTxHelper.uniqueIds(ids);
+        BulkActionResult result = new BulkActionResult(uniqueIds.size());
+        for (Long id : uniqueIds) {
+            try { IsolatedTxHelper.runInNewTransaction(transactionManager, () -> hardDeleteOperatorByAdmin(id)); result.addSuccess(id); }
+            catch (Exception ex) { result.addFailure(id, ex.getMessage()); }
+        }
+        return result;
     }
 
     @Override
@@ -420,9 +546,98 @@ public class PartnerAdminServiceImpl implements PartnerAdminService {
     @Transactional
     @com.ticket.shared.annotation.AdminAuditable(action = "BANNER_DELETE", resourceType = "BANNER", resourceIdSpel = "#bannerId")
     public void deleteBannerByAdmin(Long bannerId, Long adminId) {
+        if (softDeletePort != null) {
+            softDeletePort.softDeleteBanner(bannerId, adminId);
+            log.info("Admin ID={} soft-deleted banner ID={}", adminId, bannerId);
+            return;
+        }
         Banner banner = bannerRepository.findById(bannerId)
                 .orElseThrow(() -> new BusinessException("BANNER_NOT_FOUND", "Banner not found: " + bannerId));
         bannerRepository.deleteById(banner.getId());
         log.info("Admin ID={} deleted banner ID={}", adminId, bannerId);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<BannerResponse> getTrashedBanners() {
+        return softDeletePort != null ? softDeletePort.getTrashedBanners() : List.of();
+    }
+
+    @Override
+    @Transactional
+    @com.ticket.shared.annotation.AdminAuditable(action = "BANNER_RESTORE", resourceType = "BANNER", resourceIdSpel = "#bannerId")
+    public void restoreBannerByAdmin(Long bannerId) {
+        if (softDeletePort == null) throw new BusinessException("UNSUPPORTED", "Soft delete port unavailable");
+        softDeletePort.restoreBanner(bannerId);
+    }
+
+    @Override
+    @Transactional
+    @com.ticket.shared.annotation.AdminAuditable(action = "BANNER_HARD_DELETE", resourceType = "BANNER", resourceIdSpel = "#bannerId")
+    public void hardDeleteBannerByAdmin(Long bannerId) {
+        SuperAdminGuard.requireSuperAdmin();
+        if (softDeletePort == null) throw new BusinessException("UNSUPPORTED", "Soft delete port unavailable");
+        softDeletePort.hardDeleteBanner(bannerId);
+    }
+
+    @Override
+    @com.ticket.shared.annotation.AdminAuditable(action = "BANNER_BULK_APPROVE", resourceType = "BANNER")
+    public BulkActionResult bulkApproveBanners(List<Long> ids, Long adminId) {
+        List<Long> uniqueIds = IsolatedTxHelper.uniqueIds(ids);
+        BulkActionResult result = new BulkActionResult(uniqueIds.size());
+        for (Long id : uniqueIds) {
+            try { IsolatedTxHelper.runInNewTransaction(transactionManager, () -> approveBanner(id, adminId)); result.addSuccess(id); }
+            catch (Exception ex) { result.addFailure(id, ex.getMessage()); }
+        }
+        return result;
+    }
+
+    @Override
+    @com.ticket.shared.annotation.AdminAuditable(action = "BANNER_BULK_REJECT", resourceType = "BANNER")
+    public BulkActionResult bulkRejectBanners(List<Long> ids, String reason, Long adminId) {
+        List<Long> uniqueIds = IsolatedTxHelper.uniqueIds(ids);
+        BulkActionResult result = new BulkActionResult(uniqueIds.size());
+        for (Long id : uniqueIds) {
+            try { IsolatedTxHelper.runInNewTransaction(transactionManager, () -> rejectBanner(id, reason, adminId)); result.addSuccess(id); }
+            catch (Exception ex) { result.addFailure(id, ex.getMessage()); }
+        }
+        return result;
+    }
+
+    @Override
+    @com.ticket.shared.annotation.AdminAuditable(action = "BANNER_BULK_SOFT_DELETE", resourceType = "BANNER")
+    public BulkActionResult bulkSoftDeleteBanners(List<Long> ids, Long adminId) {
+        List<Long> uniqueIds = IsolatedTxHelper.uniqueIds(ids);
+        BulkActionResult result = new BulkActionResult(uniqueIds.size());
+        for (Long id : uniqueIds) {
+            try { IsolatedTxHelper.runInNewTransaction(transactionManager, () -> deleteBannerByAdmin(id, adminId)); result.addSuccess(id); }
+            catch (Exception ex) { result.addFailure(id, ex.getMessage()); }
+        }
+        return result;
+    }
+
+    @Override
+    @com.ticket.shared.annotation.AdminAuditable(action = "BANNER_BULK_RESTORE", resourceType = "BANNER")
+    public BulkActionResult bulkRestoreBanners(List<Long> ids) {
+        List<Long> uniqueIds = IsolatedTxHelper.uniqueIds(ids);
+        BulkActionResult result = new BulkActionResult(uniqueIds.size());
+        for (Long id : uniqueIds) {
+            try { IsolatedTxHelper.runInNewTransaction(transactionManager, () -> restoreBannerByAdmin(id)); result.addSuccess(id); }
+            catch (Exception ex) { result.addFailure(id, ex.getMessage()); }
+        }
+        return result;
+    }
+
+    @Override
+    @com.ticket.shared.annotation.AdminAuditable(action = "BANNER_BULK_HARD_DELETE", resourceType = "BANNER")
+    public BulkActionResult bulkHardDeleteBanners(List<Long> ids) {
+        SuperAdminGuard.requireSuperAdmin();
+        List<Long> uniqueIds = IsolatedTxHelper.uniqueIds(ids);
+        BulkActionResult result = new BulkActionResult(uniqueIds.size());
+        for (Long id : uniqueIds) {
+            try { IsolatedTxHelper.runInNewTransaction(transactionManager, () -> hardDeleteBannerByAdmin(id)); result.addSuccess(id); }
+            catch (Exception ex) { result.addFailure(id, ex.getMessage()); }
+        }
+        return result;
     }
 }

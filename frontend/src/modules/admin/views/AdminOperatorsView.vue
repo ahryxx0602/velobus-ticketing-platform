@@ -20,12 +20,15 @@ import {
   Mail,
   FileText,
   ChevronLeft,
-  ChevronRight
+  ChevronRight,
+  RotateCcw,
+  AlertTriangle
 } from 'lucide-vue-next'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
+import { Checkbox } from '@/components/ui/checkbox'
 import {
   Dialog,
   DialogContent,
@@ -55,10 +58,35 @@ import {
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import EmptyState from '@/shared/components/EmptyState.vue'
 import StatusBadge from '@/shared/components/StatusBadge.vue'
+import BulkActionBar from '@/shared/components/BulkActionBar.vue'
+import BulkResultDialog from '@/shared/components/BulkResultDialog.vue'
 import { useAdminPermissions } from '@/modules/admin/composables/useAdminPermissions'
 import { adminApi } from '@/modules/admin/api'
 
-const { hasPermission } = useAdminPermissions()
+const { hasPermission, isSuperAdmin } = useAdminPermissions()
+
+const activeTab = ref('ACTIVE')
+const trashedOperators = ref([])
+const trashedLoading = ref(false)
+const trashedError = ref('')
+const selectedOperatorIds = ref([])
+const bulkResultOpen = ref(false)
+const bulkResultTitle = ref('Kết quả xử lý hàng loạt')
+const bulkResultData = ref(null)
+const isBulkSoftDeleteOpen = ref(false)
+const hardDeleteTarget = ref(null)
+const isBulkHardDeleteOpen = ref(false)
+
+// Bulk Moderation (Reject / Suspend) & Bulk Commission dialogs
+const bulkModerationDialog = ref({
+  isOpen: false,
+  action: null, // 'REJECT' | 'SUSPEND'
+  note: '',
+  error: ''
+})
+const isBulkCommissionOpen = ref(false)
+const bulkCommissionRate = ref(10.0)
+const bulkCommissionError = ref('')
 
 const operators = ref([])
 const globalDefaultRate = ref(null)
@@ -271,7 +299,9 @@ async function executeDeleteOperator() {
   if (!operatorToDelete.value) return
   isMutating.value = true
   try {
+    const numId = Number(operatorToDelete.value.id)
     await adminApi.deleteOperator(operatorToDelete.value.id)
+    selectedOperatorIds.value = selectedOperatorIds.value.filter(id => id !== numId)
     toast.success(`Đã xóa đối tác nhà xe #${operatorToDelete.value.id}`)
     operatorToDelete.value = null
     await fetchOperators()
@@ -405,6 +435,231 @@ async function executeSaveCommission() {
   }
 }
 
+async function fetchTrashedOperators() {
+  if (!hasPermission('OPERATOR_VIEW')) return
+  trashedLoading.value = true
+  trashedError.value = ''
+  try {
+    const res = await adminApi.getTrashedOperators()
+    const data = res?.data?.data !== undefined ? res.data.data : res?.data
+    trashedOperators.value = Array.isArray(data) ? data : []
+  } catch (err) {
+    trashedError.value = err?.response?.data?.message || err?.message || 'Không thể tải danh sách nhà xe trong thùng rác.'
+    trashedOperators.value = []
+  } finally {
+    trashedLoading.value = false
+  }
+}
+
+function switchTab(tab) {
+  activeTab.value = tab
+  selectedOperatorIds.value = []
+  if (tab === 'TRASH') {
+    fetchTrashedOperators()
+  } else {
+    fetchOperators()
+  }
+}
+
+const currentVisibleOperators = computed(() => {
+  return activeTab.value === 'TRASH' ? trashedOperators.value : paginatedOperators.value
+})
+
+const isAllCurrentSelected = computed(() => {
+  const list = currentVisibleOperators.value
+  if (list.length === 0) return false
+  return list.every(op => selectedOperatorIds.value.includes(Number(op.id)))
+})
+
+function toggleSelectAllCurrent(checked) {
+  const list = currentVisibleOperators.value
+  if (checked) {
+    const ids = new Set(selectedOperatorIds.value)
+    list.forEach(op => ids.add(Number(op.id)))
+    selectedOperatorIds.value = Array.from(ids)
+  } else {
+    const visibleSet = new Set(list.map(op => Number(op.id)))
+    selectedOperatorIds.value = selectedOperatorIds.value.filter(id => !visibleSet.has(id))
+  }
+}
+
+function toggleOperatorSelection(op, checked) {
+  const numId = Number(op.id)
+  if (checked) {
+    if (!selectedOperatorIds.value.includes(numId)) {
+      selectedOperatorIds.value = [...selectedOperatorIds.value, numId]
+    }
+  } else {
+    selectedOperatorIds.value = selectedOperatorIds.value.filter(id => id !== numId)
+  }
+}
+
+function showBulkResult(title, res) {
+  const data = res?.data?.data !== undefined ? res.data.data : res?.data
+  if (data && typeof data.totalRequested === 'number') {
+    bulkResultTitle.value = title
+    bulkResultData.value = data
+    bulkResultOpen.value = true
+  } else {
+    toast.success(`${title} thành công`)
+  }
+}
+
+async function handleBulkApproveOperators() {
+  if (!hasPermission('OPERATOR_APPROVE_REJECT') || selectedOperatorIds.value.length === 0) return
+  isMutating.value = true
+  try {
+    const res = await adminApi.bulkApproveOperators(selectedOperatorIds.value)
+    selectedOperatorIds.value = []
+    showBulkResult('Kết quả duyệt hàng loạt nhà xe', res)
+    await fetchOperators()
+  } catch (err) {
+    toast.error(err?.response?.data?.message || err?.message || 'Lỗi khi duyệt hàng loạt nhà xe.')
+  } finally {
+    isMutating.value = false
+  }
+}
+
+function openBulkModerationDialog(action) {
+  bulkModerationDialog.value = { isOpen: true, action, note: '', error: '' }
+}
+
+async function executeBulkModeration() {
+  const { action, note } = bulkModerationDialog.value
+  if (!note.trim()) {
+    bulkModerationDialog.value.error = 'Vui lòng nhập lý do xử lý.'
+    return
+  }
+  isMutating.value = true
+  bulkModerationDialog.value.error = ''
+  try {
+    let res
+    if (action === 'REJECT') {
+      res = await adminApi.bulkRejectOperators(selectedOperatorIds.value, note.trim())
+    } else {
+      res = await adminApi.bulkSuspendOperators(selectedOperatorIds.value, note.trim())
+    }
+    bulkModerationDialog.value.isOpen = false
+    selectedOperatorIds.value = []
+    showBulkResult(
+      action === 'REJECT' ? 'Kết quả từ chối hàng loạt nhà xe' : 'Kết quả đình chỉ hàng loạt nhà xe',
+      res
+    )
+    await fetchOperators()
+  } catch (err) {
+    bulkModerationDialog.value.error = err?.response?.data?.message || err?.message || 'Thao tác hàng loạt thất bại.'
+  } finally {
+    isMutating.value = false
+  }
+}
+
+function openBulkCommissionModal() {
+  bulkCommissionError.value = ''
+  bulkCommissionRate.value = globalDefaultRate.value !== null ? globalDefaultRate.value : 10.0
+  isBulkCommissionOpen.value = true
+}
+
+async function executeBulkCommission() {
+  bulkCommissionError.value = ''
+  const val = Number(bulkCommissionRate.value)
+  if (bulkCommissionRate.value === '' || isNaN(val) || val < 0 || val > 100) {
+    bulkCommissionError.value = 'Tỷ lệ hoa hồng phải nằm trong khoảng từ 0.0% đến 100.0%'
+    return
+  }
+  isMutating.value = true
+  try {
+    const res = await adminApi.bulkCommissionOperators(selectedOperatorIds.value, val)
+    isBulkCommissionOpen.value = false
+    selectedOperatorIds.value = []
+    showBulkResult('Kết quả cập nhật hoa hồng hàng loạt', res)
+    await fetchOperators()
+  } catch (err) {
+    bulkCommissionError.value = err?.response?.data?.message || err?.message || 'Không thể cập nhật hoa hồng hàng loạt.'
+  } finally {
+    isMutating.value = false
+  }
+}
+
+async function executeBulkSoftDeleteOperators() {
+  if (!hasPermission('OPERATOR_CREATE_UPDATE') || selectedOperatorIds.value.length === 0) return
+  isMutating.value = true
+  try {
+    const res = await adminApi.bulkSoftDeleteOperators(selectedOperatorIds.value)
+    isBulkSoftDeleteOpen.value = false
+    selectedOperatorIds.value = []
+    showBulkResult('Kết quả chuyển nhà xe vào thùng rác', res)
+    await fetchOperators()
+  } catch (err) {
+    toast.error(err?.response?.data?.message || err?.message || 'Lỗi khi xóa hàng loạt nhà xe.')
+  } finally {
+    isMutating.value = false
+  }
+}
+
+async function handleRestoreOperator(op) {
+  if (!hasPermission('OPERATOR_CREATE_UPDATE')) return
+  isMutating.value = true
+  try {
+    const numId = Number(op.id)
+    await adminApi.restoreOperator(op.id)
+    selectedOperatorIds.value = selectedOperatorIds.value.filter(id => id !== numId)
+    toast.success(`Đã khôi phục nhà xe #${op.id}`)
+    await fetchTrashedOperators()
+  } catch (err) {
+    toast.error(err?.response?.data?.message || err?.message || 'Không thể khôi phục nhà xe.')
+  } finally {
+    isMutating.value = false
+  }
+}
+
+async function handleBulkRestoreOperators() {
+  if (!hasPermission('OPERATOR_CREATE_UPDATE') || selectedOperatorIds.value.length === 0) return
+  isMutating.value = true
+  try {
+    const res = await adminApi.bulkRestoreOperators(selectedOperatorIds.value)
+    selectedOperatorIds.value = []
+    showBulkResult('Kết quả khôi phục nhà xe', res)
+    await fetchTrashedOperators()
+  } catch (err) {
+    toast.error(err?.response?.data?.message || err?.message || 'Lỗi khi khôi phục hàng loạt nhà xe.')
+  } finally {
+    isMutating.value = false
+  }
+}
+
+async function executeHardDeleteOperator() {
+  if (!isSuperAdmin.value || !hardDeleteTarget.value) return
+  isMutating.value = true
+  try {
+    const numId = Number(hardDeleteTarget.value.id)
+    await adminApi.hardDeleteOperator(hardDeleteTarget.value.id)
+    selectedOperatorIds.value = selectedOperatorIds.value.filter(id => id !== numId)
+    toast.success(`Đã xóa vĩnh viễn nhà xe #${hardDeleteTarget.value.id}`)
+    hardDeleteTarget.value = null
+    await fetchTrashedOperators()
+  } catch (err) {
+    toast.error(err?.response?.data?.message || err?.message || 'Không thể xóa vĩnh viễn nhà xe.')
+  } finally {
+    isMutating.value = false
+  }
+}
+
+async function executeBulkHardDeleteOperators() {
+  if (!isSuperAdmin.value || selectedOperatorIds.value.length === 0) return
+  isMutating.value = true
+  try {
+    const res = await adminApi.bulkHardDeleteOperators(selectedOperatorIds.value)
+    isBulkHardDeleteOpen.value = false
+    selectedOperatorIds.value = []
+    showBulkResult('Kết quả xóa vĩnh viễn nhà xe', res)
+    await fetchTrashedOperators()
+  } catch (err) {
+    toast.error(err?.response?.data?.message || err?.message || 'Lỗi khi xóa vĩnh viễn hàng loạt nhà xe.')
+  } finally {
+    isMutating.value = false
+  }
+}
+
 onMounted(() => {
   fetchOperators()
 })
@@ -422,6 +677,28 @@ onMounted(() => {
       </div>
 
       <div class="flex flex-wrap items-center gap-2">
+        <div class="inline-flex rounded-lg border border-border bg-muted/30 p-0.5">
+          <Button
+            size="sm"
+            :variant="activeTab === 'ACTIVE' ? 'default' : 'ghost'"
+            class="h-7 px-3 text-xs font-semibold"
+            data-testid="tab-active"
+            @click="switchTab('ACTIVE')"
+          >
+            Đang hoạt động
+          </Button>
+          <Button
+            size="sm"
+            :variant="activeTab === 'TRASH' ? 'default' : 'ghost'"
+            class="h-7 px-3 text-xs font-semibold gap-1"
+            data-testid="tab-trash"
+            @click="switchTab('TRASH')"
+          >
+            <Trash2 class="w-3.5 h-3.5" />
+            <span>Thùng rác</span>
+          </Button>
+        </div>
+
         <Badge
           variant="outline"
           class="px-3 py-1.5 text-xs font-semibold tabular-nums border-primary/30 text-primary bg-primary/5"
@@ -433,7 +710,7 @@ onMounted(() => {
         </Badge>
 
         <Button
-          v-if="hasPermission('OPERATOR_CREATE_UPDATE')"
+          v-if="activeTab === 'ACTIVE' && hasPermission('OPERATOR_CREATE_UPDATE')"
           type="button"
           data-testid="open-create-operator-btn"
           @click="openCreateOperatorModal"
@@ -443,6 +720,209 @@ onMounted(() => {
         </Button>
       </div>
     </div>
+
+    <!-- Bulk Action Bar -->
+    <BulkActionBar
+      :selected-count="selectedOperatorIds.length"
+      item-label="nhà xe"
+      @clear="selectedOperatorIds = []"
+    >
+      <template v-if="activeTab === 'ACTIVE'">
+        <Button
+          v-if="hasPermission('OPERATOR_APPROVE_REJECT')"
+          size="sm"
+          variant="outline"
+          class="h-7 px-2.5 text-xs font-semibold gap-1 text-status-success border-status-success/25"
+          data-testid="btn-bulk-approve-operators"
+          :disabled="isMutating"
+          @click="handleBulkApproveOperators"
+        >
+          <CheckCircle2 class="w-3.5 h-3.5" />
+          <span>Duyệt hàng loạt</span>
+        </Button>
+        <Button
+          v-if="hasPermission('OPERATOR_APPROVE_REJECT')"
+          size="sm"
+          variant="outline"
+          class="h-7 px-2.5 text-xs font-semibold gap-1 text-destructive border-destructive/25"
+          data-testid="btn-bulk-reject-operators"
+          :disabled="isMutating"
+          @click="openBulkModerationDialog('REJECT')"
+        >
+          <XCircle class="w-3.5 h-3.5" />
+          <span>Từ chối</span>
+        </Button>
+        <Button
+          v-if="hasPermission('OPERATOR_SUSPEND')"
+          size="sm"
+          variant="outline"
+          class="h-7 px-2.5 text-xs font-semibold gap-1 text-status-warning border-status-warning/25"
+          data-testid="btn-bulk-suspend-operators"
+          :disabled="isMutating"
+          @click="openBulkModerationDialog('SUSPEND')"
+        >
+          <Ban class="w-3.5 h-3.5" />
+          <span>Đình chỉ</span>
+        </Button>
+        <Button
+          v-if="hasPermission('OPERATOR_COMMISSION_MANAGE')"
+          size="sm"
+          variant="outline"
+          class="h-7 px-2.5 text-xs font-semibold gap-1"
+          data-testid="btn-bulk-commission-operators"
+          :disabled="isMutating"
+          @click="openBulkCommissionModal"
+        >
+          <Percent class="w-3.5 h-3.5" />
+          <span>Hoa hồng</span>
+        </Button>
+        <Button
+          v-if="hasPermission('OPERATOR_CREATE_UPDATE')"
+          size="sm"
+          variant="destructive"
+          class="h-7 px-2.5 text-xs font-semibold gap-1"
+          data-testid="btn-bulk-soft-delete-operators"
+          :disabled="isMutating"
+          @click="isBulkSoftDeleteOpen = true"
+        >
+          <Trash2 class="w-3.5 h-3.5" />
+          <span>Chuyển vào thùng rác</span>
+        </Button>
+      </template>
+      <template v-else>
+        <Button
+          v-if="hasPermission('OPERATOR_CREATE_UPDATE')"
+          size="sm"
+          variant="outline"
+          class="h-7 px-2.5 text-xs font-semibold gap-1"
+          data-testid="btn-bulk-restore-operators"
+          :disabled="isMutating"
+          @click="handleBulkRestoreOperators"
+        >
+          <RotateCcw class="w-3.5 h-3.5" />
+          <span>Khôi phục</span>
+        </Button>
+        <Button
+          v-if="isSuperAdmin"
+          size="sm"
+          variant="destructive"
+          class="h-7 px-2.5 text-xs font-semibold gap-1"
+          data-testid="btn-bulk-hard-delete-operators"
+          :disabled="isMutating"
+          @click="isBulkHardDeleteOpen = true"
+        >
+          <Trash2 class="w-3.5 h-3.5" />
+          <span>Xóa vĩnh viễn</span>
+        </Button>
+      </template>
+    </BulkActionBar>
+
+    <!-- Trash Tab Content -->
+    <template v-if="activeTab === 'TRASH'">
+      <Alert v-if="trashedError" variant="destructive" class="border-destructive/50 bg-destructive/5">
+        <AlertCircle class="h-4 w-4" />
+        <AlertTitle>Lỗi tải thùng rác nhà xe</AlertTitle>
+        <AlertDescription class="flex items-center justify-between">
+          <span>{{ trashedError }}</span>
+          <Button variant="outline" size="sm" @click="fetchTrashedOperators" class="ml-4 h-7 text-xs">
+            <RefreshCw class="w-3.5 h-3.5 mr-1" /> Thử lại
+          </Button>
+        </AlertDescription>
+      </Alert>
+
+      <Card class="border-border shadow-sm overflow-hidden">
+        <CardHeader class="p-4 border-b border-border flex flex-row items-center justify-between gap-2">
+          <div>
+            <CardTitle class="text-sm font-bold text-foreground flex items-center gap-2">
+              <Trash2 class="w-4 h-4 text-destructive" />
+              <span>Thùng Rác Đối Tác Nhà Xe ({{ trashedOperators.length }})</span>
+            </CardTitle>
+            <p class="text-xs text-muted-foreground mt-0.5">
+              Khôi phục nhà xe đã xóa mềm hoặc xóa vĩnh viễn (chỉ Super Admin).
+            </p>
+          </div>
+          <Button variant="ghost" size="sm" :disabled="trashedLoading" @click="fetchTrashedOperators" class="h-8 text-xs">
+            <RefreshCw class="w-3.5 h-3.5 mr-1" :class="{ 'animate-spin': trashedLoading }" /> Làm mới
+          </Button>
+        </CardHeader>
+
+        <div v-if="trashedLoading" class="p-12 text-center text-muted-foreground text-xs flex flex-col items-center justify-center space-y-3">
+          <Loader2 class="w-8 h-8 animate-spin text-primary" />
+          <p>Đang tải danh sách nhà xe trong thùng rác...</p>
+        </div>
+
+        <div v-else-if="trashedOperators.length === 0" class="p-8">
+          <EmptyState title="Thùng rác trống" description="Không có đối tác nhà xe nào đã bị xóa mềm." />
+        </div>
+
+        <div v-else class="overflow-x-auto min-w-full">
+          <Table class="min-w-[650px]">
+            <TableHeader>
+              <TableRow class="bg-muted/40 hover:bg-muted/40">
+                <TableHead class="w-10 py-3">
+                  <Checkbox
+                    :checked="isAllCurrentSelected"
+                    data-testid="select-all-trash-operators"
+                    @update:checked="toggleSelectAllCurrent"
+                  />
+                </TableHead>
+                <TableHead class="font-semibold text-xs py-3 w-20">Mã Đối Tác</TableHead>
+                <TableHead class="font-semibold text-xs py-3">Tên Nhà Xe & MST</TableHead>
+                <TableHead class="font-semibold text-xs py-3">Liên Hệ</TableHead>
+                <TableHead class="font-semibold text-xs py-3 text-right">Thao Tác</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              <TableRow v-for="op in trashedOperators" :key="op.id" class="hover:bg-muted/30">
+                <TableCell class="py-2.5">
+                  <Checkbox
+                    :checked="selectedOperatorIds.includes(Number(op.id))"
+                    :data-testid="`select-trash-operator-${op.id}`"
+                    @update:checked="(val) => toggleOperatorSelection(op, val)"
+                  />
+                </TableCell>
+                <TableCell class="font-bold text-primary tabular-nums text-xs">#{{ op.id }}</TableCell>
+                <TableCell class="text-xs">
+                  <span class="font-bold text-foreground block">{{ op.brandName || op.businessName || op.name }}</span>
+                  <span class="text-[12px] text-muted-foreground tabular-nums">MST: {{ op.taxCode }}</span>
+                </TableCell>
+                <TableCell class="text-xs text-muted-foreground">
+                  {{ op.contactPhone || op.phone || '---' }}
+                </TableCell>
+                <TableCell class="text-right space-x-1.5 whitespace-nowrap text-xs">
+                  <Button
+                    v-if="hasPermission('OPERATOR_CREATE_UPDATE')"
+                    variant="outline"
+                    size="sm"
+                    class="h-7 px-2 text-xs gap-1"
+                    :disabled="isMutating"
+                    :data-testid="`btn-restore-operator-${op.id}`"
+                    @click="handleRestoreOperator(op)"
+                  >
+                    <RotateCcw class="w-3 h-3" />
+                    <span>Khôi phục</span>
+                  </Button>
+                  <Button
+                    v-if="isSuperAdmin"
+                    variant="destructive"
+                    size="sm"
+                    class="h-7 px-2 text-xs gap-1"
+                    :disabled="isMutating"
+                    :data-testid="`btn-hard-delete-operator-${op.id}`"
+                    @click="hardDeleteTarget = op"
+                  >
+                    <Trash2 class="w-3 h-3" />
+                    <span>Xóa vĩnh viễn</span>
+                  </Button>
+                </TableCell>
+              </TableRow>
+            </TableBody>
+          </Table>
+        </div>
+      </Card>
+    </template>
+
+    <template v-else>
 
     <!-- Error State -->
     <Alert v-if="loadError" variant="destructive" class="border-destructive/50 bg-destructive/5">
@@ -518,6 +998,13 @@ onMounted(() => {
         <Table class="min-w-[700px]">
           <TableHeader>
             <TableRow class="bg-muted/40 hover:bg-muted/40">
+              <TableHead class="w-10 py-3">
+                <Checkbox
+                  :checked="isAllCurrentSelected"
+                  data-testid="select-all-operators"
+                  @update:checked="toggleSelectAllCurrent"
+                />
+              </TableHead>
               <TableHead class="font-semibold text-xs py-3 w-20">Mã Đối Tác</TableHead>
               <TableHead class="font-semibold text-xs py-3">Tên Nhà Xe & MST</TableHead>
               <TableHead class="font-semibold text-xs py-3">Liên Hệ</TableHead>
@@ -532,6 +1019,13 @@ onMounted(() => {
               :key="op.id"
               class="hover:bg-muted/30 transition-colors"
             >
+              <TableCell class="py-2.5">
+                <Checkbox
+                  :checked="selectedOperatorIds.includes(Number(op.id))"
+                  :data-testid="`select-operator-${op.id}`"
+                  @update:checked="(val) => toggleOperatorSelection(op, val)"
+                />
+              </TableCell>
               <TableCell class="font-bold text-primary tabular-nums text-xs">
                 #{{ op.id }}
               </TableCell>
@@ -715,6 +1209,7 @@ onMounted(() => {
         </div>
       </div>
     </Card>
+    </template>
 
     <!-- Modal 1: Create / Edit Operator -->
     <Dialog :open="isOperatorModalOpen" @update:open="(v) => !v && closeOperatorModal()">
@@ -992,5 +1487,194 @@ onMounted(() => {
         </AlertDialogFooter>
       </AlertDialogContent>
     </AlertDialog>
+
+    <!-- Bulk Moderation Dialog (Reject / Suspend) -->
+    <Dialog :open="bulkModerationDialog.isOpen" @update:open="(v) => !v && (bulkModerationDialog.isOpen = false)">
+      <DialogContent class="max-w-md">
+        <DialogHeader>
+          <DialogTitle class="text-base font-bold flex items-center gap-2">
+            <ShieldAlert class="w-5 h-5 text-status-warning" />
+            <span>
+              {{ bulkModerationDialog.action === 'REJECT' ? 'Từ Chối Hàng Loạt Nhà Xe' : 'Đình Chỉ Hàng Loạt Nhà Xe' }}
+            </span>
+          </DialogTitle>
+          <DialogDescription class="text-xs">
+            Áp dụng cho {{ selectedOperatorIds.length }} đối tác nhà xe đã chọn.
+          </DialogDescription>
+        </DialogHeader>
+
+        <Alert v-if="bulkModerationDialog.error" variant="destructive" class="py-2 text-xs">
+          <AlertCircle class="h-4 w-4" />
+          <AlertDescription>{{ bulkModerationDialog.error }}</AlertDescription>
+        </Alert>
+
+        <div class="space-y-2 py-2 text-xs">
+          <label class="block font-semibold text-foreground">
+            Lý do xử lý <span class="text-destructive">*</span>
+          </label>
+          <textarea
+            v-model="bulkModerationDialog.note"
+            rows="3"
+            placeholder="Nhập lý do chi tiết..."
+            class="w-full p-2.5 rounded-md border border-input bg-background text-xs text-foreground focus:outline-none focus:ring-1 focus:ring-ring"
+            data-testid="input-bulk-operator-note"
+          ></textarea>
+        </div>
+
+        <DialogFooter>
+          <Button variant="outline" size="sm" @click="bulkModerationDialog.isOpen = false" :disabled="isMutating" class="text-xs">
+            Hủy
+          </Button>
+          <Button
+            size="sm"
+            variant="destructive"
+            @click="executeBulkModeration"
+            :disabled="isMutating"
+            data-testid="btn-confirm-bulk-moderation"
+            class="text-xs"
+          >
+            <Loader2 v-if="isMutating" class="w-3.5 h-3.5 mr-1.5 animate-spin" />
+            Xác Nhận
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+
+    <!-- Bulk Commission Dialog -->
+    <Dialog :open="isBulkCommissionOpen" @update:open="(v) => !v && (isBulkCommissionOpen = false)">
+      <DialogContent class="max-w-sm">
+        <DialogHeader>
+          <DialogTitle class="text-base font-bold">
+            Cập Nhật Hoa Hồng Hàng Loạt
+          </DialogTitle>
+          <DialogDescription class="text-xs">
+            Áp dụng mức hoa hồng mới (0.0% – 100.0%) cho {{ selectedOperatorIds.length }} nhà xe đã chọn.
+          </DialogDescription>
+        </DialogHeader>
+
+        <Alert v-if="bulkCommissionError" variant="destructive" class="py-2 text-xs">
+          <AlertCircle class="h-4 w-4" />
+          <AlertDescription>{{ bulkCommissionError }}</AlertDescription>
+        </Alert>
+
+        <div class="space-y-2 py-2 text-xs">
+          <label class="block font-semibold text-foreground">Tỷ lệ hoa hồng (%) *</label>
+          <Input
+            v-model.number="bulkCommissionRate"
+            type="number"
+            step="0.1"
+            min="0"
+            max="100"
+            class="h-9 text-xs tabular-nums font-bold"
+            data-testid="input-bulk-commission-rate"
+          />
+        </div>
+
+        <DialogFooter>
+          <Button variant="outline" size="sm" @click="isBulkCommissionOpen = false" :disabled="isMutating" class="text-xs">
+            Hủy
+          </Button>
+          <Button
+            size="sm"
+            @click="executeBulkCommission"
+            :disabled="isMutating"
+            data-testid="btn-confirm-bulk-commission"
+            class="text-xs"
+          >
+            <Loader2 v-if="isMutating" class="w-3.5 h-3.5 mr-1.5 animate-spin" />
+            Áp Dụng
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+
+    <!-- Bulk Soft Delete AlertDialog -->
+    <AlertDialog :open="isBulkSoftDeleteOpen" @update:open="(v) => !v && (isBulkSoftDeleteOpen = false)">
+      <AlertDialogContent>
+        <AlertDialogHeader>
+          <AlertDialogTitle class="flex items-center gap-2 text-destructive">
+            <AlertTriangle class="w-5 h-5" />
+            Chuyển {{ selectedOperatorIds.length }} Nhà Xe Vào Thùng Rác?
+          </AlertDialogTitle>
+          <AlertDialogDescription class="text-xs">
+            Các đối tác nhà xe được chọn sẽ bị xóa mềm và có thể khôi phục lại từ tab Thùng rác.
+          </AlertDialogDescription>
+        </AlertDialogHeader>
+        <AlertDialogFooter>
+          <AlertDialogCancel :disabled="isMutating" class="text-xs">Hủy</AlertDialogCancel>
+          <AlertDialogAction
+            @click="executeBulkSoftDeleteOperators"
+            :disabled="isMutating"
+            class="text-xs bg-destructive text-destructive-foreground hover:bg-destructive/90"
+          >
+            <Loader2 v-if="isMutating" class="w-3.5 h-3.5 mr-1.5 animate-spin" />
+            Xác Nhận
+          </AlertDialogAction>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
+
+    <!-- Single Hard Delete AlertDialog (Super Admin Only) -->
+    <AlertDialog :open="!!hardDeleteTarget" @update:open="(v) => !v && (hardDeleteTarget = null)">
+      <AlertDialogContent>
+        <AlertDialogHeader>
+          <AlertDialogTitle class="flex items-center gap-2 text-destructive">
+            <AlertTriangle class="w-5 h-5" />
+            Xóa Vĩnh Viễn Nhà Xe
+          </AlertDialogTitle>
+          <AlertDialogDescription class="text-xs space-y-1">
+            <p>Bạn có chắc chắn muốn xóa vĩnh viễn nhà xe <strong>{{ hardDeleteTarget?.brandName || hardDeleteTarget?.name }}</strong>?</p>
+            <p class="text-destructive font-medium">Hành động này không thể hoàn tác!</p>
+          </AlertDialogDescription>
+        </AlertDialogHeader>
+        <AlertDialogFooter>
+          <AlertDialogCancel :disabled="isMutating" class="text-xs">Hủy</AlertDialogCancel>
+          <AlertDialogAction
+            @click="executeHardDeleteOperator"
+            :disabled="isMutating"
+            data-testid="confirm-hard-delete-operator"
+            class="text-xs bg-destructive text-destructive-foreground hover:bg-destructive/90"
+          >
+            <Loader2 v-if="isMutating" class="w-3.5 h-3.5 mr-1.5 animate-spin" />
+            Xóa Vĩnh Viễn
+          </AlertDialogAction>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
+
+    <!-- Bulk Hard Delete AlertDialog (Super Admin Only) -->
+    <AlertDialog :open="isBulkHardDeleteOpen" @update:open="(v) => !v && (isBulkHardDeleteOpen = false)">
+      <AlertDialogContent>
+        <AlertDialogHeader>
+          <AlertDialogTitle class="flex items-center gap-2 text-destructive">
+            <AlertTriangle class="w-5 h-5" />
+            Xóa Vĩnh Viễn {{ selectedOperatorIds.length }} Nhà Xe?
+          </AlertDialogTitle>
+          <AlertDialogDescription class="text-xs space-y-1">
+            <p>Dữ liệu của các đối tác nhà xe được chọn sẽ bị xóa hoàn toàn khỏi cơ sở dữ liệu.</p>
+            <p class="text-destructive font-medium">Hành động này không thể hoàn tác!</p>
+          </AlertDialogDescription>
+        </AlertDialogHeader>
+        <AlertDialogFooter>
+          <AlertDialogCancel :disabled="isMutating" class="text-xs">Hủy</AlertDialogCancel>
+          <AlertDialogAction
+            @click="executeBulkHardDeleteOperators"
+            :disabled="isMutating"
+            data-testid="confirm-bulk-hard-delete-operators"
+            class="text-xs bg-destructive text-destructive-foreground hover:bg-destructive/90"
+          >
+            <Loader2 v-if="isMutating" class="w-3.5 h-3.5 mr-1.5 animate-spin" />
+            Xóa Vĩnh Viễn
+          </AlertDialogAction>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
+
+    <!-- Bulk Result Dialog -->
+    <BulkResultDialog
+      v-model:open="bulkResultOpen"
+      :title="bulkResultTitle"
+      :result="bulkResultData"
+    />
   </div>
 </template>

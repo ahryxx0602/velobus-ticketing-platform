@@ -1,5 +1,5 @@
 import httpClient from '@/shared/api/httpClient'
-import type { ApiResponse, PageResponse } from '@/types/api'
+import type { ApiResponse, BulkActionResult, PageResponse } from '@/types/api'
 import type {
   AdminUserDto,
   PaymentDetailDto,
@@ -36,6 +36,39 @@ export const adminApi = {
   },
   updateOperatorCommission(id: number | string, commissionRate: number | string) {
     return httpClient.put<ApiResponse<OperatorDto>>(`/admin/partners/operators/${id}/commission`, { commissionRate })
+  },
+  getTrashedOperators() {
+    return httpClient.get<ApiResponse<OperatorDto[]>>('/admin/partners/operators/trash')
+  },
+  restoreOperator(id: number | string) {
+    return httpClient.post<ApiResponse<void>>(`/admin/partners/operators/${id}/restore`)
+  },
+  hardDeleteOperator(id: number | string) {
+    return httpClient.delete<ApiResponse<void>>(`/admin/partners/operators/${id}/hard`)
+  },
+  bulkApproveOperators(ids: number[]) {
+    return httpClient.post<ApiResponse<BulkActionResult>>('/admin/partners/operators/bulk-approve', { ids })
+  },
+  bulkRejectOperators(ids: number[], note?: string) {
+    return httpClient.post<ApiResponse<BulkActionResult>>('/admin/partners/operators/bulk-reject', { ids, note })
+  },
+  bulkSuspendOperators(ids: number[], note?: string) {
+    return httpClient.post<ApiResponse<BulkActionResult>>('/admin/partners/operators/bulk-suspend', { ids, note })
+  },
+  bulkCommissionOperators(ids: number[], commissionRate: number | string) {
+    return httpClient.post<ApiResponse<BulkActionResult>>('/admin/partners/operators/bulk-commission', {
+      ids,
+      commissionRate,
+    })
+  },
+  bulkSoftDeleteOperators(ids: number[]) {
+    return httpClient.post<ApiResponse<BulkActionResult>>('/admin/partners/operators/bulk-soft-delete', { ids })
+  },
+  bulkRestoreOperators(ids: number[]) {
+    return httpClient.post<ApiResponse<BulkActionResult>>('/admin/partners/operators/bulk-restore', { ids })
+  },
+  bulkHardDeleteOperators(ids: number[]) {
+    return httpClient.post<ApiResponse<BulkActionResult>>('/admin/partners/operators/bulk-hard-delete', { ids })
   },
   updateGlobalCommission(commissionRate: number | string) {
     return httpClient.put<ApiResponse<string>>('/admin/partners/commission/global', { commissionRate })
@@ -78,6 +111,30 @@ export const adminApi = {
   deleteBanner(id: number | string) {
     return httpClient.delete<ApiResponse<void>>(`/admin/partners/banners/${id}`)
   },
+  getTrashedBanners() {
+    return httpClient.get<ApiResponse<BannerDto[]>>('/admin/partners/banners/trash')
+  },
+  restoreBanner(id: number | string) {
+    return httpClient.post<ApiResponse<void>>(`/admin/partners/banners/${id}/restore`)
+  },
+  hardDeleteBanner(id: number | string) {
+    return httpClient.delete<ApiResponse<void>>(`/admin/partners/banners/${id}/hard`)
+  },
+  bulkApproveBanners(ids: number[]) {
+    return httpClient.post<ApiResponse<BulkActionResult>>('/admin/partners/banners/bulk-approve', { ids })
+  },
+  bulkRejectBanners(ids: number[], note?: string) {
+    return httpClient.post<ApiResponse<BulkActionResult>>('/admin/partners/banners/bulk-reject', { ids, note })
+  },
+  bulkSoftDeleteBanners(ids: number[]) {
+    return httpClient.post<ApiResponse<BulkActionResult>>('/admin/partners/banners/bulk-soft-delete', { ids })
+  },
+  bulkRestoreBanners(ids: number[]) {
+    return httpClient.post<ApiResponse<BulkActionResult>>('/admin/partners/banners/bulk-restore', { ids })
+  },
+  bulkHardDeleteBanners(ids: number[]) {
+    return httpClient.post<ApiResponse<BulkActionResult>>('/admin/partners/banners/bulk-hard-delete', { ids })
+  },
 
   // 4. Financial & Payments Reports
   getPaymentReport(startDate?: string, endDate?: string) {
@@ -115,6 +172,30 @@ export const adminApi = {
   resetUserPassword(id: number | string, newPassword: string) {
     return httpClient.post<ApiResponse<void>>(`/admin/users/${id}/reset-password`, { newPassword })
   },
+  getTrashedUsers() {
+    return httpClient.get<ApiResponse<AdminUserDto[]>>('/admin/users/trash')
+  },
+  restoreUser(id: number | string) {
+    return httpClient.post<ApiResponse<void>>(`/admin/users/${id}/restore`)
+  },
+  hardDeleteUser(id: number | string) {
+    return httpClient.delete<ApiResponse<void>>(`/admin/users/${id}/hard`)
+  },
+  bulkUpdateUserStatus(ids: number[], status: string) {
+    return httpClient.post<ApiResponse<BulkActionResult>>('/admin/users/bulk-status', { ids, status })
+  },
+  bulkChangeUserRole(ids: number[], role: string) {
+    return httpClient.post<ApiResponse<BulkActionResult>>('/admin/users/bulk-role', { ids, role })
+  },
+  bulkSoftDeleteUsers(ids: number[]) {
+    return httpClient.post<ApiResponse<BulkActionResult>>('/admin/users/bulk-soft-delete', { ids })
+  },
+  bulkRestoreUsers(ids: number[]) {
+    return httpClient.post<ApiResponse<BulkActionResult>>('/admin/users/bulk-restore', { ids })
+  },
+  bulkHardDeleteUsers(ids: number[]) {
+    return httpClient.post<ApiResponse<BulkActionResult>>('/admin/users/bulk-hard-delete', { ids })
+  },
 
   // 6. Dynamic System Roles & 7x26 API Permissions Matrix
   getPermissionsCatalog() {
@@ -131,6 +212,24 @@ export const adminApi = {
   },
   deleteRole(id: number | string) {
     return httpClient.delete<ApiResponse<void>>(`/admin/roles/${id}`)
+  },
+  getTrashedRoles() {
+    return httpClient.get<ApiResponse<SystemRoleDto[]>>('/admin/roles/trash')
+  },
+  restoreRole(id: number | string) {
+    return httpClient.post<ApiResponse<void>>(`/admin/roles/${id}/restore`)
+  },
+  hardDeleteRole(id: number | string) {
+    return httpClient.delete<ApiResponse<void>>(`/admin/roles/${id}/hard`)
+  },
+  bulkSoftDeleteRoles(ids: number[]) {
+    return httpClient.post<ApiResponse<BulkActionResult>>('/admin/roles/bulk-soft-delete', { ids })
+  },
+  bulkRestoreRoles(ids: number[]) {
+    return httpClient.post<ApiResponse<BulkActionResult>>('/admin/roles/bulk-restore', { ids })
+  },
+  bulkHardDeleteRoles(ids: number[]) {
+    return httpClient.post<ApiResponse<BulkActionResult>>('/admin/roles/bulk-hard-delete', { ids })
   },
 
   // 7. Bookings & Admin Refund
@@ -154,6 +253,27 @@ export const adminApi = {
   deleteStation(id: number | string) {
     return httpClient.delete(`/admin/stations/${id}`)
   },
+  getTrashedStations() {
+    return httpClient.get<ApiResponse<any[]>>('/admin/stations/trash')
+  },
+  restoreStation(id: number | string) {
+    return httpClient.post<ApiResponse<void>>(`/admin/stations/${id}/restore`)
+  },
+  hardDeleteStation(id: number | string) {
+    return httpClient.delete<ApiResponse<void>>(`/admin/stations/${id}/hard`)
+  },
+  bulkCreateStations(items: Record<string, any>[]) {
+    return httpClient.post<ApiResponse<BulkActionResult>>('/admin/stations/bulk', items)
+  },
+  bulkSoftDeleteStations(ids: number[]) {
+    return httpClient.post<ApiResponse<BulkActionResult>>('/admin/stations/bulk-soft-delete', { ids })
+  },
+  bulkRestoreStations(ids: number[]) {
+    return httpClient.post<ApiResponse<BulkActionResult>>('/admin/stations/bulk-restore', { ids })
+  },
+  bulkHardDeleteStations(ids: number[]) {
+    return httpClient.post<ApiResponse<BulkActionResult>>('/admin/stations/bulk-hard-delete', { ids })
+  },
   getTrips() {
     return httpClient.get('/admin/trips')
   },
@@ -168,6 +288,27 @@ export const adminApi = {
   },
   deleteTrip(id: number | string) {
     return httpClient.delete(`/admin/trips/${id}`)
+  },
+  getTrashedTrips() {
+    return httpClient.get<ApiResponse<any[]>>('/admin/trips/trash')
+  },
+  restoreTrip(id: number | string) {
+    return httpClient.post<ApiResponse<void>>(`/admin/trips/${id}/restore`)
+  },
+  hardDeleteTrip(id: number | string) {
+    return httpClient.delete<ApiResponse<void>>(`/admin/trips/${id}/hard`)
+  },
+  bulkCreateTrips(items: Record<string, any>[]) {
+    return httpClient.post<ApiResponse<BulkActionResult>>('/admin/trips/bulk', items)
+  },
+  bulkSoftDeleteTrips(ids: number[]) {
+    return httpClient.post<ApiResponse<BulkActionResult>>('/admin/trips/bulk-soft-delete', { ids })
+  },
+  bulkRestoreTrips(ids: number[]) {
+    return httpClient.post<ApiResponse<BulkActionResult>>('/admin/trips/bulk-restore', { ids })
+  },
+  bulkHardDeleteTrips(ids: number[]) {
+    return httpClient.post<ApiResponse<BulkActionResult>>('/admin/trips/bulk-hard-delete', { ids })
   },
   getSystemSettings() {
     return httpClient.get<ApiResponse<SystemSettingsDto>>('/admin/settings')

@@ -16,7 +16,7 @@ public class SystemRoleJpaEntity {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
-    @Column(nullable = false, unique = true, length = 50)
+    @Column(nullable = false, length = 50)
     private String code;
 
     @Column(nullable = false, length = 100)
@@ -33,6 +33,12 @@ public class SystemRoleJpaEntity {
 
     @Column(name = "system_default", nullable = false)
     private boolean systemDefault = false;
+
+    @Column(name = "deleted_at")
+    private LocalDateTime deletedAt;
+
+    @Column(name = "deleted_by")
+    private Long deletedBy;
 
     @Column(name = "created_at", updatable = false)
     private LocalDateTime createdAt;

@@ -8,10 +8,17 @@ import com.ticket.identity.domain.model.UserRole;
 import com.ticket.identity.domain.model.UserStatus;
 import com.ticket.identity.domain.repository.SystemRoleRepository;
 import com.ticket.identity.domain.repository.UserRepository;
+import com.ticket.identity.infrastructure.persistence.entity.UserJpaEntity;
+import com.ticket.identity.infrastructure.persistence.repository.SpringDataUserRepository;
+import com.ticket.shared.dto.BulkActionResult;
 import com.ticket.shared.dto.PageResponse;
 import com.ticket.shared.exception.BusinessException;
 import com.ticket.shared.exception.EntityNotFoundException;
 import com.ticket.shared.exception.ForbiddenException;
+import com.ticket.shared.security.SuperAdminGuard;
+import com.ticket.shared.tx.IsolatedTxHelper;
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.PersistenceContext;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -21,8 +28,10 @@ import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.LocalDateTime;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -39,10 +48,20 @@ public class AdminUserServiceImpl implements
         AdminDeleteUserUseCase,
         AdminUpdateUserStatusUseCase,
         AdminChangeUserRoleUseCase,
-        AdminResetPasswordUseCase {
+        AdminResetPasswordUseCase,
+        AdminBulkUsersUseCase {
 
     private final UserRepository userRepository;
     private final PasswordEncoder passwordEncoder;
+
+    @Autowired(required = false)
+    private SpringDataUserRepository springUserRepository;
+
+    @Autowired(required = false)
+    private PlatformTransactionManager transactionManager;
+
+    @PersistenceContext
+    private EntityManager entityManager;
 
     private SystemRoleRepository systemRoleRepository;
 
@@ -180,6 +199,16 @@ public class AdminUserServiceImpl implements
         enforceTargetSuperAdminProtection(user, currentAdminUsername);
         enforceTargetUserPermissionSubset(user, currentAdminUsername);
 
+        if (springUserRepository != null) {
+            UserJpaEntity entity = springUserRepository.findByIdAndDeletedAtIsNull(id)
+                    .orElseThrow(() -> new EntityNotFoundException("User", id));
+            entity.setDeletedAt(LocalDateTime.now());
+            entity.setDeletedBy(resolveAdminUserId(currentAdminUsername));
+            entity.setTokenVersion((entity.getTokenVersion() != null ? entity.getTokenVersion() : 0L) + 1L);
+            springUserRepository.save(entity);
+            log.info("[ADMIN USER] Soft-deleted user {} (id={}) by {}", user.getUsername(), id, currentAdminUsername);
+            return;
+        }
         try {
             userRepository.deleteById(user.getId());
             log.info("[ADMIN USER] Deleted user {} (id={}) by {}", user.getUsername(), id, currentAdminUsername);
@@ -187,6 +216,181 @@ public class AdminUserServiceImpl implements
             throw new BusinessException("USER_HAS_LINKED_DATA",
                     "Tài khoản này đã phát sinh đơn đặt vé hoặc hồ sơ nhà xe liên kết. Vui lòng sử dụng chức năng 'Khóa tài khoản' thay vì xóa cứng để bảo toàn lịch sử đối soát.");
         }
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<UserDetailResponse> getTrashedUsers() {
+        if (springUserRepository == null) return List.of();
+        return springUserRepository.findAllByDeletedAtIsNotNullOrderByDeletedAtDesc().stream()
+                .map(u -> UserDetailResponse.builder()
+                        .id(u.getId()).username(u.getUsername()).email(u.getEmail())
+                        .fullName(u.getFullName()).phone(u.getPhone())
+                        .role(u.getRole()).customRole(u.getCustomRoleCode())
+                        .status(u.getStatus())
+                        .build())
+                .toList();
+    }
+
+    @Override
+    @Transactional
+    @com.ticket.shared.annotation.AdminAuditable(action = "USER_RESTORE", resourceType = "USER", resourceIdSpel = "#id")
+    public void restoreUser(Long id, String currentAdminUsername) {
+        if (springUserRepository == null) throw new EntityNotFoundException("User", id);
+        UserJpaEntity entity = springUserRepository.findById(id)
+                .orElseThrow(() -> new EntityNotFoundException("User", id));
+        if (entity.getDeletedAt() == null) return;
+        User domainTarget = User.builder()
+                .id(entity.getId()).username(entity.getUsername()).email(entity.getEmail())
+                .fullName(entity.getFullName()).role(UserRole.fromString(entity.getRole()))
+                .customRoleCode(entity.getCustomRoleCode()).status(entity.getStatus())
+                .build();
+        enforceTargetSuperAdminProtection(domainTarget, currentAdminUsername);
+        enforceTargetUserPermissionSubset(domainTarget, currentAdminUsername);
+        String customRole = entity.getCustomRoleCode();
+        if (customRole != null && !customRole.isBlank()
+                && !customRole.equalsIgnoreCase("ROLE_CUSTOMER")
+                && !customRole.equalsIgnoreCase("ROLE_OPERATOR")
+                && !customRole.equalsIgnoreCase("ROLE_ADMIN")
+                && systemRoleRepository != null
+                && systemRoleRepository.findByCode(customRole).isEmpty()) {
+            throw new BusinessException("ROLE_NOT_FOUND", "Vai trò '" + customRole + "' của tài khoản đã bị xóa. Vui lòng khôi phục vai trò trước.");
+        }
+        if (userRepository.existsByUsername(entity.getUsername())) {
+            throw new BusinessException("USERNAME_EXISTS", "Tên đăng nhập '" + entity.getUsername() + "' đã tồn tại.");
+        }
+        if (userRepository.existsByEmail(entity.getEmail())) {
+            throw new BusinessException("EMAIL_EXISTS", "Email '" + entity.getEmail() + "' đã tồn tại.");
+        }
+        entity.setDeletedAt(null);
+        entity.setDeletedBy(null);
+        springUserRepository.save(entity);
+    }
+
+    @Override
+    @Transactional
+    @com.ticket.shared.annotation.AdminAuditable(action = "USER_HARD_DELETE", resourceType = "USER", resourceIdSpel = "#id")
+    public void hardDeleteUser(Long id, String currentAdminUsername) {
+        SuperAdminGuard.requireSuperAdmin();
+        if (springUserRepository == null) throw new EntityNotFoundException("User", id);
+        UserJpaEntity entity = springUserRepository.findById(id)
+                .orElseThrow(() -> new EntityNotFoundException("User", id));
+        if (entity.getDeletedAt() == null) {
+            throw new BusinessException("SOFT_DELETE_REQUIRED", "Phải xóa mềm tài khoản vào Thùng rác trước khi xóa vĩnh viễn.");
+        }
+        if (entity.getUsername().equalsIgnoreCase(currentAdminUsername)) {
+            throw new BusinessException("ADMIN_CANNOT_DELETE_SELF", "Bạn không thể tự xóa tài khoản quản trị đang đăng nhập");
+        }
+        long bookings = countNative("SELECT COUNT(*) FROM bookings WHERE user_id = ?1", id);
+        long operators = countNative("SELECT COUNT(*) FROM bus_operators WHERE user_id = ?1", id);
+        long withdrawals = countNative("SELECT COUNT(*) FROM withdrawal_requests WHERE processed_by_admin_id = ?1", id);
+        long audits = countNative("SELECT COUNT(*) FROM admin_audit_logs WHERE actor_user_id = ?1", id);
+        if (bookings > 0 || operators > 0 || withdrawals > 0 || audits > 0) {
+            throw new BusinessException("USER_HAS_LINKED_DATA",
+                    "Không thể xóa vĩnh viễn tài khoản '" + entity.getUsername() + "' vì có dữ liệu đơn vé, nhà xe, rút tiền hoặc audit log liên quan.");
+        }
+        if (entityManager != null) {
+            entityManager.createNativeQuery("DELETE FROM user_device_tokens WHERE user_id = ?1").setParameter(1, id).executeUpdate();
+            entityManager.createNativeQuery("DELETE FROM telegram_account_links WHERE user_id = ?1").setParameter(1, id).executeUpdate();
+            entityManager.createNativeQuery("DELETE FROM notifications WHERE user_id = ?1").setParameter(1, id).executeUpdate();
+        }
+        springUserRepository.delete(entity);
+    }
+
+    @Override
+    @com.ticket.shared.annotation.AdminAuditable(action = "USER_BULK_STATUS", resourceType = "USER")
+    public BulkActionResult bulkUpdateUserStatus(List<Long> ids, UserStatus status, String currentAdminUsername) {
+        List<Long> uniqueIds = IsolatedTxHelper.uniqueIds(ids);
+        BulkActionResult result = new BulkActionResult(uniqueIds.size());
+        UpdateUserStatusRequest req = new UpdateUserStatusRequest();
+        req.setStatus(status);
+        for (Long id : uniqueIds) {
+            try {
+                IsolatedTxHelper.runInNewTransaction(transactionManager, () -> execute(id, req, currentAdminUsername));
+                result.addSuccess(id);
+            } catch (Exception ex) {
+                result.addFailure(id, ex.getMessage());
+            }
+        }
+        return result;
+    }
+
+    @Override
+    @com.ticket.shared.annotation.AdminAuditable(action = "USER_BULK_ROLE", resourceType = "USER")
+    public BulkActionResult bulkChangeUserRole(List<Long> ids, String roleCode, String currentAdminUsername) {
+        List<Long> uniqueIds = IsolatedTxHelper.uniqueIds(ids);
+        BulkActionResult result = new BulkActionResult(uniqueIds.size());
+        ChangeUserRoleRequest req = new ChangeUserRoleRequest();
+        req.setRole(roleCode);
+        for (Long id : uniqueIds) {
+            try {
+                IsolatedTxHelper.runInNewTransaction(transactionManager, () -> execute(id, req, currentAdminUsername));
+                result.addSuccess(id);
+            } catch (Exception ex) {
+                result.addFailure(id, ex.getMessage());
+            }
+        }
+        return result;
+    }
+
+    @Override
+    @com.ticket.shared.annotation.AdminAuditable(action = "USER_BULK_SOFT_DELETE", resourceType = "USER")
+    public BulkActionResult bulkSoftDeleteUsers(List<Long> ids, String currentAdminUsername) {
+        List<Long> uniqueIds = IsolatedTxHelper.uniqueIds(ids);
+        BulkActionResult result = new BulkActionResult(uniqueIds.size());
+        for (Long id : uniqueIds) {
+            try {
+                IsolatedTxHelper.runInNewTransaction(transactionManager, () -> execute(id, currentAdminUsername));
+                result.addSuccess(id);
+            } catch (Exception ex) {
+                result.addFailure(id, ex.getMessage());
+            }
+        }
+        return result;
+    }
+
+    @Override
+    @com.ticket.shared.annotation.AdminAuditable(action = "USER_BULK_RESTORE", resourceType = "USER")
+    public BulkActionResult bulkRestoreUsers(List<Long> ids, String currentAdminUsername) {
+        List<Long> uniqueIds = IsolatedTxHelper.uniqueIds(ids);
+        BulkActionResult result = new BulkActionResult(uniqueIds.size());
+        for (Long id : uniqueIds) {
+            try {
+                IsolatedTxHelper.runInNewTransaction(transactionManager, () -> restoreUser(id, currentAdminUsername));
+                result.addSuccess(id);
+            } catch (Exception ex) {
+                result.addFailure(id, ex.getMessage());
+            }
+        }
+        return result;
+    }
+
+    @Override
+    @com.ticket.shared.annotation.AdminAuditable(action = "USER_BULK_HARD_DELETE", resourceType = "USER")
+    public BulkActionResult bulkHardDeleteUsers(List<Long> ids, String currentAdminUsername) {
+        SuperAdminGuard.requireSuperAdmin();
+        List<Long> uniqueIds = IsolatedTxHelper.uniqueIds(ids);
+        BulkActionResult result = new BulkActionResult(uniqueIds.size());
+        for (Long id : uniqueIds) {
+            try {
+                IsolatedTxHelper.runInNewTransaction(transactionManager, () -> hardDeleteUser(id, currentAdminUsername));
+                result.addSuccess(id);
+            } catch (Exception ex) {
+                result.addFailure(id, ex.getMessage());
+            }
+        }
+        return result;
+    }
+
+    private Long resolveAdminUserId(String username) {
+        if (username == null || username.isBlank()) return null;
+        return userRepository.findByUsername(username).map(User::getId).orElse(null);
+    }
+
+    private long countNative(String sql, Long id) {
+        if (entityManager == null) return 0L;
+        Object single = entityManager.createNativeQuery(sql).setParameter(1, id).getSingleResult();
+        return single instanceof Number n ? n.longValue() : 0L;
     }
 
     @Override

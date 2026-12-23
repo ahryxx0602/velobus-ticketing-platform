@@ -71,6 +71,7 @@ public class DatabaseSchemaMigrationConfig {
                     applyV6CreateSpringBatchAndReconciliationIfAbsent(conn);
                     applyV7AddReconciliationFencingAndPaymentTimeIndexIfAbsent(conn);
                     applyV8AddStationCoordinatesIfAbsent(conn);
+                    applyV9AddSoftDeleteAndActiveFlagIfAbsent(conn);
                 } finally {
                     if (mysqlAdvisoryLockAcquired) {
                         releaseMySqlAdvisoryLock(conn);
@@ -505,6 +506,88 @@ public class DatabaseSchemaMigrationConfig {
                 }
             }
             recordVersion(conn, "V8", "Add latitude and longitude coordinates to stations", "v8-stations-coordinates");
+        }
+
+        private void applyV9AddSoftDeleteAndActiveFlagIfAbsent(Connection conn) throws Exception {
+            if (isVersionApplied(conn, "V9")) {
+                return;
+            }
+            java.util.List<String> softDeleteTables = java.util.List.of(
+                    "system_roles", "users", "stations", "trips",
+                    "bus_operators", "vehicles", "drivers", "banners"
+            );
+            for (String table : softDeleteTables) {
+                if (!tableExists(conn, table)) {
+                    continue;
+                }
+                try (Statement stmt = conn.createStatement()) {
+                    if (!columnExists(conn, table, "deleted_at")) {
+                        stmt.execute("ALTER TABLE " + table + " ADD COLUMN deleted_at TIMESTAMP NULL");
+                    }
+                    if (!columnExists(conn, table, "deleted_by")) {
+                        stmt.execute("ALTER TABLE " + table + " ADD COLUMN deleted_by BIGINT NULL");
+                    }
+                }
+            }
+
+            // Tables with UNIQUE natural keys need active_flag VIRTUAL column so soft-deleted rows do not block recreation
+            java.util.List<String> activeFlagTables = java.util.List.of(
+                    "system_roles", "users", "stations", "trips", "bus_operators", "vehicles"
+            );
+            for (String table : activeFlagTables) {
+                if (!tableExists(conn, table)) {
+                    continue;
+                }
+                if (!columnExists(conn, table, "active_flag")) {
+                    try (Statement stmt = conn.createStatement()) {
+                        stmt.execute("ALTER TABLE " + table + " ADD COLUMN active_flag TINYINT AS (IF(deleted_at IS NULL, 1, NULL)) VIRTUAL");
+                    }
+                }
+            }
+
+            record UniqueRule(String table, String column, String indexName) {}
+            java.util.List<UniqueRule> uniqueRules = java.util.List.of(
+                    new UniqueRule("system_roles", "code", "uq_system_roles_code_active"),
+                    new UniqueRule("users", "username", "uq_users_username_active"),
+                    new UniqueRule("users", "email", "uq_users_email_active"),
+                    new UniqueRule("stations", "code", "uq_stations_code_active"),
+                    new UniqueRule("trips", "trip_code", "uq_trips_trip_code_active"),
+                    new UniqueRule("bus_operators", "user_id", "uq_bus_operators_user_id_active"),
+                    new UniqueRule("bus_operators", "tax_code", "uq_bus_operators_tax_code_active"),
+                    new UniqueRule("vehicles", "plate_number", "uq_vehicles_plate_number_active")
+            );
+            for (UniqueRule rule : uniqueRules) {
+                if (!tableExists(conn, rule.table())) {
+                    continue;
+                }
+                for (String legacyIdx : findSingleColumnUniqueIndexes(conn, rule.table(), rule.column())) {
+                    try (Statement stmt = conn.createStatement()) {
+                        stmt.execute("ALTER TABLE " + rule.table() + " DROP INDEX `" + legacyIdx + "`");
+                    }
+                }
+                if (!indexExists(conn, rule.table(), rule.indexName())) {
+                    try (Statement stmt = conn.createStatement()) {
+                        stmt.execute("CREATE UNIQUE INDEX " + rule.indexName() + " ON " + rule.table() + " (" + rule.column() + ", active_flag)");
+                    }
+                }
+            }
+
+            for (String table : softDeleteTables) {
+                if (tableExists(conn, table)) {
+                    if (!columnExists(conn, table, "deleted_at") || !columnExists(conn, table, "deleted_by")) {
+                        throw new IllegalStateException("V9 verification failed: missing soft-delete columns on " + table);
+                    }
+                }
+            }
+            for (UniqueRule rule : uniqueRules) {
+                if (tableExists(conn, rule.table())) {
+                    if (!columnExists(conn, rule.table(), "active_flag") || !indexExists(conn, rule.table(), rule.indexName())) {
+                        throw new IllegalStateException("V9 verification failed: missing active_flag or index " + rule.indexName() + " on " + rule.table());
+                    }
+                }
+            }
+            recordVersion(conn, "V9", "Add soft-delete columns and active_flag composite unique indexes", "v9-soft-delete-active-flag");
+            log.info("[DB MIGRATION] Recorded V9 migration in schema_version_history");
         }
 
         private boolean isVersionApplied(Connection conn, String version) throws Exception {

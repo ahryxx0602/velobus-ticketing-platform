@@ -101,6 +101,14 @@ public class AdminApiPermissionFilter extends OncePerRequestFilter {
             new EndpointRule(Set.of("GET", "PUT"), "/api/v1/admin/settings", List.of("SYSTEM_SETTINGS_MANAGE")),
 
             // 3. MODULE 2: OPERATORS
+            new EndpointRule(Set.of("GET"), "/api/v1/admin/partners/operators/trash", List.of("OPERATOR_VIEW", "OPERATOR_CREATE_UPDATE")),
+            new EndpointRule(Set.of("POST"), "/api/v1/admin/partners/operators/bulk-approve", List.of("OPERATOR_APPROVE_REJECT")),
+            new EndpointRule(Set.of("POST"), "/api/v1/admin/partners/operators/bulk-reject", List.of("OPERATOR_APPROVE_REJECT")),
+            new EndpointRule(Set.of("POST"), "/api/v1/admin/partners/operators/bulk-suspend", List.of("OPERATOR_SUSPEND")),
+            new EndpointRule(Set.of("POST"), "/api/v1/admin/partners/operators/bulk-commission", List.of("OPERATOR_COMMISSION_MANAGE")),
+            new EndpointRule(Set.of("POST"), "/api/v1/admin/partners/operators/bulk-soft-delete", List.of("OPERATOR_CREATE_UPDATE")),
+            new EndpointRule(Set.of("POST"), "/api/v1/admin/partners/operators/bulk-restore", List.of("OPERATOR_CREATE_UPDATE")),
+            new EndpointRule(Set.of("POST"), "/api/v1/admin/partners/operators/*/restore", List.of("OPERATOR_CREATE_UPDATE")),
             new EndpointRule(Set.of("PUT"), "/api/v1/admin/partners/operators/*/approve", List.of("OPERATOR_APPROVE_REJECT")),
             new EndpointRule(Set.of("PUT"), "/api/v1/admin/partners/operators/*/reject", List.of("OPERATOR_APPROVE_REJECT")),
             new EndpointRule(Set.of("PUT"), "/api/v1/admin/partners/operators/*/suspend", List.of("OPERATOR_SUSPEND")),
@@ -117,6 +125,12 @@ public class AdminApiPermissionFilter extends OncePerRequestFilter {
             new EndpointRule(Set.of("GET"), "/api/v1/admin/partners/withdrawals/*", List.of("WITHDRAWAL_VIEW")),
 
             // 5. MODULE 4: BANNERS
+            new EndpointRule(Set.of("GET"), "/api/v1/admin/partners/banners/trash", List.of("BANNER_VIEW", "BANNER_CREATE_DELETE")),
+            new EndpointRule(Set.of("POST"), "/api/v1/admin/partners/banners/bulk-approve", List.of("BANNER_APPROVE_REJECT")),
+            new EndpointRule(Set.of("POST"), "/api/v1/admin/partners/banners/bulk-reject", List.of("BANNER_APPROVE_REJECT")),
+            new EndpointRule(Set.of("POST"), "/api/v1/admin/partners/banners/bulk-soft-delete", List.of("BANNER_CREATE_DELETE")),
+            new EndpointRule(Set.of("POST"), "/api/v1/admin/partners/banners/bulk-restore", List.of("BANNER_CREATE_DELETE")),
+            new EndpointRule(Set.of("POST"), "/api/v1/admin/partners/banners/*/restore", List.of("BANNER_CREATE_DELETE")),
             new EndpointRule(Set.of("PUT"), "/api/v1/admin/partners/banners/*/approve", List.of("BANNER_APPROVE_REJECT")),
             new EndpointRule(Set.of("PUT"), "/api/v1/admin/partners/banners/*/reject", List.of("BANNER_APPROVE_REJECT")),
             new EndpointRule(Set.of("GET"), "/api/v1/admin/partners/banners", List.of("BANNER_VIEW")),
@@ -127,6 +141,12 @@ public class AdminApiPermissionFilter extends OncePerRequestFilter {
             new EndpointRule(Set.of("PUT", "DELETE"), "/api/v1/admin/partners/banners/*", List.of("BANNER_CREATE_DELETE")),
 
             // 6. MODULE 5: IAM - USERS
+            new EndpointRule(Set.of("GET"), "/api/v1/admin/users/trash", List.of("USER_VIEW", "USER_CREATE_UPDATE_DELETE")),
+            new EndpointRule(Set.of("POST"), "/api/v1/admin/users/bulk-status", List.of("USER_STATUS_LOCK")),
+            new EndpointRule(Set.of("POST"), "/api/v1/admin/users/bulk-role", List.of("USER_ROLE_ASSIGN")),
+            new EndpointRule(Set.of("POST"), "/api/v1/admin/users/bulk-soft-delete", List.of("USER_CREATE_UPDATE_DELETE")),
+            new EndpointRule(Set.of("POST"), "/api/v1/admin/users/bulk-restore", List.of("USER_CREATE_UPDATE_DELETE")),
+            new EndpointRule(Set.of("POST"), "/api/v1/admin/users/*/restore", List.of("USER_CREATE_UPDATE_DELETE")),
             new EndpointRule(Set.of("PATCH"), "/api/v1/admin/users/*/status", List.of("USER_STATUS_LOCK")),
             new EndpointRule(Set.of("POST"), "/api/v1/admin/users/*/reset-password", List.of("USER_PASSWORD_RESET")),
             new EndpointRule(Set.of("PATCH"), "/api/v1/admin/users/*/role", List.of("USER_ROLE_ASSIGN")),
@@ -136,6 +156,10 @@ public class AdminApiPermissionFilter extends OncePerRequestFilter {
             new EndpointRule(Set.of("PUT", "DELETE"), "/api/v1/admin/users/*", List.of("USER_CREATE_UPDATE_DELETE")),
 
             // 7. MODULE 5: IAM - ROLES
+            new EndpointRule(Set.of("GET"), "/api/v1/admin/roles/trash", List.of("ROLE_MANAGE_CRUD")),
+            new EndpointRule(Set.of("POST"), "/api/v1/admin/roles/bulk-soft-delete", List.of("ROLE_MANAGE_CRUD")),
+            new EndpointRule(Set.of("POST"), "/api/v1/admin/roles/bulk-restore", List.of("ROLE_MANAGE_CRUD")),
+            new EndpointRule(Set.of("POST"), "/api/v1/admin/roles/*/restore", List.of("ROLE_MANAGE_CRUD")),
             new EndpointRule(Set.of("GET"), "/api/v1/admin/roles/permissions-catalog", List.of("ROLE_MANAGE_CRUD", "USER_VIEW", "USER_CREATE_UPDATE_DELETE", "USER_ROLE_ASSIGN")),
             new EndpointRule(Set.of("GET"), "/api/v1/admin/roles", List.of("ROLE_MANAGE_CRUD", "USER_VIEW", "USER_CREATE_UPDATE_DELETE", "USER_ROLE_ASSIGN")),
             new EndpointRule(Set.of("GET"), "/api/v1/admin/roles/*", List.of("ROLE_MANAGE_CRUD", "USER_VIEW", "USER_CREATE_UPDATE_DELETE", "USER_ROLE_ASSIGN")),
@@ -148,10 +172,20 @@ public class AdminApiPermissionFilter extends OncePerRequestFilter {
             new EndpointRule(Set.of("GET"), "/api/v1/admin/bookings/*", List.of("BOOKING_VIEW")),
 
             // 9. MODULE 7: STATIONS & TRIPS
+            new EndpointRule(Set.of("GET"), "/api/v1/admin/stations/trash", List.of("STATION_VIEW", "STATION_CREATE_UPDATE_DELETE")),
+            new EndpointRule(Set.of("POST"), "/api/v1/admin/stations/bulk", List.of("STATION_CREATE_UPDATE_DELETE")),
+            new EndpointRule(Set.of("POST"), "/api/v1/admin/stations/bulk-soft-delete", List.of("STATION_CREATE_UPDATE_DELETE")),
+            new EndpointRule(Set.of("POST"), "/api/v1/admin/stations/bulk-restore", List.of("STATION_CREATE_UPDATE_DELETE")),
+            new EndpointRule(Set.of("POST"), "/api/v1/admin/stations/*/restore", List.of("STATION_CREATE_UPDATE_DELETE")),
             new EndpointRule(Set.of("GET"), "/api/v1/admin/stations", List.of("STATION_VIEW", "TRIP_MANAGE_CRUD")),
             new EndpointRule(Set.of("GET"), "/api/v1/admin/stations/*", List.of("STATION_VIEW", "TRIP_MANAGE_CRUD")),
             new EndpointRule(Set.of("POST"), "/api/v1/admin/stations", List.of("STATION_CREATE_UPDATE_DELETE")),
             new EndpointRule(Set.of("PUT", "DELETE"), "/api/v1/admin/stations/*", List.of("STATION_CREATE_UPDATE_DELETE")),
+            new EndpointRule(Set.of("GET"), "/api/v1/admin/trips/trash", List.of("TRIP_MANAGE_CRUD")),
+            new EndpointRule(Set.of("POST"), "/api/v1/admin/trips/bulk", List.of("TRIP_MANAGE_CRUD")),
+            new EndpointRule(Set.of("POST"), "/api/v1/admin/trips/bulk-soft-delete", List.of("TRIP_MANAGE_CRUD")),
+            new EndpointRule(Set.of("POST"), "/api/v1/admin/trips/bulk-restore", List.of("TRIP_MANAGE_CRUD")),
+            new EndpointRule(Set.of("POST"), "/api/v1/admin/trips/*/restore", List.of("TRIP_MANAGE_CRUD")),
             new EndpointRule(Set.of("GET", "POST"), "/api/v1/admin/trips", List.of("TRIP_MANAGE_CRUD")),
             new EndpointRule(Set.of("GET", "PUT", "PATCH", "DELETE"), "/api/v1/admin/trips/*", List.of("TRIP_MANAGE_CRUD")),
             new EndpointRule(Set.of("PUT", "PATCH", "POST"), "/api/v1/admin/trips/*/cancel", List.of("TRIP_MANAGE_CRUD"))

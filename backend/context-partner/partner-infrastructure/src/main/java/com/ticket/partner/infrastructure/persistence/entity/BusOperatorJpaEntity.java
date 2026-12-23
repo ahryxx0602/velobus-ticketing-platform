@@ -22,7 +22,7 @@ public class BusOperatorJpaEntity {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
-    @Column(name = "user_id", nullable = false, unique = true)
+    @Column(name = "user_id", nullable = false)
     private Long userId;
 
     @Column(name = "business_name", nullable = false, length = 150)
@@ -31,7 +31,7 @@ public class BusOperatorJpaEntity {
     @Column(name = "brand_name", nullable = false, length = 100)
     private String brandName;
 
-    @Column(name = "tax_code", nullable = false, unique = true, length = 30)
+    @Column(name = "tax_code", nullable = false, length = 30)
     private String taxCode;
 
     @Column(name = "contact_phone", nullable = false, length = 20)
@@ -59,6 +59,12 @@ public class BusOperatorJpaEntity {
     @Version
     @Column(nullable = false)
     private Long version;
+
+    @Column(name = "deleted_at")
+    private LocalDateTime deletedAt;
+
+    @Column(name = "deleted_by")
+    private Long deletedBy;
 
     @CreationTimestamp
     @Column(name = "created_at", updatable = false)

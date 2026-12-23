@@ -19,7 +19,7 @@ public class SystemRoleRepositoryImpl implements SystemRoleRepository {
 
     @Override
     public Optional<SystemRole> findById(Long id) {
-        return jpaRepository.findById(id).map(this::toDomain);
+        return jpaRepository.findByIdAndDeletedAtIsNull(id).map(this::toDomain);
     }
 
     @Override

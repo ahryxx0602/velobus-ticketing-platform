@@ -4,8 +4,16 @@ import com.ticket.identity.application.dto.*;
 import com.ticket.identity.application.usecase.*;
 import com.ticket.identity.domain.model.UserStatus;
 import com.ticket.shared.dto.ApiResponse;
+import com.ticket.shared.dto.BulkActionResult;
+import com.ticket.shared.dto.BulkIdsRequest;
 import com.ticket.shared.dto.PageResponse;
+import com.ticket.shared.security.SuperAdminGuard;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotEmpty;
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Size;
+import lombok.Data;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
@@ -14,6 +22,7 @@ import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
 import java.security.Principal;
+import java.util.List;
 
 @RestController
 @RequestMapping("/api/v1/admin/users")
@@ -30,6 +39,12 @@ public class AdminUserController {
     private AdminCreateUserUseCase createUserUseCase;
     private AdminUpdateUserUseCase updateUserUseCase;
     private AdminDeleteUserUseCase deleteUserUseCase;
+    private AdminBulkUsersUseCase bulkUsersUseCase;
+
+    @Autowired(required = false)
+    public void setBulkUsersUseCase(AdminBulkUsersUseCase bulkUsersUseCase) {
+        this.bulkUsersUseCase = bulkUsersUseCase;
+    }
 
     @Autowired(required = false)
     public void setCreateUserUseCase(AdminCreateUserUseCase createUserUseCase) {
@@ -123,5 +138,84 @@ public class AdminUserController {
             resetPasswordUseCase.execute(id, request);
         }
         return ApiResponse.ok("User password reset successfully", null);
+    }
+
+    @GetMapping("/trash")
+    public ApiResponse<List<UserDetailResponse>> getTrashedUsers() {
+        return ApiResponse.ok("Trashed users retrieved successfully", bulkUsersUseCase.getTrashedUsers());
+    }
+
+    @PostMapping("/{id}/restore")
+    public ApiResponse<Void> restoreUser(@PathVariable Long id, Principal principal) {
+        String adminUsername = principal != null ? principal.getName() : "admin";
+        bulkUsersUseCase.restoreUser(id, adminUsername);
+        return ApiResponse.ok("User restored successfully", null);
+    }
+
+    @DeleteMapping("/{id}/hard")
+    public ApiResponse<Void> hardDeleteUser(@PathVariable Long id, Principal principal) {
+        SuperAdminGuard.requireSuperAdmin();
+        String adminUsername = principal != null ? principal.getName() : "admin";
+        bulkUsersUseCase.hardDeleteUser(id, adminUsername);
+        return ApiResponse.ok("User permanently deleted", null);
+    }
+
+    @PostMapping("/bulk-status")
+    public ApiResponse<BulkActionResult> bulkUpdateStatus(
+            @Valid @RequestBody BulkUserStatusRequest request,
+            Principal principal) {
+        String adminUsername = principal != null ? principal.getName() : "admin";
+        return ApiResponse.ok("Bulk status update processed", bulkUsersUseCase.bulkUpdateUserStatus(request.getIds(), request.getStatus(), adminUsername));
+    }
+
+    @PostMapping("/bulk-role")
+    public ApiResponse<BulkActionResult> bulkChangeRole(
+            @Valid @RequestBody BulkUserRoleRequest request,
+            Principal principal) {
+        String adminUsername = principal != null ? principal.getName() : "admin";
+        return ApiResponse.ok("Bulk role update processed", bulkUsersUseCase.bulkChangeUserRole(request.getIds(), request.getRole(), adminUsername));
+    }
+
+    @PostMapping("/bulk-soft-delete")
+    public ApiResponse<BulkActionResult> bulkSoftDeleteUsers(
+            @Valid @RequestBody BulkIdsRequest request,
+            Principal principal) {
+        String adminUsername = principal != null ? principal.getName() : "admin";
+        return ApiResponse.ok("Bulk soft-delete users processed", bulkUsersUseCase.bulkSoftDeleteUsers(request.getIds(), adminUsername));
+    }
+
+    @PostMapping("/bulk-restore")
+    public ApiResponse<BulkActionResult> bulkRestoreUsers(
+            @Valid @RequestBody BulkIdsRequest request,
+            Principal principal) {
+        String adminUsername = principal != null ? principal.getName() : "admin";
+        return ApiResponse.ok("Bulk restore users processed", bulkUsersUseCase.bulkRestoreUsers(request.getIds(), adminUsername));
+    }
+
+    @PostMapping("/bulk-hard-delete")
+    public ApiResponse<BulkActionResult> bulkHardDeleteUsers(
+            @Valid @RequestBody BulkIdsRequest request,
+            Principal principal) {
+        SuperAdminGuard.requireSuperAdmin();
+        String adminUsername = principal != null ? principal.getName() : "admin";
+        return ApiResponse.ok("Bulk hard-delete users processed", bulkUsersUseCase.bulkHardDeleteUsers(request.getIds(), adminUsername));
+    }
+
+    @Data
+    public static class BulkUserStatusRequest {
+        @NotEmpty
+        @Size(max = 200, message = "Tối đa 200 tài khoản mỗi lần")
+        private List<@NotNull Long> ids;
+        @NotNull
+        private UserStatus status;
+    }
+
+    @Data
+    public static class BulkUserRoleRequest {
+        @NotEmpty
+        @Size(max = 200, message = "Tối đa 200 tài khoản mỗi lần")
+        private List<@NotNull Long> ids;
+        @NotBlank
+        private String role;
     }
 }

@@ -19,12 +19,15 @@ import {
   Info,
   DollarSign,
   Route,
-  ArrowRight
+  ArrowRight,
+  Layers,
+  X
 } from 'lucide-vue-next'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { Input } from '@/components/ui/input'
 import { Alert, AlertTitle, AlertDescription } from '@/components/ui/alert'
+import BulkResultDialog from '@/shared/components/BulkResultDialog.vue'
 import {
   Dialog,
   DialogContent,
@@ -57,6 +60,183 @@ const VALID_TRIP_STATUSES = new Set(['SCHEDULED', 'DEPARTED', 'CANCELLED'])
 const isCreatingTrip = ref(false)
 const isScheduleModalOpen = ref(false)
 const tripFormError = ref('')
+
+// Batch Trip Scheduling State
+const isBatchScheduleModalOpen = ref(false)
+const isBatchCreatingTrips = ref(false)
+const batchFormError = ref('')
+const newTimeSlotInput = ref('08:00')
+const batchForm = ref({
+  tripCodePrefix: '',
+  vehicleId: '',
+  departureStationId: '',
+  arrivalStationId: '',
+  startDate: '',
+  endDate: '',
+  timeSlots: ['08:00', '14:00'],
+  durationMinutes: 360,
+  basePrice: 250000
+})
+
+// Bulk Result Dialog State
+const isBulkResultOpen = ref(false)
+const bulkResultData = ref(null)
+
+function openBatchScheduleModal() {
+  const today = new Date().toISOString().slice(0, 10)
+  batchForm.value = {
+    tripCodePrefix: '',
+    vehicleId: '',
+    departureStationId: '',
+    arrivalStationId: '',
+    startDate: today,
+    endDate: today,
+    timeSlots: ['08:00', '14:00'],
+    durationMinutes: 360,
+    basePrice: 250000
+  }
+  newTimeSlotInput.value = '18:00'
+  batchFormError.value = ''
+  isBatchScheduleModalOpen.value = true
+}
+
+function addTimeSlot() {
+  const slot = newTimeSlotInput.value?.trim()
+  if (!slot || !/^\d{2}:\d{2}$/.test(slot)) return
+  if (!batchForm.value.timeSlots.includes(slot)) {
+    batchForm.value.timeSlots = [...batchForm.value.timeSlots, slot].sort()
+  }
+}
+
+function removeTimeSlot(slot) {
+  batchForm.value.timeSlots = batchForm.value.timeSlots.filter(s => s !== slot)
+}
+
+function formatLocalDateTime(dateObj) {
+  const y = dateObj.getFullYear()
+  const m = String(dateObj.getMonth() + 1).padStart(2, '0')
+  const d = String(dateObj.getDate()).padStart(2, '0')
+  const hh = String(dateObj.getHours()).padStart(2, '0')
+  const mm = String(dateObj.getMinutes()).padStart(2, '0')
+  return `${y}-${m}-${d}T${hh}:${mm}:00`
+}
+
+const generatedBatchTrips = computed(() => {
+  const { tripCodePrefix, vehicleId, departureStationId, arrivalStationId, startDate, endDate, timeSlots, durationMinutes, basePrice } = batchForm.value
+  if (!startDate || !endDate || !timeSlots.length || !durationMinutes || durationMinutes <= 0) return []
+
+  const start = new Date(`${startDate}T00:00:00`)
+  const end = new Date(`${endDate}T00:00:00`)
+  if (isNaN(start.getTime()) || isNaN(end.getTime()) || end < start) return []
+
+  const prefix = (tripCodePrefix || 'TRIP').trim().toUpperCase()
+  const items = []
+  const cursor = new Date(start)
+  let dayCount = 0
+
+  while (cursor <= end && dayCount < 31) {
+    const y = cursor.getFullYear()
+    const m = String(cursor.getMonth() + 1).padStart(2, '0')
+    const d = String(cursor.getDate()).padStart(2, '0')
+    const dateCompact = `${m}${d}`
+
+    for (const slot of timeSlots) {
+      const [hh, mm] = slot.split(':').map(Number)
+      const depDate = new Date(y, cursor.getMonth(), cursor.getDate(), hh, mm, 0)
+      const arrDate = new Date(depDate.getTime() + Number(durationMinutes) * 60 * 1000)
+      const slotCompact = slot.replace(':', '')
+      items.push({
+        tripCode: `${prefix}-${dateCompact}-${slotCompact}`,
+        vehicleId: Number(vehicleId),
+        departureStationId: Number(departureStationId),
+        arrivalStationId: Number(arrivalStationId),
+        departureTime: formatLocalDateTime(depDate),
+        arrivalTime: formatLocalDateTime(arrDate),
+        basePrice: Number(basePrice)
+      })
+    }
+
+    cursor.setDate(cursor.getDate() + 1)
+    dayCount++
+  }
+
+  return items
+})
+
+async function handleBatchScheduleTrips() {
+  if (isBatchCreatingTrips.value) return
+  batchFormError.value = ''
+
+  const trimmedPrefix = batchForm.value.tripCodePrefix?.trim() || ''
+  if (!trimmedPrefix) {
+    batchFormError.value = 'Vui lòng nhập tiền tố mã chuyến (VD: SG-DL)'
+    return
+  }
+  if (trimmedPrefix.length > 10) {
+    batchFormError.value = 'Tiền tố mã chuyến tối đa 10 ký tự (để tổng mã chuyến không vượt quá 20 ký tự)'
+    toast.error(batchFormError.value)
+    return
+  }
+  if (!batchForm.value.vehicleId) {
+    batchFormError.value = 'Vui lòng chọn phương tiện vận hành'
+    return
+  }
+  const depStationId = Number(batchForm.value.departureStationId)
+  const arrStationId = Number(batchForm.value.arrivalStationId)
+  if (!depStationId || !arrStationId) {
+    batchFormError.value = 'Vui lòng chọn bến đi và bến đến'
+    return
+  }
+  if (depStationId === arrStationId) {
+    batchFormError.value = 'Bến đến phải khác bến đi'
+    return
+  }
+  if (!batchForm.value.startDate || !batchForm.value.endDate || batchForm.value.endDate < batchForm.value.startDate) {
+    batchFormError.value = 'Khoảng ngày lập lịch không hợp lệ'
+    return
+  }
+  if (batchForm.value.timeSlots.length === 0) {
+    batchFormError.value = 'Vui lòng thêm ít nhất 1 khung giờ xuất bến'
+    return
+  }
+  if (!batchForm.value.durationMinutes || Number(batchForm.value.durationMinutes) <= 0) {
+    batchFormError.value = 'Thời gian hành trình phải lớn hơn 0 phút'
+    return
+  }
+  if (!batchForm.value.basePrice || Number(batchForm.value.basePrice) < 10000) {
+    batchFormError.value = 'Giá vé cơ sở tối thiểu là 10.000 VNĐ'
+    return
+  }
+
+  const items = generatedBatchTrips.value
+  if (items.length === 0) {
+    batchFormError.value = 'Không có chuyến xe nào được tạo từ cấu hình hiện tại'
+    return
+  }
+  if (items.length > 100) {
+    batchFormError.value = 'Mỗi lần lập lịch hàng loạt tối đa 100 chuyến. Vui lòng thu gọn khoảng ngày hoặc khung giờ.'
+    return
+  }
+
+  isBatchCreatingTrips.value = true
+  try {
+    const res = await partnerApi.bulkCreateTrips(items)
+    const data = res?.data?.data !== undefined ? res.data.data : res?.data
+    isBatchScheduleModalOpen.value = false
+    if (data && typeof data === 'object') {
+      bulkResultData.value = data
+      isBulkResultOpen.value = true
+    } else {
+      toast.success(`Đã gửi yêu cầu lập lịch ${items.length} chuyến xe`)
+    }
+    await fetchTrips(0)
+  } catch (err) {
+    batchFormError.value = err?.response?.data?.message || err?.message || 'Lỗi khi lập lịch nhiều chuyến xe'
+    toast.error(batchFormError.value)
+  } finally {
+    isBatchCreatingTrips.value = false
+  }
+}
 
 const tripForm = ref({
   tripCode: '',
@@ -384,6 +564,15 @@ onMounted(async () => {
 
       <div class="flex items-center gap-2">
         <Button
+          variant="outline"
+          size="sm"
+          data-testid="btn-open-batch-schedule"
+          class="text-xs font-semibold"
+          @click="openBatchScheduleModal"
+        >
+          <Layers class="w-3.5 h-3.5 mr-1" /> Lập lịch nhiều chuyến
+        </Button>
+        <Button
           size="sm"
           data-testid="btn-open-schedule"
           class="bg-primary hover:bg-primary/90 text-primary-foreground text-xs font-semibold"
@@ -703,5 +892,207 @@ onMounted(async () => {
         </DialogFooter>
       </DialogContent>
     </Dialog>
+
+    <!-- BATCH SCHEDULE MODAL (Dialog) -->
+    <Dialog :open="isBatchScheduleModalOpen" @update:open="isBatchScheduleModalOpen = $event">
+      <DialogContent class="sm:max-w-[640px]" data-testid="batch-schedule-modal">
+        <DialogHeader>
+          <DialogTitle class="text-base font-bold text-foreground flex items-center gap-2">
+            <Layers class="w-4 h-4 text-primary" />
+            <span>Lập lịch nhiều chuyến (Theo ngày & khung giờ)</span>
+          </DialogTitle>
+          <DialogDescription class="text-xs text-muted-foreground">
+            Tạo hàng loạt chuyến xe theo dải ngày và các khung giờ xuất bến. Hệ thống sẽ kiểm tra thời gian đệm 30 phút cho từng chuyến.
+          </DialogDescription>
+        </DialogHeader>
+
+        <div v-if="batchFormError" class="p-3 bg-destructive/10 border border-destructive/20 rounded-md text-xs text-destructive">
+          {{ batchFormError }}
+        </div>
+
+        <div class="space-y-3.5 py-2 max-h-[65vh] overflow-y-auto pr-1">
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label class="text-xs font-semibold text-foreground">Tiền tố mã chuyến <span class="text-destructive">*</span></label>
+              <Input
+                v-model="batchForm.tripCodePrefix"
+                placeholder="VD: SG-DL"
+                class="mt-1 font-mono uppercase text-xs font-bold"
+                :disabled="isBatchCreatingTrips"
+              />
+            </div>
+            <div>
+              <label class="text-xs font-semibold text-foreground">Phương tiện vận hành <span class="text-destructive">*</span></label>
+              <select
+                v-model="batchForm.vehicleId"
+                class="mt-1 w-full h-9 px-3 rounded-md border border-input bg-background text-xs text-foreground focus:ring-1 focus:ring-primary focus:outline-none"
+                :disabled="isBatchCreatingTrips"
+              >
+                <option value="" disabled>-- Chọn phương tiện --</option>
+                <option v-for="v in activeVehicles" :key="v.id" :value="String(v.id)">
+                  {{ v.plateNumber }} ({{ v.modelName || 'Xe' }} - {{ v.totalSeats }} chỗ)
+                </option>
+              </select>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-2 gap-3">
+            <div>
+              <label class="text-xs font-semibold text-foreground">Bến xuất phát (Đi) <span class="text-destructive">*</span></label>
+              <select
+                v-model="batchForm.departureStationId"
+                class="mt-1 w-full h-9 px-3 rounded-md border border-input bg-background text-xs text-foreground focus:ring-1 focus:ring-primary focus:outline-none"
+                :disabled="isBatchCreatingTrips"
+              >
+                <option value="" disabled>-- Chọn bến đi --</option>
+                <option v-for="s in stations" :key="s.id" :value="String(s.id)">
+                  {{ s.name }} ({{ s.city }})
+                </option>
+              </select>
+            </div>
+            <div>
+              <label class="text-xs font-semibold text-foreground">Bến đến <span class="text-destructive">*</span></label>
+              <select
+                v-model="batchForm.arrivalStationId"
+                class="mt-1 w-full h-9 px-3 rounded-md border border-input bg-background text-xs text-foreground focus:ring-1 focus:ring-primary focus:outline-none"
+                :disabled="isBatchCreatingTrips"
+              >
+                <option value="" disabled>-- Chọn bến đến --</option>
+                <option v-for="s in stations" :key="s.id" :value="String(s.id)">
+                  {{ s.name }} ({{ s.city }})
+                </option>
+              </select>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-2 gap-3">
+            <div>
+              <label class="text-xs font-semibold text-foreground">Từ ngày <span class="text-destructive">*</span></label>
+              <Input
+                v-model="batchForm.startDate"
+                type="date"
+                class="mt-1 text-xs font-mono"
+                :disabled="isBatchCreatingTrips"
+              />
+            </div>
+            <div>
+              <label class="text-xs font-semibold text-foreground">Đến ngày <span class="text-destructive">*</span></label>
+              <Input
+                v-model="batchForm.endDate"
+                type="date"
+                class="mt-1 text-xs font-mono"
+                :disabled="isBatchCreatingTrips"
+              />
+            </div>
+          </div>
+
+          <div class="space-y-2">
+            <label class="text-xs font-semibold text-foreground">Các khung giờ xuất bến <span class="text-destructive">*</span></label>
+            <div class="flex items-center gap-2">
+              <Input
+                v-model="newTimeSlotInput"
+                type="time"
+                class="w-36 h-8 text-xs font-mono"
+                :disabled="isBatchCreatingTrips"
+              />
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                class="h-8 text-xs"
+                :disabled="isBatchCreatingTrips"
+                @click="addTimeSlot"
+              >
+                <Plus class="w-3.5 h-3.5 mr-1" /> Thêm khung giờ
+              </Button>
+            </div>
+            <div class="flex flex-wrap gap-1.5">
+              <Badge
+                v-for="slot in batchForm.timeSlots"
+                :key="slot"
+                variant="secondary"
+                class="text-xs font-mono gap-1 pr-1"
+              >
+                <span>{{ slot }}</span>
+                <button
+                  type="button"
+                  class="rounded-full p-0.5 hover:bg-muted text-muted-foreground hover:text-destructive"
+                  :disabled="isBatchCreatingTrips"
+                  @click="removeTimeSlot(slot)"
+                >
+                  <X class="w-3 h-3" />
+                </button>
+              </Badge>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-2 gap-3">
+            <div>
+              <label class="text-xs font-semibold text-foreground">Thời lượng hành trình (phút) <span class="text-destructive">*</span></label>
+              <Input
+                v-model.number="batchForm.durationMinutes"
+                type="number"
+                min="15"
+                step="15"
+                class="mt-1 text-xs font-mono"
+                :disabled="isBatchCreatingTrips"
+              />
+            </div>
+            <div>
+              <label class="text-xs font-semibold text-foreground">Giá vé cơ sở (VNĐ) <span class="text-destructive">*</span></label>
+              <Input
+                v-model.number="batchForm.basePrice"
+                type="number"
+                min="10000"
+                step="10000"
+                class="mt-1 text-xs font-mono font-bold"
+                :disabled="isBatchCreatingTrips"
+              />
+            </div>
+          </div>
+
+          <div class="rounded-lg border border-border bg-muted/30 p-3 text-xs space-y-1.5">
+            <div class="flex items-center justify-between">
+              <span class="font-semibold text-foreground">Xem trước số chuyến sẽ tạo:</span>
+              <Badge variant="outline" class="font-mono font-bold text-primary">
+                {{ generatedBatchTrips.length }} chuyến
+              </Badge>
+            </div>
+            <div v-if="generatedBatchTrips.length > 0" class="text-[11px] text-muted-foreground space-y-0.5">
+              <div v-for="preview in generatedBatchTrips.slice(0, 3)" :key="preview.tripCode" class="font-mono">
+                • {{ preview.tripCode }}: {{ preview.departureTime }} → {{ preview.arrivalTime }}
+              </div>
+              <div v-if="generatedBatchTrips.length > 3" class="italic">
+                ... và {{ generatedBatchTrips.length - 3 }} chuyến khác
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <DialogFooter class="gap-2 sm:gap-0">
+          <Button variant="outline" size="sm" @click="isBatchScheduleModalOpen = false" :disabled="isBatchCreatingTrips" class="text-xs">
+            Hủy Bỏ
+          </Button>
+          <Button
+            size="sm"
+            data-testid="btn-submit-batch-schedule"
+            :disabled="isBatchCreatingTrips || generatedBatchTrips.length === 0"
+            class="text-xs"
+            @click="handleBatchScheduleTrips"
+          >
+            <RefreshCw v-if="isBatchCreatingTrips" class="w-3.5 h-3.5 mr-1.5 animate-spin" />
+            Tạo {{ generatedBatchTrips.length }} Chuyến Xe
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+
+    <!-- BULK RESULT DIALOG -->
+    <BulkResultDialog
+      :open="isBulkResultOpen"
+      title="Kết quả lập lịch chuyến xe hàng loạt"
+      :result="bulkResultData"
+      @update:open="isBulkResultOpen = $event"
+    />
   </div>
 </template>

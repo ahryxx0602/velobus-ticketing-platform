@@ -18,7 +18,7 @@ public class StationRepositoryImpl implements StationRepository {
 
     @Override
     public Optional<Station> findById(Long id) {
-        return jpaRepository.findById(id).map(this::toDomain);
+        return jpaRepository.findByIdAndDeletedAtIsNull(id).map(this::toDomain);
     }
 
     @Override

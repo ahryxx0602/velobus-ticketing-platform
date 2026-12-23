@@ -15,10 +15,10 @@ public class UserJpaEntity {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
-    @Column(nullable = false, unique = true, length = 50)
+    @Column(nullable = false, length = 50)
     private String username;
 
-    @Column(nullable = false, unique = true, length = 100)
+    @Column(nullable = false, length = 100)
     private String email;
 
     @Column(name = "password_hash", nullable = false)
@@ -42,6 +42,12 @@ public class UserJpaEntity {
 
     @Column(name = "token_version", nullable = false)
     private Long tokenVersion = 0L;
+
+    @Column(name = "deleted_at")
+    private LocalDateTime deletedAt;
+
+    @Column(name = "deleted_by")
+    private Long deletedBy;
 
     @Column(name = "created_at", updatable = false)
     private LocalDateTime createdAt;

@@ -14,12 +14,23 @@ import {
   Search,
   ChevronLeft,
   ChevronRight,
-  X
+  X,
+  RotateCcw,
+  ListPlus
 } from 'lucide-vue-next'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
+import { Checkbox } from '@/components/ui/checkbox'
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogDescription,
+  DialogFooter
+} from '@/components/ui/dialog'
 import {
   Select,
   SelectTrigger,
@@ -48,6 +59,8 @@ import {
 import EmptyState from '@/shared/components/EmptyState.vue'
 import StatusBadge from '@/shared/components/StatusBadge.vue'
 import StationPickerMap from '@/shared/components/map/StationPickerMap.vue'
+import BulkActionBar from '@/shared/components/BulkActionBar.vue'
+import BulkResultDialog from '@/shared/components/BulkResultDialog.vue'
 import { useAdminPermissions } from '@/modules/admin/composables/useAdminPermissions'
 import { adminApi } from '@/modules/admin/api'
 
@@ -60,15 +73,36 @@ const props = defineProps({
 
 const emit = defineEmits(['stations-changed'])
 
-const { hasPermission } = useAdminPermissions()
+const { hasPermission, isSuperAdmin } = useAdminPermissions()
 
+const activeTab = ref('ACTIVE')
 const stations = ref([])
 const stationsLoading = ref(false)
 const stationsError = ref('')
+const trashedStations = ref([])
+const trashedLoading = ref(false)
+const trashedError = ref('')
 const newStation = ref({ id: '', name: '', province: '', latitude: '', longitude: '' })
 const editingStationId = ref(null)
 const isSubmittingStation = ref(false)
 const stationToDelete = ref(null)
+
+// Multi-select & Bulk state
+const selectedStationIds = ref([])
+const bulkResultOpen = ref(false)
+const bulkResultTitle = ref('Kết quả xử lý hàng loạt')
+const bulkResultData = ref(null)
+const isBulkSoftDeleteOpen = ref(false)
+const hardDeleteTarget = ref(null)
+const isBulkHardDeleteOpen = ref(false)
+const isBulkMutating = ref(false)
+
+// Bulk Create modal state
+const isBulkCreateOpen = ref(false)
+const bulkCreateRows = ref([
+  { code: '', name: '', city: '', latitude: '', longitude: '' }
+])
+const isSubmittingBulkCreate = ref(false)
 
 async function fetchStations() {
   if (!hasPermission('STATION_VIEW')) return
@@ -226,7 +260,9 @@ async function executeDeleteStation() {
   isSubmittingStation.value = true
   try {
     const targetId = target.rawId || target.id
+    const numId = getStationNumericId(target)
     await adminApi.deleteStation(targetId)
+    selectedStationIds.value = selectedStationIds.value.filter(id => id !== numId)
     toast.success(`Đã xóa bến xe ${target.name} thành công`)
     stationToDelete.value = null
     await fetchStations()
@@ -236,6 +272,240 @@ async function executeDeleteStation() {
     toast.error(msg)
   } finally {
     isSubmittingStation.value = false
+  }
+}
+
+async function fetchTrashedStations() {
+  if (!hasPermission('STATION_VIEW')) return
+  trashedLoading.value = true
+  trashedError.value = ''
+  try {
+    const res = await adminApi.getTrashedStations()
+    const data = res?.data?.data !== undefined ? res.data.data : res?.data
+    if (Array.isArray(data)) {
+      trashedStations.value = data.map(s => ({
+        id: s.code || String(s.id),
+        rawId: s.id,
+        code: s.code || String(s.id),
+        name: s.name,
+        province: s.city || s.province || 'Việt Nam',
+        latitude: s.latitude ?? null,
+        longitude: s.longitude ?? null,
+        status: s.status || 'INACTIVE',
+        deletedAt: s.deletedAt || s.updatedAt || null
+      }))
+    } else {
+      trashedStations.value = []
+    }
+  } catch (err) {
+    trashedError.value = err?.response?.data?.message || err?.message || 'Không thể tải danh sách bến xe trong thùng rác.'
+    trashedStations.value = []
+  } finally {
+    trashedLoading.value = false
+  }
+}
+
+function switchTab(tab) {
+  activeTab.value = tab
+  selectedStationIds.value = []
+  if (tab === 'TRASH') {
+    fetchTrashedStations()
+  } else {
+    fetchStations()
+  }
+}
+
+function refreshCurrentTab() {
+  if (activeTab.value === 'TRASH') {
+    fetchTrashedStations()
+  } else {
+    fetchStations()
+  }
+}
+
+function getStationNumericId(s) {
+  return Number(s.rawId ?? s.id)
+}
+
+const currentVisibleStations = computed(() => {
+  return activeTab.value === 'TRASH' ? trashedStations.value : paginatedStations.value
+})
+
+const isAllCurrentSelected = computed(() => {
+  const list = currentVisibleStations.value
+  if (list.length === 0) return false
+  return list.every(s => selectedStationIds.value.includes(getStationNumericId(s)))
+})
+
+function toggleSelectAllCurrent(checked) {
+  const list = currentVisibleStations.value
+  if (checked) {
+    const ids = new Set(selectedStationIds.value)
+    list.forEach(s => ids.add(getStationNumericId(s)))
+    selectedStationIds.value = Array.from(ids)
+  } else {
+    const visibleSet = new Set(list.map(s => getStationNumericId(s)))
+    selectedStationIds.value = selectedStationIds.value.filter(id => !visibleSet.has(id))
+  }
+}
+
+function toggleStationSelection(station, checked) {
+  const numId = getStationNumericId(station)
+  if (checked) {
+    if (!selectedStationIds.value.includes(numId)) {
+      selectedStationIds.value = [...selectedStationIds.value, numId]
+    }
+  } else {
+    selectedStationIds.value = selectedStationIds.value.filter(id => id !== numId)
+  }
+}
+
+function showBulkResult(title, res) {
+  const data = res?.data?.data !== undefined ? res.data.data : res?.data
+  if (data && typeof data.totalRequested === 'number') {
+    bulkResultTitle.value = title
+    bulkResultData.value = data
+    bulkResultOpen.value = true
+  } else {
+    toast.success(`${title} thành công`)
+  }
+}
+
+// Bulk Create Handlers
+function openBulkCreateModal() {
+  bulkCreateRows.value = [{ code: '', name: '', city: '', latitude: '', longitude: '' }]
+  isBulkCreateOpen.value = true
+}
+
+function addBulkCreateRow() {
+  bulkCreateRows.value.push({ code: '', name: '', city: '', latitude: '', longitude: '' })
+}
+
+function removeBulkCreateRow(idx) {
+  if (bulkCreateRows.value.length <= 1) return
+  bulkCreateRows.value.splice(idx, 1)
+}
+
+async function handleBulkCreateStations() {
+  if (!hasPermission('STATION_CREATE_UPDATE_DELETE')) return
+  const validItems = bulkCreateRows.value
+    .filter(r => r.code.trim() && r.name.trim())
+    .map(r => {
+      const lat = String(r.latitude ?? '').trim()
+      const lng = String(r.longitude ?? '').trim()
+      return {
+        code: r.code.trim().toUpperCase(),
+        name: r.name.trim(),
+        city: r.city.trim() || 'Việt Nam',
+        ...(lat !== '' && Number.isFinite(Number(lat)) ? { latitude: Number(lat) } : {}),
+        ...(lng !== '' && Number.isFinite(Number(lng)) ? { longitude: Number(lng) } : {})
+      }
+    })
+
+  if (validItems.length === 0) {
+    toast.error('Vui lòng nhập ít nhất 1 dòng có đầy đủ Mã bến xe và Tên bến xe')
+    return
+  }
+
+  isSubmittingBulkCreate.value = true
+  try {
+    const res = await adminApi.bulkCreateStations(validItems)
+    isBulkCreateOpen.value = false
+    showBulkResult('Kết quả tạo hàng loạt bến xe', res)
+    await fetchStations()
+    emit('stations-changed')
+  } catch (err) {
+    toast.error(err?.response?.data?.message || err?.message || 'Lỗi khi tạo hàng loạt bến xe.')
+  } finally {
+    isSubmittingBulkCreate.value = false
+  }
+}
+
+// Bulk Soft Delete
+async function executeBulkSoftDelete() {
+  if (!hasPermission('STATION_CREATE_UPDATE_DELETE') || selectedStationIds.value.length === 0) return
+  isBulkMutating.value = true
+  try {
+    const res = await adminApi.bulkSoftDeleteStations(selectedStationIds.value)
+    isBulkSoftDeleteOpen.value = false
+    selectedStationIds.value = []
+    showBulkResult('Kết quả chuyển bến xe vào thùng rác', res)
+    await fetchStations()
+    emit('stations-changed')
+  } catch (err) {
+    toast.error(err?.response?.data?.message || err?.message || 'Lỗi khi xóa hàng loạt bến xe.')
+  } finally {
+    isBulkMutating.value = false
+  }
+}
+
+// Single & Bulk Restore
+async function handleRestoreStation(station) {
+  if (!hasPermission('STATION_CREATE_UPDATE_DELETE')) return
+  isBulkMutating.value = true
+  try {
+    const numId = getStationNumericId(station)
+    await adminApi.restoreStation(numId)
+    selectedStationIds.value = selectedStationIds.value.filter(id => id !== numId)
+    toast.success(`Đã khôi phục bến xe ${station.name}`)
+    await fetchTrashedStations()
+    emit('stations-changed')
+  } catch (err) {
+    toast.error(err?.response?.data?.message || err?.message || 'Không thể khôi phục bến xe.')
+  } finally {
+    isBulkMutating.value = false
+  }
+}
+
+async function handleBulkRestoreStations() {
+  if (!hasPermission('STATION_CREATE_UPDATE_DELETE') || selectedStationIds.value.length === 0) return
+  isBulkMutating.value = true
+  try {
+    const res = await adminApi.bulkRestoreStations(selectedStationIds.value)
+    selectedStationIds.value = []
+    showBulkResult('Kết quả khôi phục bến xe', res)
+    await fetchTrashedStations()
+    emit('stations-changed')
+  } catch (err) {
+    toast.error(err?.response?.data?.message || err?.message || 'Lỗi khi khôi phục hàng loạt bến xe.')
+  } finally {
+    isBulkMutating.value = false
+  }
+}
+
+// Single & Bulk Hard Delete (STRICTLY SUPER ADMIN ONLY)
+async function executeHardDeleteStation() {
+  if (!isSuperAdmin.value || !hardDeleteTarget.value) return
+  isBulkMutating.value = true
+  try {
+    const numId = getStationNumericId(hardDeleteTarget.value)
+    await adminApi.hardDeleteStation(numId)
+    selectedStationIds.value = selectedStationIds.value.filter(id => id !== numId)
+    toast.success(`Đã xóa vĩnh viễn bến xe ${hardDeleteTarget.value.name}`)
+    hardDeleteTarget.value = null
+    await fetchTrashedStations()
+    emit('stations-changed')
+  } catch (err) {
+    toast.error(err?.response?.data?.message || err?.message || 'Không thể xóa vĩnh viễn bến xe.')
+  } finally {
+    isBulkMutating.value = false
+  }
+}
+
+async function executeBulkHardDeleteStations() {
+  if (!isSuperAdmin.value || selectedStationIds.value.length === 0) return
+  isBulkMutating.value = true
+  try {
+    const res = await adminApi.bulkHardDeleteStations(selectedStationIds.value)
+    isBulkHardDeleteOpen.value = false
+    selectedStationIds.value = []
+    showBulkResult('Kết quả xóa vĩnh viễn bến xe', res)
+    await fetchTrashedStations()
+    emit('stations-changed')
+  } catch (err) {
+    toast.error(err?.response?.data?.message || err?.message || 'Lỗi khi xóa vĩnh viễn hàng loạt bến xe.')
+  } finally {
+    isBulkMutating.value = false
   }
 }
 
@@ -257,20 +527,240 @@ onMounted(() => {
         </p>
       </div>
 
+      <div class="flex flex-wrap items-center gap-2 self-start sm:self-auto">
+        <div class="inline-flex rounded-lg border border-border bg-muted/30 p-0.5">
+          <Button
+            size="sm"
+            :variant="activeTab === 'ACTIVE' ? 'default' : 'ghost'"
+            class="h-7 px-3 text-xs font-semibold"
+            data-testid="tab-active"
+            @click="switchTab('ACTIVE')"
+          >
+            Đang hoạt động
+          </Button>
+          <Button
+            size="sm"
+            :variant="activeTab === 'TRASH' ? 'default' : 'ghost'"
+            class="h-7 px-3 text-xs font-semibold gap-1"
+            data-testid="tab-trash"
+            @click="switchTab('TRASH')"
+          >
+            <Trash2 class="w-3.5 h-3.5" />
+            <span>Thùng rác</span>
+          </Button>
+        </div>
+
+        <Button
+          v-if="activeTab === 'ACTIVE' && hasPermission('STATION_CREATE_UPDATE_DELETE')"
+          variant="outline"
+          size="sm"
+          class="h-8 px-3 text-xs font-semibold gap-1 shadow-xs"
+          data-testid="btn-bulk-create-stations"
+          @click="openBulkCreateModal"
+        >
+          <ListPlus class="w-3.5 h-3.5" />
+          <span>Thêm hàng loạt</span>
+        </Button>
+
+        <Button
+          variant="outline"
+          size="sm"
+          class="h-8 px-3 text-xs font-semibold gap-1 shadow-xs"
+          :disabled="stationsLoading || trashedLoading"
+          @click="refreshCurrentTab"
+        >
+          <RefreshCw class="w-3.5 h-3.5" :class="{ 'animate-spin': stationsLoading || trashedLoading }" />
+          <span>Làm Mới</span>
+        </Button>
+      </div>
+    </div>
+
+    <!-- Embedded Toolbar (when embedded in settings) -->
+    <div v-if="props.embedded" class="flex flex-wrap items-center justify-between gap-2">
+      <div class="inline-flex rounded-lg border border-border bg-muted/30 p-0.5">
+        <Button
+          size="sm"
+          :variant="activeTab === 'ACTIVE' ? 'default' : 'ghost'"
+          class="h-7 px-3 text-xs font-semibold"
+          data-testid="tab-active"
+          @click="switchTab('ACTIVE')"
+        >
+          Đang hoạt động
+        </Button>
+        <Button
+          size="sm"
+          :variant="activeTab === 'TRASH' ? 'default' : 'ghost'"
+          class="h-7 px-3 text-xs font-semibold gap-1"
+          data-testid="tab-trash"
+          @click="switchTab('TRASH')"
+        >
+          <Trash2 class="w-3.5 h-3.5" />
+          <span>Thùng rác</span>
+        </Button>
+      </div>
+
       <Button
+        v-if="activeTab === 'ACTIVE' && hasPermission('STATION_CREATE_UPDATE_DELETE')"
         variant="outline"
         size="sm"
-        class="h-8 px-3 text-xs font-semibold gap-1 shadow-xs self-start sm:self-auto"
-        :disabled="stationsLoading"
-        @click="fetchStations"
+        class="h-8 px-3 text-xs font-semibold gap-1 shadow-xs"
+        data-testid="btn-bulk-create-stations"
+        @click="openBulkCreateModal"
       >
-        <RefreshCw class="w-3.5 h-3.5" :class="{ 'animate-spin': stationsLoading }" />
-        <span>Làm Mới</span>
+        <ListPlus class="w-3.5 h-3.5" />
+        <span>Thêm hàng loạt</span>
       </Button>
     </div>
 
+    <!-- Bulk Action Bar -->
+    <BulkActionBar
+      :selected-count="selectedStationIds.length"
+      item-label="bến xe"
+      @clear="selectedStationIds = []"
+    >
+      <template v-if="activeTab === 'ACTIVE'">
+        <Button
+          v-if="hasPermission('STATION_CREATE_UPDATE_DELETE')"
+          size="sm"
+          variant="destructive"
+          class="h-7 px-2.5 text-xs font-semibold gap-1"
+          data-testid="btn-bulk-soft-delete-stations"
+          :disabled="isBulkMutating"
+          @click="isBulkSoftDeleteOpen = true"
+        >
+          <Trash2 class="w-3.5 h-3.5" />
+          <span>Chuyển vào thùng rác</span>
+        </Button>
+      </template>
+      <template v-else>
+        <Button
+          v-if="hasPermission('STATION_CREATE_UPDATE_DELETE')"
+          size="sm"
+          variant="outline"
+          class="h-7 px-2.5 text-xs font-semibold gap-1"
+          data-testid="btn-bulk-restore-stations"
+          :disabled="isBulkMutating"
+          @click="handleBulkRestoreStations"
+        >
+          <RotateCcw class="w-3.5 h-3.5" />
+          <span>Khôi phục</span>
+        </Button>
+        <Button
+          v-if="isSuperAdmin"
+          size="sm"
+          variant="destructive"
+          class="h-7 px-2.5 text-xs font-semibold gap-1"
+          data-testid="btn-bulk-hard-delete-stations"
+          :disabled="isBulkMutating"
+          @click="isBulkHardDeleteOpen = true"
+        >
+          <Trash2 class="w-3.5 h-3.5" />
+          <span>Xóa vĩnh viễn</span>
+        </Button>
+      </template>
+    </BulkActionBar>
+
+    <!-- Trash Tab Content -->
+    <Card v-if="activeTab === 'TRASH'" class="border-border shadow-sm overflow-hidden">
+      <CardHeader class="p-4 border-b border-border flex flex-row items-center justify-between gap-2">
+        <div>
+          <CardTitle class="text-sm font-bold text-foreground flex items-center gap-2">
+            <Trash2 class="w-4 h-4 text-destructive" />
+            <span>Thùng Rác Bến Xe ({{ trashedStations.length }})</span>
+          </CardTitle>
+          <p class="text-xs text-muted-foreground mt-0.5">
+            Khôi phục bến xe đã xóa mềm hoặc xóa vĩnh viễn (chỉ Super Admin).
+          </p>
+        </div>
+        <Button variant="ghost" size="sm" :disabled="trashedLoading" @click="fetchTrashedStations" class="h-8 text-xs">
+          <RefreshCw class="w-3.5 h-3.5 mr-1" :class="{ 'animate-spin': trashedLoading }" /> Làm mới
+        </Button>
+      </CardHeader>
+
+      <div v-if="trashedLoading" class="p-8 text-center text-xs text-muted-foreground">
+        <Loader2 class="w-6 h-6 animate-spin mx-auto mb-2 text-primary" />
+        Đang tải danh sách bến xe trong thùng rác...
+      </div>
+
+      <div v-else-if="trashedError" class="p-6 text-center text-xs text-destructive space-y-2">
+        <AlertCircle class="w-6 h-6 mx-auto" />
+        <p>{{ trashedError }}</p>
+        <Button variant="outline" size="sm" @click="fetchTrashedStations" class="text-xs">Thử lại</Button>
+      </div>
+
+      <div v-else-if="trashedStations.length === 0" class="p-6">
+        <EmptyState title="Thùng rác trống" description="Không có bến xe nào đã bị xóa mềm." />
+      </div>
+
+      <div v-else class="overflow-x-auto">
+        <Table>
+          <TableHeader>
+            <TableRow class="bg-muted/40 hover:bg-muted/40">
+              <TableHead class="w-10 py-2.5">
+                <Checkbox
+                  :checked="isAllCurrentSelected"
+                  data-testid="select-all-trash-stations"
+                  @update:checked="toggleSelectAllCurrent"
+                />
+              </TableHead>
+              <TableHead class="text-xs font-semibold py-2.5">Mã Bến</TableHead>
+              <TableHead class="text-xs font-semibold py-2.5">Tên Bến Xe</TableHead>
+              <TableHead class="text-xs font-semibold py-2.5">Tỉnh / Thành</TableHead>
+              <TableHead class="text-xs font-semibold py-2.5 text-right">Thao Tác</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            <TableRow v-for="s in trashedStations" :key="s.id" class="hover:bg-muted/30">
+              <TableCell class="py-2.5">
+                <Checkbox
+                  :checked="selectedStationIds.includes(getStationNumericId(s))"
+                  :data-testid="`select-trash-station-${getStationNumericId(s)}`"
+                  @update:checked="(val) => toggleStationSelection(s, val)"
+                />
+              </TableCell>
+              <TableCell class="font-bold text-primary tabular-nums text-xs">
+                {{ s.code || s.id }}
+              </TableCell>
+              <TableCell class="font-semibold text-foreground text-xs">
+                {{ s.name }}
+              </TableCell>
+              <TableCell class="text-muted-foreground text-xs">
+                {{ s.province }}
+              </TableCell>
+              <TableCell class="text-right space-x-1 whitespace-nowrap text-xs">
+                <Button
+                  v-if="hasPermission('STATION_CREATE_UPDATE_DELETE')"
+                  variant="outline"
+                  size="sm"
+                  class="h-7 px-2 text-xs gap-1"
+                  :disabled="isBulkMutating"
+                  :data-testid="`btn-restore-station-${getStationNumericId(s)}`"
+                  @click="handleRestoreStation(s)"
+                >
+                  <RotateCcw class="w-3 h-3" />
+                  <span>Khôi phục</span>
+                </Button>
+                <Button
+                  v-if="isSuperAdmin"
+                  variant="destructive"
+                  size="sm"
+                  class="h-7 px-2 text-xs gap-1"
+                  :disabled="isBulkMutating"
+                  :data-testid="`btn-hard-delete-station-${getStationNumericId(s)}`"
+                  @click="hardDeleteTarget = s"
+                >
+                  <Trash2 class="w-3 h-3" />
+                  <span>Xóa vĩnh viễn</span>
+                </Button>
+              </TableCell>
+            </TableRow>
+          </TableBody>
+        </Table>
+      </div>
+    </Card>
+
     <!-- Stations Content -->
-    <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+    <div v-else class="grid grid-cols-1 lg:grid-cols-3 gap-6">
       <!-- Form Create/Edit Station -->
       <Card class="border-border shadow-sm h-fit">
         <CardHeader class="pb-3 border-b border-border">
@@ -505,6 +995,13 @@ onMounted(() => {
             <Table>
               <TableHeader>
                 <TableRow class="bg-muted/40 hover:bg-muted/40">
+                  <TableHead class="w-10 py-2.5">
+                    <Checkbox
+                      :checked="isAllCurrentSelected"
+                      data-testid="select-all-stations"
+                      @update:checked="toggleSelectAllCurrent"
+                    />
+                  </TableHead>
                   <TableHead class="text-xs font-semibold py-2.5">Mã Bến</TableHead>
                   <TableHead class="text-xs font-semibold py-2.5">Tên Bến Xe</TableHead>
                   <TableHead class="text-xs font-semibold py-2.5">Tỉnh / Thành</TableHead>
@@ -514,6 +1011,13 @@ onMounted(() => {
               </TableHeader>
               <TableBody>
                 <TableRow v-for="s in paginatedStations" :key="s.id" class="hover:bg-muted/30">
+                  <TableCell class="py-2.5">
+                    <Checkbox
+                      :checked="selectedStationIds.includes(getStationNumericId(s))"
+                      :data-testid="`select-station-${getStationNumericId(s)}`"
+                      @update:checked="(val) => toggleStationSelection(s, val)"
+                    />
+                  </TableCell>
                   <TableCell class="font-bold text-primary tabular-nums text-xs">
                     {{ s.code || s.id }}
                   </TableCell>
@@ -646,5 +1150,196 @@ onMounted(() => {
         </AlertDialogFooter>
       </AlertDialogContent>
     </AlertDialog>
+
+    <!-- Bulk Create Stations Dialog -->
+    <Dialog v-model:open="isBulkCreateOpen">
+      <DialogContent class="sm:max-w-3xl max-h-[85vh] flex flex-col">
+        <DialogHeader>
+          <DialogTitle class="text-base font-bold flex items-center gap-2">
+            <ListPlus class="w-5 h-5 text-primary" />
+            <span>Thêm Hàng Loạt Bến Xe</span>
+          </DialogTitle>
+          <DialogDescription class="text-xs">
+            Nhập nhanh nhiều bến xe cùng lúc. Các dòng trống Mã hoặc Tên sẽ được bỏ qua.
+          </DialogDescription>
+        </DialogHeader>
+
+        <div class="overflow-y-auto flex-1 space-y-2 py-2 pr-1">
+          <div
+            v-for="(row, idx) in bulkCreateRows"
+            :key="idx"
+            class="grid grid-cols-1 sm:grid-cols-12 gap-2 items-center p-2.5 rounded-lg border border-border bg-muted/20"
+          >
+            <div class="sm:col-span-2">
+              <Input
+                v-model="row.code"
+                placeholder="Mã (VD: HN-MD)"
+                class="h-8 text-xs uppercase tabular-nums"
+                :data-testid="`bulk-station-code-${idx}`"
+              />
+            </div>
+            <div class="sm:col-span-4">
+              <Input
+                v-model="row.name"
+                placeholder="Tên bến xe *"
+                class="h-8 text-xs"
+                :data-testid="`bulk-station-name-${idx}`"
+              />
+            </div>
+            <div class="sm:col-span-2">
+              <Input
+                v-model="row.city"
+                placeholder="Tỉnh/Thành"
+                class="h-8 text-xs"
+                :data-testid="`bulk-station-city-${idx}`"
+              />
+            </div>
+            <div class="sm:col-span-2">
+              <Input
+                v-model="row.latitude"
+                placeholder="Vĩ độ"
+                class="h-8 text-xs tabular-nums"
+              />
+            </div>
+            <div class="sm:col-span-1">
+              <Input
+                v-model="row.longitude"
+                placeholder="Kinh độ"
+                class="h-8 text-xs tabular-nums"
+              />
+            </div>
+            <div class="sm:col-span-1 flex justify-end">
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                class="h-8 w-8 p-0 text-destructive"
+                :disabled="bulkCreateRows.length <= 1"
+                @click="removeBulkCreateRow(idx)"
+              >
+                <X class="w-4 h-4" />
+              </Button>
+            </div>
+          </div>
+
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            class="h-8 text-xs gap-1"
+            data-testid="btn-add-bulk-station-row"
+            @click="addBulkCreateRow"
+          >
+            <Plus class="w-3.5 h-3.5" />
+            <span>Thêm dòng</span>
+          </Button>
+        </div>
+
+        <DialogFooter class="border-t border-border pt-3">
+          <Button variant="outline" size="sm" class="text-xs" :disabled="isSubmittingBulkCreate" @click="isBulkCreateOpen = false">
+            Hủy
+          </Button>
+          <Button
+            size="sm"
+            class="text-xs font-semibold"
+            :disabled="isSubmittingBulkCreate"
+            data-testid="btn-submit-bulk-stations"
+            @click="handleBulkCreateStations"
+          >
+            <Loader2 v-if="isSubmittingBulkCreate" class="w-3.5 h-3.5 mr-1.5 animate-spin" />
+            <span>Tạo Hàng Loạt ({{ bulkCreateRows.filter(r => r.code.trim() && r.name.trim()).length }})</span>
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+
+    <!-- Bulk Soft Delete AlertDialog -->
+    <AlertDialog :open="isBulkSoftDeleteOpen" @update:open="(val) => { if (!val) isBulkSoftDeleteOpen = false }">
+      <AlertDialogContent>
+        <AlertDialogHeader>
+          <AlertDialogTitle class="flex items-center gap-2 text-destructive">
+            <AlertTriangle class="w-5 h-5" />
+            Chuyển {{ selectedStationIds.length }} Bến Xe Vào Thùng Rác?
+          </AlertDialogTitle>
+          <AlertDialogDescription class="text-xs">
+            Các bến xe được chọn sẽ bị xóa mềm và có thể khôi phục lại từ tab Thùng rác.
+          </AlertDialogDescription>
+        </AlertDialogHeader>
+        <AlertDialogFooter>
+          <AlertDialogCancel :disabled="isBulkMutating">Hủy</AlertDialogCancel>
+          <AlertDialogAction
+            :disabled="isBulkMutating"
+            class="bg-destructive text-destructive-foreground hover:bg-destructive/90 text-xs"
+            @click="executeBulkSoftDelete"
+          >
+            <Loader2 v-if="isBulkMutating" class="w-3.5 h-3.5 mr-1.5 animate-spin" />
+            Xác Nhận
+          </AlertDialogAction>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
+
+    <!-- Single Hard Delete AlertDialog (Super Admin Only) -->
+    <AlertDialog :open="!!hardDeleteTarget" @update:open="(val) => { if (!val) hardDeleteTarget = null }">
+      <AlertDialogContent>
+        <AlertDialogHeader>
+          <AlertDialogTitle class="flex items-center gap-2 text-destructive">
+            <AlertTriangle class="w-5 h-5" />
+            Xóa Vĩnh Viễn Bến Xe
+          </AlertDialogTitle>
+          <AlertDialogDescription class="text-xs space-y-1">
+            <p>Bạn có chắc chắn muốn xóa vĩnh viễn bến xe <strong>{{ hardDeleteTarget?.name }}</strong>?</p>
+            <p class="text-destructive font-medium">Hành động này không thể hoàn tác!</p>
+          </AlertDialogDescription>
+        </AlertDialogHeader>
+        <AlertDialogFooter>
+          <AlertDialogCancel :disabled="isBulkMutating">Hủy</AlertDialogCancel>
+          <AlertDialogAction
+            :disabled="isBulkMutating"
+            class="bg-destructive text-destructive-foreground hover:bg-destructive/90 text-xs"
+            data-testid="confirm-hard-delete-station"
+            @click="executeHardDeleteStation"
+          >
+            <Loader2 v-if="isBulkMutating" class="w-3.5 h-3.5 mr-1.5 animate-spin" />
+            Xóa Vĩnh Viễn
+          </AlertDialogAction>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
+
+    <!-- Bulk Hard Delete AlertDialog (Super Admin Only) -->
+    <AlertDialog :open="isBulkHardDeleteOpen" @update:open="(val) => { if (!val) isBulkHardDeleteOpen = false }">
+      <AlertDialogContent>
+        <AlertDialogHeader>
+          <AlertDialogTitle class="flex items-center gap-2 text-destructive">
+            <AlertTriangle class="w-5 h-5" />
+            Xóa Vĩnh Viễn {{ selectedStationIds.length }} Bến Xe?
+          </AlertDialogTitle>
+          <AlertDialogDescription class="text-xs space-y-1">
+            <p>Dữ liệu của các bến xe được chọn sẽ bị xóa hoàn toàn khỏi cơ sở dữ liệu.</p>
+            <p class="text-destructive font-medium">Hành động này không thể hoàn tác!</p>
+          </AlertDialogDescription>
+        </AlertDialogHeader>
+        <AlertDialogFooter>
+          <AlertDialogCancel :disabled="isBulkMutating">Hủy</AlertDialogCancel>
+          <AlertDialogAction
+            :disabled="isBulkMutating"
+            class="bg-destructive text-destructive-foreground hover:bg-destructive/90 text-xs"
+            data-testid="confirm-bulk-hard-delete-stations"
+            @click="executeBulkHardDeleteStations"
+          >
+            <Loader2 v-if="isBulkMutating" class="w-3.5 h-3.5 mr-1.5 animate-spin" />
+            Xóa Vĩnh Viễn
+          </AlertDialogAction>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
+
+    <!-- Bulk Result Dialog -->
+    <BulkResultDialog
+      v-model:open="bulkResultOpen"
+      :title="bulkResultTitle"
+      :result="bulkResultData"
+    />
   </div>
 </template>

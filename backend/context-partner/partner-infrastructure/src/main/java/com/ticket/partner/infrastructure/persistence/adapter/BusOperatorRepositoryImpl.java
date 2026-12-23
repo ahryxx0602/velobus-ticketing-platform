@@ -20,7 +20,7 @@ public class BusOperatorRepositoryImpl implements BusOperatorRepository {
 
     @Override
     public Optional<BusOperator> findById(Long id) {
-        return repository.findById(id).map(PartnerEntityMapper::toDomain);
+        return repository.findByIdAndDeletedAtIsNull(id).map(PartnerEntityMapper::toDomain);
     }
 
     @Override
@@ -37,7 +37,7 @@ public class BusOperatorRepositoryImpl implements BusOperatorRepository {
 
     @Override
     public List<BusOperator> findAll() {
-        return repository.findAll().stream()
+        return repository.findAllByDeletedAtIsNull().stream()
                 .map(PartnerEntityMapper::toDomain)
                 .collect(Collectors.toList());
     }
