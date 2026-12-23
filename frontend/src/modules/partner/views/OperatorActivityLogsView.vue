@@ -10,6 +10,7 @@ const loading = ref(false)
 const totalElements = ref(0)
 const page = ref(0)
 const size = 20
+let latestRequestId = 0
 
 const currentFilters = ref({
   keyword: '',
@@ -19,6 +20,7 @@ const currentFilters = ref({
 })
 
 async function fetchLogs(targetPage = 0) {
+  const requestId = ++latestRequestId
   loading.value = true
   page.value = targetPage
   try {
@@ -30,13 +32,17 @@ async function fetchLogs(targetPage = 0) {
       page: targetPage,
       size,
     })
+    if (requestId !== latestRequestId) return
     const data = res.data
     items.value = data?.items ?? []
     totalElements.value = data?.totalElements ?? 0
   } catch (err: any) {
-    toast.error(err?.response?.data?.message || 'Không thể tải lịch sử hoạt động.')
+    if (requestId !== latestRequestId) return
+    toast.error(err?.message || err?.response?.data?.message || 'Không thể tải lịch sử hoạt động.')
   } finally {
-    loading.value = false
+    if (requestId === latestRequestId) {
+      loading.value = false
+    }
   }
 }
 

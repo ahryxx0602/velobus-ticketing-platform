@@ -204,6 +204,15 @@ function handleLogout() {
                   <Ticket class="w-[18px] h-[18px] text-primary" />
                   <span>Vé của tôi</span>
                 </router-link>
+                <router-link
+                  to="/my-activity"
+                  v-if="auth.isAuthenticated"
+                  @click="isMobileOpen = false"
+                  class="flex items-center gap-3 px-3 py-3 rounded-[10px] text-sm font-medium text-foreground hover:bg-muted"
+                >
+                  <History class="w-[18px] h-[18px] text-primary" />
+                  <span>Lịch sử hoạt động</span>
+                </router-link>
 
                 <div v-if="auth.isOperator || auth.isAdmin" class="pt-2 mt-2 border-t border-border space-y-1">
                   <router-link

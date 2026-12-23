@@ -24,7 +24,6 @@ import org.springframework.web.bind.annotation.*;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
-import java.time.LocalTime;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -55,18 +54,9 @@ public class AuditLogController {
         }
         int safePage = Math.max(0, page);
         int safeSize = Math.max(1, Math.min(100, size));
-        LocalDateTime fromTime = from != null ? from.atStartOfDay() : null;
-        LocalDateTime toTime = to != null ? to.atTime(LocalTime.MAX) : null;
 
-        Page<AdminAuditLogJpaEntity> result = auditLogRepository.searchLogs(
-                normalizedScope,
-                null,
-                normalizeOptionalUpper(outcome),
-                normalizeOptionalUpper(action),
-                fromTime,
-                toTime,
-                normalizeBlankToNull(keyword),
-                PageRequest.of(safePage, safeSize)
+        Page<AdminAuditLogJpaEntity> result = executeAuditLogSearch(
+                normalizedScope, null, outcome, action, keyword, from, to, safePage, safeSize
         );
 
         List<AdminAuditLogDto> items = result.getContent().stream().map(AdminAuditLogDto::fromEntity).toList();
@@ -147,7 +137,7 @@ public class AuditLogController {
             @RequestParam(defaultValue = "20") int size
     ) {
         Long userId = resolveCurrentUserId();
-        return queryPersonalLogs(userId, "CUSTOMER", outcome, action, keyword, from, to, page, size);
+        return queryPersonalLogs(userId, null, outcome, action, keyword, from, to, page, size);
     }
 
     private ResponseEntity<ApiResponse<PageResponse<PersonalActivityLogDto>>> queryPersonalLogs(
@@ -163,18 +153,9 @@ public class AuditLogController {
     ) {
         int safePage = Math.max(0, page);
         int safeSize = Math.max(1, Math.min(100, size));
-        LocalDateTime fromTime = from != null ? from.atStartOfDay() : null;
-        LocalDateTime toTime = to != null ? to.atTime(LocalTime.MAX) : null;
 
-        Page<AdminAuditLogJpaEntity> result = auditLogRepository.searchLogs(
-                scope,
-                userId,
-                normalizeOptionalUpper(outcome),
-                normalizeOptionalUpper(action),
-                fromTime,
-                toTime,
-                normalizeBlankToNull(keyword),
-                PageRequest.of(safePage, safeSize)
+        Page<AdminAuditLogJpaEntity> result = executeAuditLogSearch(
+                scope, userId, outcome, action, keyword, from, to, safePage, safeSize
         );
 
         List<PersonalActivityLogDto> items = result.getContent().stream()
@@ -203,6 +184,39 @@ public class AuditLogController {
                 .orElseThrow(() -> new BusinessException("UNAUTHORIZED", "Không xác định được tài khoản người dùng"));
     }
 
+    private Page<AdminAuditLogJpaEntity> executeAuditLogSearch(
+            String actorScope,
+            Long actorUserId,
+            String outcome,
+            String action,
+            String keyword,
+            LocalDate from,
+            LocalDate to,
+            int safePage,
+            int safeSize
+    ) {
+        if (from != null && to != null && from.isAfter(to)) {
+            throw new BusinessException("INVALID_DATE_RANGE", "Ngày bắt đầu không được lớn hơn ngày kết thúc");
+        }
+        String normalizedOutcome = normalizeOptionalUpper(outcome);
+        if (normalizedOutcome != null && !"SUCCESS".equals(normalizedOutcome) && !"FAILED".equals(normalizedOutcome)) {
+            throw new BusinessException("INVALID_OUTCOME", "Trạng thái kết quả không hợp lệ (chỉ hỗ trợ SUCCESS, FAILED)");
+        }
+        LocalDateTime fromTime = from != null ? from.atStartOfDay() : null;
+        LocalDateTime toExclusive = to != null ? to.plusDays(1).atStartOfDay() : null;
+
+        return auditLogRepository.searchLogs(
+                actorScope,
+                actorUserId,
+                normalizedOutcome,
+                normalizeOptionalUpper(action),
+                fromTime,
+                toExclusive,
+                normalizeAndEscapeKeyword(keyword),
+                PageRequest.of(safePage, safeSize)
+        );
+    }
+
     private String normalizeOptionalUpper(String val) {
         if (val == null || val.isBlank()) {
             return null;
@@ -210,8 +224,14 @@ public class AuditLogController {
         return val.trim().toUpperCase(Locale.ROOT);
     }
 
-    private String normalizeBlankToNull(String val) {
-        return (val == null || val.isBlank()) ? null : val.trim();
+    private String normalizeAndEscapeKeyword(String val) {
+        if (val == null || val.isBlank()) {
+            return null;
+        }
+        return val.trim()
+                .replace("\\", "\\\\")
+                .replace("%", "\\%")
+                .replace("_", "\\_");
     }
 
     public record UpdateRetentionRequest(

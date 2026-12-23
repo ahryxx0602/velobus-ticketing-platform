@@ -26,6 +26,7 @@ import org.springframework.security.core.Authentication;
 import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Component;
+import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.context.request.RequestContextHolder;
 import org.springframework.web.context.request.ServletRequestAttributes;
 
@@ -53,7 +54,8 @@ public class AdminAuditAspect {
             "credential", "accountnumber", "accountholder", "bankname", "card", "cvv",
             "signature", "apikey", "privatekey", "email", "phone", "mobile",
             "fullname", "firstname", "lastname", "address", "taxcode", "idcard",
-            "citizenid", "passport", "iban", "swift", "pin", "otp", "note"
+            "citizenid", "passport", "iban", "swift", "pin", "otp", "note",
+            "cccd", "cmnd", "dob", "birthdate", "refresh", "cookie", "stk"
     );
     private static final Set<String> SAFE_DTO_ALLOWLIST_KEYS = Set.of(
             "id", "userid", "bookingid", "paymentid", "tripid", "stationid",
@@ -76,6 +78,8 @@ public class AdminAuditAspect {
     private final ObjectMapper objectMapper;
     private final ExpressionParser spelParser = new SpelExpressionParser();
     private final ParameterNameDiscoverer parameterNameDiscoverer = new DefaultParameterNameDiscoverer();
+    private static final ThreadLocal<Integer> AUDIT_DEPTH = ThreadLocal.withInitial(() -> 0);
+    private static final ThreadLocal<Integer> CONTROLLER_AUDIT_DEPTH = ThreadLocal.withInitial(() -> 0);
     private static final ThreadLocal<Boolean> AUDITED_IN_CALL = new ThreadLocal<>();
 
     public AdminAuditAspect(
@@ -89,13 +93,21 @@ public class AdminAuditAspect {
 
     @Around("@annotation(auditable)")
     public Object auditAdminAction(ProceedingJoinPoint pjp, AdminAuditable auditable) throws Throwable {
+        int depth = AUDIT_DEPTH.get();
+        boolean isOuter = (depth == 0);
+        AUDIT_DEPTH.set(depth + 1);
+
         long startNanos = System.nanoTime();
         Object result = null;
         String outcome = "SUCCESS";
         String errorCode = null;
-        boolean insideControllerAudit = AUDITED_IN_CALL.get() != null;
 
-        AuditDiffContext.clear();
+        if (isOuter) {
+            AuditDiffContext.clear();
+            if (AUDITED_IN_CALL.get() != null) {
+                AUDITED_IN_CALL.set(Boolean.TRUE);
+            }
+        }
         try {
             result = pjp.proceed();
             return result;
@@ -105,20 +117,27 @@ public class AdminAuditAspect {
             throw ex;
         } finally {
             try {
-                long durationMs = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startNanos);
-                AuditDiffContext.DiffSnapshot diff = AuditDiffContext.get();
-                recordAuditSafely(pjp, auditable, result, outcome, errorCode, durationMs, diff);
-                if (insideControllerAudit) {
-                    AUDITED_IN_CALL.set(Boolean.TRUE);
+                if (isOuter) {
+                    long durationMs = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startNanos);
+                    AuditDiffContext.DiffSnapshot diff = AuditDiffContext.get();
+                    recordAuditSafely(pjp, auditable, result, outcome, errorCode, durationMs, diff);
                 }
             } finally {
-                AuditDiffContext.clear();
+                if (isOuter) {
+                    AUDIT_DEPTH.remove();
+                    AuditDiffContext.clear();
+                } else {
+                    AUDIT_DEPTH.set(depth);
+                }
             }
         }
     }
 
     @Around("@within(org.springframework.web.bind.annotation.RestController) && !@annotation(com.ticket.shared.annotation.AdminAuditable)")
     public Object auditMutatingControllerAction(ProceedingJoinPoint pjp) throws Throwable {
+        if (isExceptionHandlerMethod(pjp)) {
+            return pjp.proceed();
+        }
         HttpInfo http = resolveHttpInfo();
         String method = http.httpMethod();
         if (method == null || "GET".equalsIgnoreCase(method) || "HEAD".equalsIgnoreCase(method) || "OPTIONS".equalsIgnoreCase(method)) {
@@ -129,20 +148,21 @@ public class AdminAuditAspect {
             return pjp.proceed();
         }
         // Nếu method nằm trong một outer controller call khác đang được audit, bỏ qua để tránh trùng
-        if (Boolean.TRUE.equals(AUDITED_IN_CALL.get())) {
+        int ctrlDepth = CONTROLLER_AUDIT_DEPTH.get();
+        if (ctrlDepth > 0 || Boolean.TRUE.equals(AUDITED_IN_CALL.get())) {
             return pjp.proceed();
         }
 
+        boolean isOuterCtrl = true;
+        CONTROLLER_AUDIT_DEPTH.set(ctrlDepth + 1);
         long startNanos = System.nanoTime();
         Object result = null;
         String outcome = "SUCCESS";
         String errorCode = null;
 
-        AUDITED_IN_CALL.remove();
+        AUDITED_IN_CALL.set(Boolean.FALSE);
         AuditDiffContext.clear();
         try {
-            // Đánh dấu đang ở trong controller call; nếu inner service có @AdminAuditable sẽ set AUDITED_IN_CALL=TRUE
-            AUDITED_IN_CALL.set(Boolean.FALSE);
             result = pjp.proceed();
             return result;
         } catch (Throwable ex) {
@@ -152,23 +172,41 @@ public class AdminAuditAspect {
         } finally {
             try {
                 boolean handledByInner = Boolean.TRUE.equals(AUDITED_IN_CALL.get());
-                if (!handledByInner) {
+                if (isOuterCtrl && !handledByInner) {
                     long durationMs = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startNanos);
                     AuditDiffContext.DiffSnapshot diff = AuditDiffContext.get();
                     recordInferredHttpAuditSafely(pjp, http, result, outcome, errorCode, durationMs, diff);
                 }
             } finally {
+                CONTROLLER_AUDIT_DEPTH.remove();
                 AUDITED_IN_CALL.remove();
                 AuditDiffContext.clear();
             }
         }
     }
 
+    private boolean isExceptionHandlerMethod(ProceedingJoinPoint pjp) {
+        if (!(pjp.getSignature() instanceof MethodSignature methodSignature)) {
+            return false;
+        }
+        Method method = methodSignature.getMethod();
+        if (method.isAnnotationPresent(ExceptionHandler.class)) {
+            return true;
+        }
+        if (pjp.getTarget() != null) {
+            Method specificMethod = AopUtils.getMostSpecificMethod(method, pjp.getTarget().getClass());
+            return specificMethod.isAnnotationPresent(ExceptionHandler.class);
+        }
+        return false;
+    }
+
     private boolean shouldSkipAutoAuditUri(String uri) {
         return uri.startsWith("/api/v1/payments/vnpay")
+                || uri.startsWith("/api/v1/payments/webhook")
                 || uri.startsWith("/api/v1/notifications/telegram/webhook")
-                || uri.startsWith("/api/v1/uploads")
-                || uri.startsWith("/actuator");
+                || uri.startsWith("/api/v1/public/upload")
+                || uri.startsWith("/actuator")
+                || uri.startsWith("/internal/actuator");
     }
 
     private void recordInferredHttpAuditSafely(ProceedingJoinPoint pjp,
@@ -179,7 +217,7 @@ public class AdminAuditAspect {
                                                long durationMs,
                                                AuditDiffContext.DiffSnapshot diff) {
         try {
-            ActorInfo actor = resolveActorInfo(result);
+            ActorInfo actor = resolveActorInfo(result, pjp, http.requestUri());
             String actorScope = resolveActorScope("", http.requestUri(), actor.roles());
             String resourceType = inferResourceType(http.requestUri());
             String action = inferActionName(pjp, http.httpMethod(), resourceType);
@@ -244,8 +282,21 @@ public class AdminAuditAspect {
     }
 
     private String inferResourceId(ProceedingJoinPoint pjp, Object result) {
-        if (pjp.getArgs() != null) {
-            for (Object arg : pjp.getArgs()) {
+        Object[] args = pjp.getArgs();
+        if (args != null && args.length > 0) {
+            if (pjp.getSignature() instanceof MethodSignature methodSignature) {
+                Class<?> targetClass = pjp.getTarget() != null ? pjp.getTarget().getClass() : methodSignature.getDeclaringType();
+                Method specificMethod = AopUtils.getMostSpecificMethod(methodSignature.getMethod(), targetClass);
+                String[] paramNames = parameterNameDiscoverer.getParameterNames(specificMethod);
+                if (paramNames != null) {
+                    for (int i = 0; i < Math.min(paramNames.length, args.length); i++) {
+                        if (args[i] != null && isResourceIdParamName(paramNames[i])) {
+                            return String.valueOf(args[i]);
+                        }
+                    }
+                }
+            }
+            for (Object arg : args) {
                 if (arg instanceof Long || arg instanceof Integer) {
                     return String.valueOf(arg);
                 }
@@ -270,6 +321,16 @@ public class AdminAuditAspect {
         return null;
     }
 
+    private boolean isResourceIdParamName(String name) {
+        if (name == null) {
+            return false;
+        }
+        return "id".equals(name)
+                || name.endsWith("Id")
+                || "bookingReference".equals(name)
+                || "code".equals(name);
+    }
+
     private void recordAuditSafely(ProceedingJoinPoint pjp,
                                    AdminAuditable auditable,
                                    Object result,
@@ -279,7 +340,7 @@ public class AdminAuditAspect {
                                    AuditDiffContext.DiffSnapshot diff) {
         try {
             HttpInfo http = resolveHttpInfo();
-            ActorInfo actor = resolveActorInfo(result);
+            ActorInfo actor = resolveActorInfo(result, pjp, http.requestUri());
             String actorScope = resolveActorScope(auditable.scope(), http.requestUri(), actor.roles());
             String resourceId = evaluateResourceId(pjp, auditable.resourceIdSpel(), result);
             String summaryJson = auditable.includeSummary() ? buildRedactedSummaryJson(pjp) : null;
@@ -357,17 +418,21 @@ public class AdminAuditAspect {
                 }
             }
             String json = objectMapper.writeValueAsString(summary);
-            if (json.length() <= MAX_SUMMARY_LENGTH) {
-                return json;
-            }
-            return objectMapper.writeValueAsString(Map.of(
-                    "_truncated", true,
-                    "originalLength", json.length(),
-                    "preview", json.substring(0, Math.min(1800, json.length()))
-            ));
+            return truncateJsonSafely(json);
         } catch (Exception ex) {
             return "{\"_error\":\"summary_serialization_failed\"}";
         }
+    }
+
+    private String truncateJsonSafely(String json) throws Exception {
+        if (json.length() <= MAX_SUMMARY_LENGTH) {
+            return json;
+        }
+        return objectMapper.writeValueAsString(Map.of(
+                "_truncated", true,
+                "originalLength", json.length(),
+                "preview", json.substring(0, Math.min(1800, json.length()))
+        ));
     }
 
     private Object sanitizeValue(Object value, int depth) {
@@ -435,13 +500,53 @@ public class AdminAuditAspect {
         }
         try {
             Map<String, Object> payload = new LinkedHashMap<>();
-            payload.put("before", diff.before());
-            payload.put("after", diff.after());
+            payload.put("before", sanitizeDiffMap(diff.before()));
+            payload.put("after", sanitizeDiffMap(diff.after()));
             String json = objectMapper.writeValueAsString(payload);
-            return json.length() <= MAX_SUMMARY_LENGTH ? json : json.substring(0, MAX_SUMMARY_LENGTH);
+            return truncateJsonSafely(json);
         } catch (Exception ex) {
             return null;
         }
+    }
+
+    private Map<String, Object> sanitizeDiffMap(Map<String, Object> source) {
+        if (source == null || source.isEmpty()) {
+            return Collections.emptyMap();
+        }
+        Map<String, Object> sanitized = new LinkedHashMap<>();
+        for (Map.Entry<String, Object> entry : source.entrySet()) {
+            String key = entry.getKey();
+            sanitized.put(key, isSensitiveKey(key) ? "[REDACTED]" : sanitizeDiffValue(entry.getValue(), 0));
+        }
+        return sanitized;
+    }
+
+    private Object sanitizeDiffValue(Object value, int depth) {
+        if (value == null || value instanceof Number || value instanceof Boolean) {
+            return value;
+        }
+        if (value instanceof Enum<?> || value instanceof java.time.temporal.Temporal) {
+            return value.toString();
+        }
+        if (value instanceof CharSequence seq) {
+            String s = seq.toString();
+            return s.length() > MAX_STRING_VALUE_LENGTH ? s.substring(0, MAX_STRING_VALUE_LENGTH) + "..." : s;
+        }
+        if (depth >= 2) {
+            return value.getClass().getSimpleName();
+        }
+        if (value instanceof Map<?, ?> map) {
+            Map<String, Object> sanitized = new LinkedHashMap<>();
+            for (Map.Entry<?, ?> entry : map.entrySet()) {
+                String key = String.valueOf(entry.getKey());
+                sanitized.put(key, isSensitiveKey(key) ? "[REDACTED]" : sanitizeDiffValue(entry.getValue(), depth + 1));
+            }
+            return sanitized;
+        }
+        if (value instanceof Collection<?> col) {
+            return col.stream().limit(20).map(item -> sanitizeDiffValue(item, depth + 1)).toList();
+        }
+        return value;
     }
 
     private String resolveActorScope(String explicitScope, String requestUri, String actorRoles) {
@@ -470,12 +575,18 @@ public class AdminAuditAspect {
         return "CUSTOMER";
     }
 
-    private ActorInfo resolveActorInfo(Object result) {
+    private ActorInfo resolveActorInfo(Object result, ProceedingJoinPoint pjp, String requestUri) {
         Authentication auth = SecurityContextHolder.getContext().getAuthentication();
         if (auth == null || !auth.isAuthenticated() || "anonymousUser".equals(auth.getPrincipal())) {
             ActorInfo fromResult = extractActorFromResult(result);
             if (fromResult != null) {
                 return fromResult;
+            }
+            if (requestUri != null && requestUri.contains("/api/v1/auth/login") && pjp != null) {
+                String attemptedUsername = extractUsernameFromArgs(pjp.getArgs());
+                if (attemptedUsername != null) {
+                    return new ActorInfo(truncate(attemptedUsername, 100), null, "ANONYMOUS");
+                }
             }
             return new ActorInfo("ANONYMOUS", null, "ANONYMOUS");
         }
@@ -541,16 +652,71 @@ public class AdminAuditAspect {
         return null;
     }
 
+    @SuppressWarnings("unchecked")
+    private String extractUsernameFromArgs(Object[] args) {
+        if (args == null) {
+            return null;
+        }
+        for (Object arg : args) {
+            if (arg == null || arg instanceof Number || arg instanceof Boolean || arg instanceof CharSequence) {
+                continue;
+            }
+            try {
+                Map<String, Object> map = arg instanceof Map<?, ?>
+                        ? (Map<String, Object>) arg
+                        : objectMapper.convertValue(arg, LinkedHashMap.class);
+                Object usernameObj = map.get("username");
+                if (usernameObj != null) {
+                    String username = String.valueOf(usernameObj).trim();
+                    if (!username.isBlank()) {
+                        return username;
+                    }
+                }
+            } catch (Exception ignored) {
+            }
+        }
+        return null;
+    }
+
     private HttpInfo resolveHttpInfo() {
         if (!(RequestContextHolder.getRequestAttributes() instanceof ServletRequestAttributes attrs)) {
             return new HttpInfo(null, null, null);
         }
         HttpServletRequest req = attrs.getRequest();
-        String forwardedFor = req.getHeader("X-Forwarded-For");
-        String ip = (forwardedFor != null && !forwardedFor.isBlank())
-                ? forwardedFor.split(",")[0].trim()
-                : req.getRemoteAddr();
+        String remoteAddr = req.getRemoteAddr();
+        String ip = remoteAddr;
+        if (isTrustedProxy(remoteAddr)) {
+            String forwardedFor = req.getHeader("X-Forwarded-For");
+            if (forwardedFor != null && !forwardedFor.isBlank()) {
+                ip = forwardedFor.split(",")[0].trim();
+            }
+        }
         return new HttpInfo(ip, req.getRequestURI(), req.getMethod());
+    }
+
+    private boolean isTrustedProxy(String remoteAddr) {
+        if (remoteAddr == null || remoteAddr.isBlank()) {
+            return false;
+        }
+        String addr = remoteAddr.trim();
+        if ("127.0.0.1".equals(addr) || "::1".equals(addr) || "0:0:0:0:0:0:0:1".equals(addr)) {
+            return true;
+        }
+        if (addr.startsWith("10.") || addr.startsWith("192.168.")) {
+            return true;
+        }
+        if (addr.startsWith("172.")) {
+            String[] parts = addr.split("\\.");
+            if (parts.length >= 2) {
+                try {
+                    int secondOctet = Integer.parseInt(parts[1]);
+                    return secondOctet >= 16 && secondOctet <= 31;
+                } catch (NumberFormatException ignored) {
+                    return false;
+                }
+            }
+        }
+        return false;
     }
 
     private String resolveErrorCode(Throwable ex) {

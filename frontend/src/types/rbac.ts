@@ -1,6 +1,6 @@
 /**
  * VeloBus RBAC Contract & Permission Catalog
- * Strictly mirrors com.ticket.identity.domain.model.AdminPermissionCatalog (7 Modules x 26 API Permissions)
+ * Strictly mirrors com.ticket.identity.domain.model.AdminPermissionCatalog (8 Modules x 28 API Permissions)
  */
 
 export type UserBaseRole = 'ROLE_CUSTOMER' | 'ROLE_OPERATOR' | 'ROLE_ADMIN'
@@ -159,3 +159,7 @@ export const ADMIN_PERMISSION_MODULES: readonly ModuleCatalog[] = [
     ],
   },
 ] as const
+
+export const ALL_ADMIN_PERMISSION_CODES: AdminPermissionCode[] = ADMIN_PERMISSION_MODULES.flatMap(
+  (m) => m.permissions.map((p) => p.code)
+)

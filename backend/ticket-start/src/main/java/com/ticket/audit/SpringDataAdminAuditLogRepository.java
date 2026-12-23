@@ -23,13 +23,13 @@ public interface SpringDataAdminAuditLogRepository extends JpaRepository<AdminAu
               AND (:outcome IS NULL OR a.outcome = :outcome)
               AND (:action IS NULL OR a.action = :action)
               AND (:fromTime IS NULL OR a.createdAt >= :fromTime)
-              AND (:toTime IS NULL OR a.createdAt <= :toTime)
+              AND (:toExclusive IS NULL OR a.createdAt < :toExclusive)
               AND (:keyword IS NULL
-                   OR LOWER(a.actorUsername) LIKE LOWER(CONCAT('%', :keyword, '%'))
-                   OR LOWER(a.action) LIKE LOWER(CONCAT('%', :keyword, '%'))
-                   OR LOWER(a.resourceType) LIKE LOWER(CONCAT('%', :keyword, '%'))
-                   OR LOWER(COALESCE(a.resourceId, '')) LIKE LOWER(CONCAT('%', :keyword, '%'))
-                   OR LOWER(COALESCE(a.requestUri, '')) LIKE LOWER(CONCAT('%', :keyword, '%')))
+                   OR LOWER(a.actorUsername) LIKE LOWER(CONCAT('%', :keyword, '%')) ESCAPE '\\'
+                   OR LOWER(a.action) LIKE LOWER(CONCAT('%', :keyword, '%')) ESCAPE '\\'
+                   OR LOWER(a.resourceType) LIKE LOWER(CONCAT('%', :keyword, '%')) ESCAPE '\\'
+                   OR LOWER(COALESCE(a.resourceId, '')) LIKE LOWER(CONCAT('%', :keyword, '%')) ESCAPE '\\'
+                   OR LOWER(COALESCE(a.requestUri, '')) LIKE LOWER(CONCAT('%', :keyword, '%')) ESCAPE '\\')
             ORDER BY a.createdAt DESC, a.id DESC
             """)
     Page<AdminAuditLogJpaEntity> searchLogs(
@@ -38,12 +38,15 @@ public interface SpringDataAdminAuditLogRepository extends JpaRepository<AdminAu
             @Param("outcome") String outcome,
             @Param("action") String action,
             @Param("fromTime") LocalDateTime fromTime,
-            @Param("toTime") LocalDateTime toTime,
+            @Param("toExclusive") LocalDateTime toExclusive,
             @Param("keyword") String keyword,
             Pageable pageable
     );
 
+    @Query("SELECT a.id FROM AdminAuditLogJpaEntity a WHERE a.createdAt < :cutoff ORDER BY a.id ASC")
+    List<Long> findIdsOlderThan(@Param("cutoff") LocalDateTime cutoff, Pageable pageable);
+
     @Modifying
-    @Query("DELETE FROM AdminAuditLogJpaEntity a WHERE a.createdAt < :cutoff")
-    int deleteOlderThan(@Param("cutoff") LocalDateTime cutoff);
+    @Query("DELETE FROM AdminAuditLogJpaEntity a WHERE a.id IN :ids")
+    int deleteByIdIn(@Param("ids") List<Long> ids);
 }

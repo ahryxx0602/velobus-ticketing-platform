@@ -602,12 +602,12 @@ public class DatabaseSchemaMigrationConfig {
             if (tableExists(conn, "admin_audit_logs")) {
                 if (!columnExists(conn, "admin_audit_logs", "actor_scope")) {
                     try (Statement stmt = conn.createStatement()) {
-                        stmt.execute("ALTER TABLE admin_audit_logs ADD COLUMN actor_scope VARCHAR(20) NOT NULL DEFAULT 'ADMIN' AFTER actor_roles");
+                        stmt.execute("ALTER TABLE admin_audit_logs ADD COLUMN actor_scope VARCHAR(20) NOT NULL DEFAULT 'ADMIN'");
                     }
                 }
                 if (!columnExists(conn, "admin_audit_logs", "diff_json")) {
                     try (Statement stmt = conn.createStatement()) {
-                        stmt.execute("ALTER TABLE admin_audit_logs ADD COLUMN diff_json TEXT NULL AFTER summary_json");
+                        stmt.execute("ALTER TABLE admin_audit_logs ADD COLUMN diff_json TEXT NULL");
                     }
                 }
                 if (!indexExists(conn, "admin_audit_logs", "idx_audit_scope_created")) {

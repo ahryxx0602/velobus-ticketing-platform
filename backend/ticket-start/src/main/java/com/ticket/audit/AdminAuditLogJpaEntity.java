@@ -10,7 +10,9 @@ import java.time.LocalDateTime;
         @Index(name = "idx_audit_created", columnList = "created_at"),
         @Index(name = "idx_audit_actor", columnList = "actor_username, created_at"),
         @Index(name = "idx_audit_resource", columnList = "resource_type, resource_id, created_at"),
-        @Index(name = "idx_audit_action", columnList = "action, created_at")
+        @Index(name = "idx_audit_action", columnList = "action, created_at"),
+        @Index(name = "idx_audit_scope_created", columnList = "actor_scope, created_at"),
+        @Index(name = "idx_audit_user_scope_created", columnList = "actor_user_id, actor_scope, created_at")
 })
 @Getter
 @Setter
