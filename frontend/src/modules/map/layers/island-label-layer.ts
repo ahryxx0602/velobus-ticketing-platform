@@ -23,9 +23,9 @@ function buildPureIslandLabelHtml(cfg: IslandLabelConfig): string {
       white-space:nowrap;
       text-align:center;
       color:#9a3412;
-      font-size:11px;
+      font-size:10px;
       font-weight:800;
-      letter-spacing:0.04em;
+      letter-spacing:0.03em;
       text-shadow:0 1px 3px rgba(255,255,255,0.95),0 -1px 3px rgba(255,255,255,0.95),1px 0 3px rgba(255,255,255,0.95),-1px 0 3px rgba(255,255,255,0.95);
       display:inline-flex;
       align-items:center;
@@ -73,8 +73,8 @@ export function mountIslandLabelsLayer(
       const icon = L.divIcon({
         className: 'velobus-map-text-label',
         html: buildPureIslandLabelHtml(cfg),
-        iconSize: [190, 20],
-        iconAnchor: [95, 10]
+        iconSize: [164, 18],
+        iconAnchor: [82, 9]
       })
 
       L.marker([cfg.coordinates.latitude, cfg.coordinates.longitude], {

@@ -239,7 +239,7 @@ onBeforeUnmount(() => {
     <div
       v-if="tileLoadFailed"
       data-testid="map-tile-warning"
-      class="absolute bottom-2 left-2 z-[400] px-2.5 py-1 rounded-md bg-background/90 border border-border text-[11px] text-muted-foreground shadow-xs pointer-events-none"
+      class="absolute bottom-7 left-2 right-2 sm:right-auto z-[400] px-2.5 py-1 rounded-md bg-background/90 border border-border text-[11px] text-muted-foreground shadow-xs pointer-events-none"
     >
       Không thể tải một số ô bản đồ nền. Tuyến đường và vị trí bến vẫn hoạt động bình thường.
     </div>
