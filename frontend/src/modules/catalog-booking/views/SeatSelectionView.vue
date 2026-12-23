@@ -715,7 +715,7 @@ onMounted(async () => {
 </script>
 
 <template>
-  <div class="w-full px-4 sm:px-6 pt-8 pb-32 lg:pb-8 space-y-6">
+  <div class="max-w-7xl mx-auto w-full px-4 sm:px-6 pt-8 pb-32 lg:pb-8 space-y-6">
     <!-- Breadcrumb -->
     <nav aria-label="Breadcrumb" class="flex flex-wrap items-center gap-2 text-[13px] text-muted-foreground" data-testid="seat-breadcrumb">
       <router-link to="/" class="hover:text-foreground">Trang chủ</router-link>
