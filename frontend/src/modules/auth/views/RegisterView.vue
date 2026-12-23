@@ -93,7 +93,8 @@ async function handleRegister() {
       email: email.value.trim(),
       password: password.value
     })
-    const safeRedirect = resolveSafeRedirect(route.query.redirect)
+    const rawRedirect = typeof route.query.redirect === 'string' ? route.query.redirect : null
+    const safeRedirect = resolveSafeRedirect(rawRedirect, auth.role || 'ROLE_CUSTOMER', router)
     router.push(safeRedirect || '/')
   } catch (err: any) {
     errorMsg.value =
