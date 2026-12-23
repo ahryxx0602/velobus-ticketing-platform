@@ -46,15 +46,15 @@ class AdminRoleServiceImplTest {
     private AdminRoleServiceImpl adminRoleService;
 
     @Test
-    @DisplayName("getPermissionCatalog: Should return 7 modules with 26 API permissions")
-    void getPermissionCatalog_ShouldReturn7ModulesAnd26Permissions() {
+    @DisplayName("getPermissionCatalog: Should return 8 modules with 28 API permissions")
+    void getPermissionCatalog_ShouldReturn8ModulesAnd28Permissions() {
         List<PermissionModuleCatalogDto> catalog = adminRoleService.getPermissionCatalog();
 
-        assertThat(catalog).hasSize(7);
+        assertThat(catalog).hasSize(8);
         int totalPerms = catalog.stream()
                 .mapToInt(m -> m.getPermissions().size())
                 .sum();
-        assertThat(totalPerms).isEqualTo(26);
+        assertThat(totalPerms).isEqualTo(28);
     }
 
     @Test
@@ -243,6 +243,10 @@ class AdminRoleServiceImplTest {
                 .containsExactly("TRIP_MANAGE_CRUD");
         assertThat(AdminApiPermissionFilter.resolveRequiredPermissions("PUT", "/api/v1/admin/settings"))
                 .containsExactly("SYSTEM_SETTINGS_MANAGE");
+        assertThat(AdminApiPermissionFilter.resolveRequiredPermissions("GET", "/api/v1/admin/audit-logs"))
+                .containsExactly("AUDIT_LOG_VIEW");
+        assertThat(AdminApiPermissionFilter.resolveRequiredPermissions("PUT", "/api/v1/admin/audit-logs/retention"))
+                .containsExactly("AUDIT_LOG_CONFIG");
 
         // BE-SEC-003: Unmapped methods or unknown sub-paths MUST return empty list (Fail-Closed)
         assertThat(AdminApiPermissionFilter.resolveRequiredPermissions("DELETE", "/api/v1/admin/payments/55")).isEmpty();

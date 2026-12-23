@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.ticket.audit.AdminAuditLogJpaEntity;
 import com.ticket.audit.AdminAuditLogWriter;
 import com.ticket.shared.annotation.AdminAuditable;
+import com.ticket.shared.audit.AuditDiffContext;
 import com.ticket.shared.exception.BusinessException;
 import io.micrometer.core.instrument.MeterRegistry;
 import jakarta.servlet.http.HttpServletRequest;
@@ -62,7 +63,12 @@ public class AdminAuditAspect {
             "status", "action", "type", "rolecode", "baserole", "permissions",
             "page", "size", "enabled", "active", "locked", "commissionrate",
             "globalcommissionrate", "amount", "statementdate", "filename",
-            "filechecksumsha256", "reason", "code", "position", "priority"
+            "filechecksumsha256", "reason", "code", "position", "priority",
+            "tripcode", "licenseplate", "vehicletype", "seatnumbers", "paymentmethod",
+            "departuretime", "arrivaltime", "baseprice", "name", "city", "title",
+            "targeturl", "retentiondays", "busoperatorid", "routeid", "driverid",
+            "vehicleid", "originstationid", "destinationstationid", "totalrows",
+            "seatsperrow", "viprows", "totalseats", "seatcount", "bookingcode"
     );
 
     private final AdminAuditLogWriter auditLogWriter;
@@ -70,6 +76,7 @@ public class AdminAuditAspect {
     private final ObjectMapper objectMapper;
     private final ExpressionParser spelParser = new SpelExpressionParser();
     private final ParameterNameDiscoverer parameterNameDiscoverer = new DefaultParameterNameDiscoverer();
+    private static final ThreadLocal<Boolean> AUDITED_IN_CALL = new ThreadLocal<>();
 
     public AdminAuditAspect(
             AdminAuditLogWriter auditLogWriter,
@@ -86,7 +93,9 @@ public class AdminAuditAspect {
         Object result = null;
         String outcome = "SUCCESS";
         String errorCode = null;
+        boolean insideControllerAudit = AUDITED_IN_CALL.get() != null;
 
+        AuditDiffContext.clear();
         try {
             result = pjp.proceed();
             return result;
@@ -95,9 +104,170 @@ public class AdminAuditAspect {
             errorCode = resolveErrorCode(ex);
             throw ex;
         } finally {
-            long durationMs = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startNanos);
-            recordAuditSafely(pjp, auditable, result, outcome, errorCode, durationMs);
+            try {
+                long durationMs = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startNanos);
+                AuditDiffContext.DiffSnapshot diff = AuditDiffContext.get();
+                recordAuditSafely(pjp, auditable, result, outcome, errorCode, durationMs, diff);
+                if (insideControllerAudit) {
+                    AUDITED_IN_CALL.set(Boolean.TRUE);
+                }
+            } finally {
+                AuditDiffContext.clear();
+            }
         }
+    }
+
+    @Around("@within(org.springframework.web.bind.annotation.RestController) && !@annotation(com.ticket.shared.annotation.AdminAuditable)")
+    public Object auditMutatingControllerAction(ProceedingJoinPoint pjp) throws Throwable {
+        HttpInfo http = resolveHttpInfo();
+        String method = http.httpMethod();
+        if (method == null || "GET".equalsIgnoreCase(method) || "HEAD".equalsIgnoreCase(method) || "OPTIONS".equalsIgnoreCase(method)) {
+            return pjp.proceed();
+        }
+        String uri = http.requestUri();
+        if (uri == null || shouldSkipAutoAuditUri(uri)) {
+            return pjp.proceed();
+        }
+        // Nếu method nằm trong một outer controller call khác đang được audit, bỏ qua để tránh trùng
+        if (Boolean.TRUE.equals(AUDITED_IN_CALL.get())) {
+            return pjp.proceed();
+        }
+
+        long startNanos = System.nanoTime();
+        Object result = null;
+        String outcome = "SUCCESS";
+        String errorCode = null;
+
+        AUDITED_IN_CALL.remove();
+        AuditDiffContext.clear();
+        try {
+            // Đánh dấu đang ở trong controller call; nếu inner service có @AdminAuditable sẽ set AUDITED_IN_CALL=TRUE
+            AUDITED_IN_CALL.set(Boolean.FALSE);
+            result = pjp.proceed();
+            return result;
+        } catch (Throwable ex) {
+            outcome = "FAILED";
+            errorCode = resolveErrorCode(ex);
+            throw ex;
+        } finally {
+            try {
+                boolean handledByInner = Boolean.TRUE.equals(AUDITED_IN_CALL.get());
+                if (!handledByInner) {
+                    long durationMs = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startNanos);
+                    AuditDiffContext.DiffSnapshot diff = AuditDiffContext.get();
+                    recordInferredHttpAuditSafely(pjp, http, result, outcome, errorCode, durationMs, diff);
+                }
+            } finally {
+                AUDITED_IN_CALL.remove();
+                AuditDiffContext.clear();
+            }
+        }
+    }
+
+    private boolean shouldSkipAutoAuditUri(String uri) {
+        return uri.startsWith("/api/v1/payments/vnpay")
+                || uri.startsWith("/api/v1/notifications/telegram/webhook")
+                || uri.startsWith("/api/v1/uploads")
+                || uri.startsWith("/actuator");
+    }
+
+    private void recordInferredHttpAuditSafely(ProceedingJoinPoint pjp,
+                                               HttpInfo http,
+                                               Object result,
+                                               String outcome,
+                                               String errorCode,
+                                               long durationMs,
+                                               AuditDiffContext.DiffSnapshot diff) {
+        try {
+            ActorInfo actor = resolveActorInfo(result);
+            String actorScope = resolveActorScope("", http.requestUri(), actor.roles());
+            String resourceType = inferResourceType(http.requestUri());
+            String action = inferActionName(pjp, http.httpMethod(), resourceType);
+            String resourceId = inferResourceId(pjp, result);
+            String summaryJson = buildRedactedSummaryJson(pjp);
+            String diffJson = "SUCCESS".equals(outcome) ? buildDiffJson(diff) : null;
+
+            AdminAuditLogJpaEntity entry = AdminAuditLogJpaEntity.builder()
+                    .actorUsername(actor.username())
+                    .actorUserId(actor.userId())
+                    .actorRoles(actor.roles())
+                    .actorScope(actorScope)
+                    .action(truncate(action, 80))
+                    .resourceType(truncate(resourceType, 50))
+                    .resourceId(truncate(resourceId, 100))
+                    .outcome(outcome)
+                    .errorCode(truncate(errorCode, 80))
+                    .clientIp(truncate(http.clientIp(), 64))
+                    .requestUri(truncate(http.requestUri(), 255))
+                    .httpMethod(truncate(http.httpMethod(), 10))
+                    .summaryJson(summaryJson)
+                    .diffJson(diffJson)
+                    .durationMs(durationMs)
+                    .build();
+
+            auditLogWriter.write(entry);
+        } catch (Exception ex) {
+            log.error("[ACTIVITY-AUDIT] Failed to persist HTTP audit log for uri='{}': {}",
+                    http.requestUri(), ex.getMessage(), ex);
+        }
+    }
+
+    private String inferResourceType(String uri) {
+        if (uri == null) return "SYSTEM";
+        if (uri.contains("/auth/")) return "AUTH";
+        if (uri.contains("/bookings")) return "BOOKING";
+        if (uri.contains("/payments")) return "PAYMENT";
+        if (uri.contains("/withdrawals") || uri.contains("/wallet")) return "WITHDRAWAL";
+        if (uri.contains("/trips")) return "TRIP";
+        if (uri.contains("/stations")) return "STATION";
+        if (uri.contains("/vehicles")) return "VEHICLE";
+        if (uri.contains("/drivers")) return "DRIVER";
+        if (uri.contains("/banners")) return "BANNER";
+        if (uri.contains("/operators")) return "OPERATOR";
+        if (uri.contains("/users")) return "USER";
+        if (uri.contains("/roles")) return "ROLE";
+        if (uri.contains("/telegram")) return "TELEGRAM";
+        if (uri.contains("/settings") || uri.contains("/commission") || uri.contains("/audit-logs")) return "SETTINGS";
+        return "SYSTEM";
+    }
+
+    private String inferActionName(ProceedingJoinPoint pjp, String httpMethod, String resourceType) {
+        String methodName = pjp.getSignature() != null ? pjp.getSignature().getName() : httpMethod;
+        String snake = methodName.replaceAll("([a-z])([A-Z])", "$1_$2").toUpperCase(Locale.ROOT);
+        if ("AUTH".equals(resourceType)) {
+            return "AUTH_" + snake;
+        }
+        if (snake.startsWith(resourceType + "_")) {
+            return snake;
+        }
+        return resourceType + "_" + snake;
+    }
+
+    private String inferResourceId(ProceedingJoinPoint pjp, Object result) {
+        if (pjp.getArgs() != null) {
+            for (Object arg : pjp.getArgs()) {
+                if (arg instanceof Long || arg instanceof Integer) {
+                    return String.valueOf(arg);
+                }
+            }
+        }
+        if (result != null) {
+            try {
+                Object body = result instanceof org.springframework.http.ResponseEntity<?> resp ? resp.getBody() : result;
+                if (body != null) {
+                    @SuppressWarnings("unchecked")
+                    Map<String, Object> outer = objectMapper.convertValue(body, LinkedHashMap.class);
+                    Object dataObj = outer.get("data");
+                    if (dataObj instanceof Map<?, ?> data) {
+                        if (data.get("bookingReference") != null) return String.valueOf(data.get("bookingReference"));
+                        if (data.get("id") != null) return String.valueOf(data.get("id"));
+                        if (data.get("code") != null) return String.valueOf(data.get("code"));
+                    }
+                }
+            } catch (Exception ignored) {
+            }
+        }
+        return null;
     }
 
     private void recordAuditSafely(ProceedingJoinPoint pjp,
@@ -105,17 +275,21 @@ public class AdminAuditAspect {
                                    Object result,
                                    String outcome,
                                    String errorCode,
-                                   long durationMs) {
+                                   long durationMs,
+                                   AuditDiffContext.DiffSnapshot diff) {
         try {
-            ActorInfo actor = resolveActorInfo();
             HttpInfo http = resolveHttpInfo();
+            ActorInfo actor = resolveActorInfo(result);
+            String actorScope = resolveActorScope(auditable.scope(), http.requestUri(), actor.roles());
             String resourceId = evaluateResourceId(pjp, auditable.resourceIdSpel(), result);
             String summaryJson = auditable.includeSummary() ? buildRedactedSummaryJson(pjp) : null;
+            String diffJson = "SUCCESS".equals(outcome) ? buildDiffJson(diff) : null;
 
             AdminAuditLogJpaEntity entry = AdminAuditLogJpaEntity.builder()
                     .actorUsername(actor.username())
                     .actorUserId(actor.userId())
                     .actorRoles(actor.roles())
+                    .actorScope(actorScope)
                     .action(truncate(auditable.action(), 80))
                     .resourceType(truncate(auditable.resourceType(), 50))
                     .resourceId(truncate(resourceId, 100))
@@ -125,6 +299,7 @@ public class AdminAuditAspect {
                     .requestUri(truncate(http.requestUri(), 255))
                     .httpMethod(truncate(http.httpMethod(), 10))
                     .summaryJson(summaryJson)
+                    .diffJson(diffJson)
                     .durationMs(durationMs)
                     .build();
 
@@ -254,10 +429,55 @@ public class AdminAuditAspect {
         return SENSITIVE_KEY_FRAGMENTS.stream().anyMatch(lower::contains);
     }
 
-    private ActorInfo resolveActorInfo() {
+    private String buildDiffJson(AuditDiffContext.DiffSnapshot diff) {
+        if (diff == null || (diff.before().isEmpty() && diff.after().isEmpty())) {
+            return null;
+        }
+        try {
+            Map<String, Object> payload = new LinkedHashMap<>();
+            payload.put("before", diff.before());
+            payload.put("after", diff.after());
+            String json = objectMapper.writeValueAsString(payload);
+            return json.length() <= MAX_SUMMARY_LENGTH ? json : json.substring(0, MAX_SUMMARY_LENGTH);
+        } catch (Exception ex) {
+            return null;
+        }
+    }
+
+    private String resolveActorScope(String explicitScope, String requestUri, String actorRoles) {
+        if (explicitScope != null && !explicitScope.isBlank()) {
+            String upper = explicitScope.trim().toUpperCase(Locale.ROOT);
+            if ("ADMIN".equals(upper) || "OPERATOR".equals(upper) || "CUSTOMER".equals(upper)) {
+                return upper;
+            }
+        }
+        if (requestUri != null) {
+            if (requestUri.startsWith("/api/v1/admin")) {
+                return "ADMIN";
+            }
+            if (requestUri.startsWith("/api/v1/partners")) {
+                return "OPERATOR";
+            }
+        }
+        if (actorRoles != null) {
+            if (actorRoles.contains("ROLE_ADMIN")) {
+                return "ADMIN";
+            }
+            if (actorRoles.contains("ROLE_OPERATOR")) {
+                return "OPERATOR";
+            }
+        }
+        return "CUSTOMER";
+    }
+
+    private ActorInfo resolveActorInfo(Object result) {
         Authentication auth = SecurityContextHolder.getContext().getAuthentication();
-        if (auth == null || !auth.isAuthenticated()) {
-            return new ActorInfo("SYSTEM", null, "SYSTEM");
+        if (auth == null || !auth.isAuthenticated() || "anonymousUser".equals(auth.getPrincipal())) {
+            ActorInfo fromResult = extractActorFromResult(result);
+            if (fromResult != null) {
+                return fromResult;
+            }
+            return new ActorInfo("ANONYMOUS", null, "ANONYMOUS");
         }
         String username = auth.getName() != null && !auth.getName().isBlank() ? auth.getName() : "UNKNOWN";
         String roles = auth.getAuthorities() == null ? "" : auth.getAuthorities().stream()
@@ -270,6 +490,41 @@ public class AdminAuditAspect {
         }
         Long userId = extractUserId(auth);
         return new ActorInfo(truncate(username, 100), userId, truncate(roles, 255));
+    }
+
+    @SuppressWarnings("unchecked")
+    private ActorInfo extractActorFromResult(Object result) {
+        if (result == null) {
+            return null;
+        }
+        try {
+            Object body = result;
+            if (result instanceof org.springframework.http.ResponseEntity<?> resp) {
+                body = resp.getBody();
+            }
+            if (body == null) {
+                return null;
+            }
+            Map<String, Object> outer = objectMapper.convertValue(body, LinkedHashMap.class);
+            Object dataObj = outer.containsKey("data") && outer.get("data") instanceof Map ? outer.get("data") : outer;
+            if (!(dataObj instanceof Map<?, ?> data)) {
+                return null;
+            }
+            Object userObj = data.get("user") instanceof Map ? data.get("user") : data;
+            if (!(userObj instanceof Map<?, ?> userMap)) {
+                return null;
+            }
+            String username = userMap.get("username") != null ? String.valueOf(userMap.get("username")) : null;
+            Long userId = userMap.get("id") instanceof Number n ? n.longValue() : null;
+            String role = userMap.get("role") != null ? String.valueOf(userMap.get("role")) : "CUSTOMER";
+            if (username == null || username.isBlank()) {
+                return null;
+            }
+            String normalizedRole = role.startsWith("ROLE_") ? role : "ROLE_" + role.toUpperCase(Locale.ROOT);
+            return new ActorInfo(truncate(username, 100), userId, truncate(normalizedRole, 255));
+        } catch (Exception ex) {
+            return null;
+        }
     }
 
     private Long extractUserId(Authentication auth) {

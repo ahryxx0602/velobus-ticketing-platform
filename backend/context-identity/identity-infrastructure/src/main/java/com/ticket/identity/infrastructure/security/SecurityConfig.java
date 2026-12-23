@@ -39,7 +39,7 @@ public class SecurityConfig {
             .addFilterAfter(new AdminApiPermissionFilter(), AuthorizationFilter.class)
             .authorizeHttpRequests(auth -> auth
                 // 1. Guest & Public APIs (Strictly scoped)
-                .requestMatchers("/api/v1/auth/me").authenticated()
+                .requestMatchers("/api/v1/auth/me", "/api/v1/auth/me/**").authenticated()
                 .requestMatchers("/api/v1/auth/**").permitAll()
                 .requestMatchers(HttpMethod.GET, "/api/v1/catalog/**").permitAll()
                 .requestMatchers(HttpMethod.GET, "/api/v1/public/banners/active", "/api/v1/public/settings").permitAll()

@@ -43,6 +43,7 @@ import {
   Zap,
   X,
   Paintbrush,
+  History,
   ExternalLink
 } from 'lucide-vue-next'
 import { getAuthorizedAdminNavGroups, getAdminRouteTitle } from '@/modules/admin/config/admin-navigation'
@@ -121,6 +122,12 @@ const operatorNavGroups = [
         to: '/operator/banners',
         exact: false,
         icon: ImageIcon
+      },
+      {
+        label: 'Lịch sử hoạt động',
+        to: '/operator/activity-logs',
+        exact: false,
+        icon: History
       }
     ]
   }

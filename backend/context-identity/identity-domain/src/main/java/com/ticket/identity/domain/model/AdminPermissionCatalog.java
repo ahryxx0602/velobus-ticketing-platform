@@ -116,6 +116,16 @@ public final class AdminPermissionCatalog {
                             new PermissionItem("TRIP_MANAGE_CRUD", "Quản lý chuyến xe (Tạo/Sửa/Hủy/Xóa)", "GET|POST|PUT|PATCH|DELETE", "/api/v1/admin/trips*", "Tạo chuyến xe, cập nhật giá/lịch trình, hủy hoặc xóa chuyến xe", true),
                             new PermissionItem("SYSTEM_SETTINGS_MANAGE", "Quản lý cấu hình tham số toàn sàn", "GET|PUT", "/api/v1/admin/settings & /commission/global", "Cập nhật hoa hồng mặc định, TTL khóa ghế Redis và tham số vận hành", true)
                     )
+            ),
+            new ModuleCatalog(
+                    "MOD_AUDIT_LOGS",
+                    "8. Nhật ký hoạt động (Audit Logs)",
+                    "/admin/audit-logs",
+                    "AUDIT_LOG_VIEW",
+                    List.of(
+                            new PermissionItem("AUDIT_LOG_VIEW", "Xem nhật ký hoạt động hệ thống", "GET", "/api/v1/admin/audit-logs*", "Xem và lọc nhật ký hoạt động của Khách hàng, Nhà xe và Quản trị viên", true),
+                            new PermissionItem("AUDIT_LOG_CONFIG", "Cấu hình thời gian lưu trữ nhật ký", "PUT", "/api/v1/admin/audit-logs/retention", "Thay đổi số ngày tự động lưu trữ nhật ký hoạt động (1-90 ngày)", false)
+                    )
             )
     );
 

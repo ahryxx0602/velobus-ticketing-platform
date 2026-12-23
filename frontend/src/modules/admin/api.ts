@@ -1,5 +1,12 @@
 import httpClient from '@/shared/api/httpClient'
-import type { ApiResponse, BulkActionResult, PageResponse } from '@/types/api'
+import type {
+  AdminAuditLogDto,
+  ApiResponse,
+  AuditLogQueryParams,
+  AuditRetentionConfigDto,
+  BulkActionResult,
+  PageResponse,
+} from '@/types/api'
 import type {
   AdminUserDto,
   PaymentDetailDto,
@@ -315,5 +322,14 @@ export const adminApi = {
   },
   updateSystemSettings(payload: Record<string, any>) {
     return httpClient.put<ApiResponse<SystemSettingsDto>>('/admin/settings', payload)
+  },
+  getAuditLogs(params: AuditLogQueryParams) {
+    return httpClient.get<ApiResponse<PageResponse<AdminAuditLogDto>>>('/admin/audit-logs', { params })
+  },
+  getAuditRetention() {
+    return httpClient.get<ApiResponse<AuditRetentionConfigDto>>('/admin/audit-logs/retention')
+  },
+  updateAuditRetention(retentionDays: number) {
+    return httpClient.put<ApiResponse<AuditRetentionConfigDto>>('/admin/audit-logs/retention', { retentionDays })
   }
 }

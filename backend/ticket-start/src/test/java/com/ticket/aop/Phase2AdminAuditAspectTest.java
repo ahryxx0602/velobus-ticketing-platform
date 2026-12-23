@@ -164,6 +164,7 @@ class Phase2AdminAuditAspectTest {
             @Override public String resourceType() { return resourceType; }
             @Override public String resourceIdSpel() { return spel; }
             @Override public boolean includeSummary() { return includeSummary; }
+            @Override public String scope() { return ""; }
         };
     }
 

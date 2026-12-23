@@ -32,6 +32,10 @@ public class AdminAuditLogJpaEntity {
     @Column(name = "actor_roles", nullable = false, length = 255)
     private String actorRoles;
 
+    @Builder.Default
+    @Column(name = "actor_scope", nullable = false, length = 20)
+    private String actorScope = "ADMIN";
+
     @Column(nullable = false, length = 80)
     private String action;
 
@@ -58,6 +62,9 @@ public class AdminAuditLogJpaEntity {
 
     @Column(name = "summary_json", columnDefinition = "TEXT")
     private String summaryJson;
+
+    @Column(name = "diff_json", columnDefinition = "TEXT")
+    private String diffJson;
 
     @Column(name = "duration_ms", nullable = false)
     private Long durationMs;

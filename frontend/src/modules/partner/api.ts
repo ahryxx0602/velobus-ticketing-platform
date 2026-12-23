@@ -1,5 +1,11 @@
 import httpClient from '@/shared/api/httpClient'
-import type { ApiResponse, BulkActionResult } from '@/types/api'
+import type {
+  ApiResponse,
+  AuditLogQueryParams,
+  BulkActionResult,
+  PageResponse,
+  PersonalActivityLogDto,
+} from '@/types/api'
 import type {
   BannerDto,
   DriverDto,
@@ -140,5 +146,10 @@ export const partnerApi = {
   },
   bulkRestoreBanners(ids: number[]) {
     return httpClient.post<ApiResponse<BulkActionResult>>('/partners/banners/bulk-restore', { ids })
+  },
+
+  // Activity Logs
+  getMyActivityLogs(params: Omit<AuditLogQueryParams, 'scope'>) {
+    return httpClient.get<ApiResponse<PageResponse<PersonalActivityLogDto>>>('/partners/activity-logs', { params })
   },
 }

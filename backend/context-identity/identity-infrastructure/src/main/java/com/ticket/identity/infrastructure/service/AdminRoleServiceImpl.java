@@ -108,6 +108,10 @@ public class AdminRoleServiceImpl implements AdminRoleManagementUseCase {
         enforcePermissionSubsetForCaller(role.getPermissions(), currentAdminUsername);
 
         SystemRole saved = systemRoleRepository.save(role);
+        com.ticket.shared.audit.AuditDiffContext.record(
+                java.util.Map.of(),
+                java.util.Map.of("code", saved.getCode(), "name", saved.getName(), "permissions", saved.getPermissions())
+        );
         log.info("[ADMIN ROLE] Created custom role {} ({} permissions) by {}",
                 saved.getCode(), saved.getPermissions().size(), currentAdminUsername);
         return toResponse(saved);
@@ -129,6 +133,11 @@ public class AdminRoleServiceImpl implements AdminRoleManagementUseCase {
         // BE-SEC-002: Không được chỉnh sửa một Role đang có quyền cao hơn quyền hiện tại của caller
         enforcePermissionSubsetForCaller(existing.getPermissions(), currentAdminUsername);
 
+        String prevName = existing.getName();
+        java.util.List<String> prevPermissions = existing.getPermissions() != null
+                ? new java.util.ArrayList<>(existing.getPermissions())
+                : java.util.Collections.emptyList();
+
         existing.setName(request.getName());
         existing.setDescription(request.getDescription());
         if (request.getCategory() != null && !request.getCategory().isBlank()) {
@@ -141,6 +150,10 @@ public class AdminRoleServiceImpl implements AdminRoleManagementUseCase {
         enforcePermissionSubsetForCaller(existing.getPermissions(), currentAdminUsername);
 
         SystemRole saved = systemRoleRepository.save(existing);
+        com.ticket.shared.audit.AuditDiffContext.record(
+                java.util.Map.of("name", String.valueOf(prevName), "permissions", prevPermissions),
+                java.util.Map.of("name", saved.getName(), "permissions", saved.getPermissions())
+        );
         log.info("[ADMIN ROLE] Updated custom role {} ({} permissions) by {}",
                 saved.getCode(), saved.getPermissions().size(), currentAdminUsername);
         return toResponse(saved);

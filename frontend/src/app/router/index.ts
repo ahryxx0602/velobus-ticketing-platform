@@ -44,6 +44,12 @@ const routes = [
         component: () => import('@/modules/auth/views/UserProfileView.vue'),
         meta: { requiresAuth: true, roles: ['ROLE_CUSTOMER', 'ROLE_OPERATOR', 'ROLE_ADMIN'] },
       },
+      {
+        path: 'my-activity',
+        name: 'customer-my-activity',
+        component: () => import('@/modules/auth/views/CustomerActivityLogsView.vue'),
+        meta: { requiresAuth: true, roles: ['ROLE_CUSTOMER', 'ROLE_OPERATOR', 'ROLE_ADMIN'] },
+      },
     ],
   },
   {
@@ -103,6 +109,12 @@ const routes = [
         path: 'profile',
         name: 'operator-profile',
         component: () => import('@/modules/partner/views/OperatorProfileView.vue'),
+        meta: { requiresAuth: true, roles: ['ROLE_OPERATOR'] },
+      },
+      {
+        path: 'activity-logs',
+        name: 'operator-activity-logs',
+        component: () => import('@/modules/partner/views/OperatorActivityLogsView.vue'),
         meta: { requiresAuth: true, roles: ['ROLE_OPERATOR'] },
       },
     ],
@@ -220,6 +232,16 @@ const routes = [
           requiresAuth: true,
           roles: ['ROLE_ADMIN'],
           requiredPermissions: ['SYSTEM_SETTINGS_MANAGE'],
+        },
+      },
+      {
+        path: 'audit-logs',
+        name: 'admin-audit-logs',
+        component: () => import('@/modules/admin/views/AdminAuditLogsView.vue'),
+        meta: {
+          requiresAuth: true,
+          roles: ['ROLE_ADMIN'],
+          requiredPermissions: ['AUDIT_LOG_VIEW'],
         },
       },
       // Legacy route compatibility

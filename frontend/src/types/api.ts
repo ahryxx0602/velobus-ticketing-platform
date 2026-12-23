@@ -40,3 +40,58 @@ export interface BulkActionResult {
   succeededIds: number[]
   failedItems: BulkFailedItem[]
 }
+
+export type AuditScope = 'ADMIN' | 'OPERATOR' | 'CUSTOMER'
+
+export interface AuditLogQueryParams {
+  scope?: AuditScope
+  outcome?: string
+  action?: string
+  keyword?: string
+  from?: string
+  to?: string
+  page?: number
+  size?: number
+}
+
+export interface AdminAuditLogDto {
+  id: number
+  createdAt: string
+  actorUsername: string
+  actorUserId: number | null
+  actorRoles: string
+  actorScope: AuditScope
+  action: string
+  resourceType: string
+  resourceId: string | null
+  outcome: 'SUCCESS' | 'FAILED' | string
+  errorCode: string | null
+  clientIp: string | null
+  requestUri: string | null
+  httpMethod: string | null
+  summaryJson: string | null
+  diffJson: string | null
+  durationMs: number
+}
+
+export interface PersonalActivityLogDto {
+  id: number
+  createdAt: string
+  actorUsername: string
+  action: string
+  resourceType: string
+  resourceId: string | null
+  outcome: 'SUCCESS' | 'FAILED' | string
+  errorCode: string | null
+  clientIp: string | null
+  requestUri: string | null
+  httpMethod: string | null
+  summaryJson: string | null
+  durationMs: number
+}
+
+export interface AuditRetentionConfigDto {
+  retentionDays: number
+  minDays: number
+  maxDays: number
+}

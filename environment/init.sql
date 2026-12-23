@@ -341,6 +341,7 @@ CREATE TABLE IF NOT EXISTS admin_audit_logs (
     actor_username VARCHAR(100) NOT NULL,
     actor_user_id BIGINT NULL,
     actor_roles VARCHAR(255) NOT NULL,
+    actor_scope VARCHAR(20) NOT NULL DEFAULT 'ADMIN',
     action VARCHAR(80) NOT NULL,
     resource_type VARCHAR(50) NOT NULL,
     resource_id VARCHAR(100) NULL,
@@ -350,12 +351,15 @@ CREATE TABLE IF NOT EXISTS admin_audit_logs (
     request_uri VARCHAR(255) NULL,
     http_method VARCHAR(10) NULL,
     summary_json TEXT NULL,
+    diff_json TEXT NULL,
     duration_ms BIGINT NOT NULL,
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
     INDEX idx_audit_created (created_at),
     INDEX idx_audit_actor (actor_username, created_at),
     INDEX idx_audit_resource (resource_type, resource_id, created_at),
-    INDEX idx_audit_action (action, created_at)
+    INDEX idx_audit_action (action, created_at),
+    INDEX idx_audit_scope_created (actor_scope, created_at),
+    INDEX idx_audit_user_scope_created (actor_user_id, actor_scope, created_at)
 );
 
 -- 8. Spring Batch 5.2 Metadata & VNPay End-of-Day Reconciliation Tables (Phase 3)
@@ -497,7 +501,8 @@ CREATE TABLE IF NOT EXISTS reconciliation_discrepancies (
 );
 
 INSERT INTO system_settings (setting_key, setting_value, description) VALUES
-('COMMISSION_RATE_DEFAULT', '10.0', 'Tỷ lệ hoa hồng mặc định toàn sàn (%)')
+('COMMISSION_RATE_DEFAULT', '10.0', 'Tỷ lệ hoa hồng mặc định toàn sàn (%)'),
+('AUDIT_LOG_RETENTION_DAYS', '3', 'Số ngày lưu trữ nhật ký hoạt động hệ thống (1-90 ngày)')
 ON DUPLICATE KEY UPDATE setting_value=VALUES(setting_value);
 
 -- Seed Data (Initial Stations & Sample Data)

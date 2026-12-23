@@ -437,8 +437,14 @@ public class AdminUserServiceImpl implements
         enforceCallerHasRoleAssignPermission(currentAdminUsername);
         enforceTargetRolePermissionSubset(resolved.customRoleCode(), currentAdminUsername);
 
+        String prevBaseRole = user.getRole() != null ? user.getRole().name() : null;
+        String prevCustomRole = user.getEffectiveRoleCode();
         user.assignSystemRole(resolved.baseRole(), resolved.customRoleCode());
         User updated = userRepository.save(user);
+        com.ticket.shared.audit.AuditDiffContext.record(
+                java.util.Map.of("role", String.valueOf(prevBaseRole), "customRole", String.valueOf(prevCustomRole)),
+                java.util.Map.of("role", updated.getRole().name(), "customRole", updated.getEffectiveRoleCode())
+        );
         log.info("[ADMIN USER] Role of user {} changed to {} (base={}) by admin {}",
                 user.getUsername(), resolved.customRoleCode(), resolved.baseRole(), currentAdminUsername);
         return toResponse(updated, null);

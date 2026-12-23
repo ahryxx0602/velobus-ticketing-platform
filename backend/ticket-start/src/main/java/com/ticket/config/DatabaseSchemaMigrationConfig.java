@@ -72,6 +72,7 @@ public class DatabaseSchemaMigrationConfig {
                     applyV7AddReconciliationFencingAndPaymentTimeIndexIfAbsent(conn);
                     applyV8AddStationCoordinatesIfAbsent(conn);
                     applyV9AddSoftDeleteAndActiveFlagIfAbsent(conn);
+                    applyV10ExtendAdminAuditLogsIfAbsent(conn);
                 } finally {
                     if (mysqlAdvisoryLockAcquired) {
                         releaseMySqlAdvisoryLock(conn);
@@ -588,6 +589,52 @@ public class DatabaseSchemaMigrationConfig {
             }
             recordVersion(conn, "V9", "Add soft-delete columns and active_flag composite unique indexes", "v9-soft-delete-active-flag");
             log.info("[DB MIGRATION] Recorded V9 migration in schema_version_history");
+        }
+
+        /**
+         * V10: Mở rộng bảng `admin_audit_logs` phục vụ Activity/Audit Log đa vai trò (ADMIN/OPERATOR/CUSTOMER),
+         * lưu diff_json (before/after) và cấu hình retention mặc định 3 ngày trong system_settings.
+         */
+        private void applyV10ExtendAdminAuditLogsIfAbsent(Connection conn) throws Exception {
+            if (isVersionApplied(conn, "V10")) {
+                return;
+            }
+            if (tableExists(conn, "admin_audit_logs")) {
+                if (!columnExists(conn, "admin_audit_logs", "actor_scope")) {
+                    try (Statement stmt = conn.createStatement()) {
+                        stmt.execute("ALTER TABLE admin_audit_logs ADD COLUMN actor_scope VARCHAR(20) NOT NULL DEFAULT 'ADMIN' AFTER actor_roles");
+                    }
+                }
+                if (!columnExists(conn, "admin_audit_logs", "diff_json")) {
+                    try (Statement stmt = conn.createStatement()) {
+                        stmt.execute("ALTER TABLE admin_audit_logs ADD COLUMN diff_json TEXT NULL AFTER summary_json");
+                    }
+                }
+                if (!indexExists(conn, "admin_audit_logs", "idx_audit_scope_created")) {
+                    try (Statement stmt = conn.createStatement()) {
+                        stmt.execute("CREATE INDEX idx_audit_scope_created ON admin_audit_logs (actor_scope, created_at)");
+                    }
+                }
+                if (!indexExists(conn, "admin_audit_logs", "idx_audit_user_scope_created")) {
+                    try (Statement stmt = conn.createStatement()) {
+                        stmt.execute("CREATE INDEX idx_audit_user_scope_created ON admin_audit_logs (actor_user_id, actor_scope, created_at)");
+                    }
+                }
+                if (!columnExists(conn, "admin_audit_logs", "actor_scope")
+                        || !columnExists(conn, "admin_audit_logs", "diff_json")) {
+                    throw new IllegalStateException("V10 verification failed: missing actor_scope or diff_json on admin_audit_logs");
+                }
+            }
+            if (tableExists(conn, "system_settings")) {
+                try (PreparedStatement ps = conn.prepareStatement(
+                        "INSERT INTO system_settings (setting_key, setting_value, description) " +
+                                "SELECT 'AUDIT_LOG_RETENTION_DAYS', '3', 'Số ngày lưu trữ nhật ký hoạt động hệ thống (1-90 ngày)' " +
+                                "WHERE NOT EXISTS (SELECT 1 FROM system_settings WHERE setting_key = 'AUDIT_LOG_RETENTION_DAYS')")) {
+                    ps.executeUpdate();
+                }
+            }
+            recordVersion(conn, "V10", "Extend admin_audit_logs with actor_scope, diff_json and retention default", "v10-audit-log-multiscope");
+            log.info("[DB MIGRATION] Applied V10: Extended admin_audit_logs and seeded AUDIT_LOG_RETENTION_DAYS=3");
         }
 
         private boolean isVersionApplied(Connection conn, String version) throws Exception {

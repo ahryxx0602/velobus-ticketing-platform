@@ -291,8 +291,13 @@ public class PartnerAdminServiceImpl implements PartnerAdminService {
         BusOperator operator = operatorRepository.findById(operatorId)
                 .orElseThrow(() -> new BusinessException("OPERATOR_NOT_FOUND", "Operator not found: " + operatorId));
 
+        String prevStatus = operator.getStatus() != null ? operator.getStatus().name() : null;
         operator.activate();
         BusOperator saved = operatorRepository.save(operator);
+        com.ticket.shared.audit.AuditDiffContext.record(
+                java.util.Map.of("status", String.valueOf(prevStatus)),
+                java.util.Map.of("status", saved.getStatus().name())
+        );
 
         // Cấp quyền ROLE_OPERATOR cho user
         partnerIdentityPort.grantOperatorRole(operator.getUserId());
@@ -308,8 +313,13 @@ public class PartnerAdminServiceImpl implements PartnerAdminService {
         BusOperator operator = operatorRepository.findById(operatorId)
                 .orElseThrow(() -> new BusinessException("OPERATOR_NOT_FOUND", "Operator not found: " + operatorId));
 
+        String prevStatus = operator.getStatus() != null ? operator.getStatus().name() : null;
         operator.reject(reason);
         BusOperator saved = operatorRepository.save(operator);
+        com.ticket.shared.audit.AuditDiffContext.record(
+                java.util.Map.of("status", String.valueOf(prevStatus)),
+                java.util.Map.of("status", saved.getStatus().name(), "reason", String.valueOf(reason))
+        );
         log.info("Admin ID={} rejected operator ID={}, reason: {}", adminId, operatorId, reason);
         return PartnerMapper.toResponse(saved);
     }
@@ -321,8 +331,13 @@ public class PartnerAdminServiceImpl implements PartnerAdminService {
         BusOperator operator = operatorRepository.findById(operatorId)
                 .orElseThrow(() -> new BusinessException("OPERATOR_NOT_FOUND", "Operator not found: " + operatorId));
 
+        String prevStatus = operator.getStatus() != null ? operator.getStatus().name() : null;
         operator.suspend(reason);
         BusOperator saved = operatorRepository.save(operator);
+        com.ticket.shared.audit.AuditDiffContext.record(
+                java.util.Map.of("status", String.valueOf(prevStatus)),
+                java.util.Map.of("status", saved.getStatus().name(), "reason", String.valueOf(reason))
+        );
         log.warn("Admin ID={} suspended operator ID={}, reason: {}", adminId, operatorId, reason);
         return PartnerMapper.toResponse(saved);
     }
@@ -334,8 +349,13 @@ public class PartnerAdminServiceImpl implements PartnerAdminService {
         BusOperator operator = operatorRepository.findById(operatorId)
                 .orElseThrow(() -> new BusinessException("OPERATOR_NOT_FOUND", "Operator not found: " + operatorId));
 
+        String prevRate = operator.getCommissionRate() != null ? operator.getCommissionRate().toPlainString() : "DEFAULT";
         operator.updateCommissionRate(rate);
         BusOperator saved = operatorRepository.save(operator);
+        com.ticket.shared.audit.AuditDiffContext.record(
+                java.util.Map.of("commissionRate", prevRate),
+                java.util.Map.of("commissionRate", saved.getCommissionRate() != null ? saved.getCommissionRate().toPlainString() : "DEFAULT")
+        );
         log.info("Updated custom commission rate for operator ID={} to {}%", operatorId, rate);
         return PartnerMapper.toResponse(saved);
     }
@@ -349,10 +369,15 @@ public class PartnerAdminServiceImpl implements PartnerAdminService {
         }
         SystemSetting setting = systemSettingRepository.findByKey(SETTING_COMMISSION_DEFAULT)
                 .orElseGet(() -> SystemSetting.builder().settingKey(SETTING_COMMISSION_DEFAULT).build());
+        String prevVal = setting.getSettingValue() != null ? setting.getSettingValue() : "10.0";
 
         setting.setSettingValue(rate.toPlainString());
         setting.setDescription("Global marketplace default commission rate (%)");
         systemSettingRepository.save(setting);
+        com.ticket.shared.audit.AuditDiffContext.record(
+                java.util.Map.of("globalCommissionRate", prevVal),
+                java.util.Map.of("globalCommissionRate", rate.toPlainString())
+        );
         log.info("Updated global commission rate to {}%", rate);
     }
 

@@ -11,6 +11,7 @@ import {
   Users,
   ShieldCheck,
   Settings,
+  History,
   ExternalLink
 } from 'lucide-vue-next'
 import type { AdminPermissionCode } from '@/types/rbac'
@@ -27,6 +28,7 @@ export type AdminDestinationId =
   | 'admin-users'
   | 'admin-roles'
   | 'admin-settings'
+  | 'admin-audit-logs'
 
 export interface AdminNavItem {
   id: AdminDestinationId
@@ -194,6 +196,16 @@ export const ADMIN_NAV_GROUPS: readonly AdminNavGroup[] = [
         icon: Settings,
         requiredPermission: 'SYSTEM_SETTINGS_MANAGE',
         description: 'Cấu hình hoa hồng mặc định sàn, TTL Redis và tham số vận hành'
+      },
+      {
+        id: 'admin-audit-logs',
+        label: 'Nhật ký hoạt động',
+        to: '/admin/audit-logs',
+        routeName: 'admin-audit-logs',
+        exact: false,
+        icon: History,
+        requiredPermission: 'AUDIT_LOG_VIEW',
+        description: 'Theo dõi nhật ký thao tác Khách hàng, Nhà xe và Quản trị viên'
       }
     ]
   }

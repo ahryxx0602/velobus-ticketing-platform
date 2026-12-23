@@ -90,6 +90,16 @@ export const ADMIN_PERMISSION_MODULES = [
       { code: 'TRIP_MANAGE_CRUD', name: 'Quản lý chuyến xe (Tạo/Sửa/Hủy/Xóa)', httpMethod: 'GET|POST|PUT|PATCH|DELETE', apiPattern: '/api/v1/admin/trips*', description: 'Tạo chuyến xe, cập nhật giá/lịch trình, hủy hoặc xóa chuyến xe', viewPermission: true },
       { code: 'SYSTEM_SETTINGS_MANAGE', name: 'Quản lý cấu hình tham số toàn sàn', httpMethod: 'GET|PUT', apiPattern: '/api/v1/admin/settings & /commission/global', description: 'Cập nhật hoa hồng mặc định, TTL khóa ghế Redis và tham số vận hành', viewPermission: true }
     ]
+  },
+  {
+    moduleCode: 'MOD_AUDIT_LOGS',
+    moduleName: '8. Nhật ký hoạt động (Audit Logs)',
+    routePath: '/admin/audit-logs',
+    viewPermissionCode: 'AUDIT_LOG_VIEW',
+    permissions: [
+      { code: 'AUDIT_LOG_VIEW', name: 'Xem nhật ký hoạt động hệ thống', httpMethod: 'GET', apiPattern: '/api/v1/admin/audit-logs*', description: 'Xem và lọc nhật ký hoạt động của Khách hàng, Nhà xe và Quản trị viên', viewPermission: true },
+      { code: 'AUDIT_LOG_CONFIG', name: 'Cấu hình thời gian lưu trữ nhật ký', httpMethod: 'PUT', apiPattern: '/api/v1/admin/audit-logs/retention', description: 'Thay đổi số ngày tự động lưu trữ nhật ký hoạt động (1-90 ngày)', viewPermission: false }
+    ]
   }
 ]
 

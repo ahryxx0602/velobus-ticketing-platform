@@ -26,4 +26,7 @@ public @interface AdminAuditable {
 
     /** Có ghi summary_json (đã whitelist & redact dữ liệu nhạy cảm) hay không. */
     boolean includeSummary() default true;
+
+    /** Phạm vi actor cố định (ADMIN | OPERATOR | CUSTOMER); để rỗng để aspect tự suy luận theo URI/Role. */
+    String scope() default "";
 }

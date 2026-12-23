@@ -1,5 +1,10 @@
 import httpClient from '@/shared/api/httpClient'
-import type { ApiResponse } from '@/types/api'
+import type {
+  ApiResponse,
+  AuditLogQueryParams,
+  PageResponse,
+  PersonalActivityLogDto,
+} from '@/types/api'
 import type {
   AuthResponse,
   AuthUserSession,
@@ -20,5 +25,8 @@ export const authApi = {
   },
   generateTelegramOtp() {
     return httpClient.post<ApiResponse<TelegramLinkTokenResponse>>('/notifications/telegram/link-token')
+  },
+  getMyActivityLogs(params: Omit<AuditLogQueryParams, 'scope'>) {
+    return httpClient.get<ApiResponse<PageResponse<PersonalActivityLogDto>>>('/auth/me/activity-logs', { params })
   },
 }

@@ -25,7 +25,7 @@ describe('Phase 3 & Phase 4 Remediation: RBAC Contract Parity & Auth/HttpClient 
     setActivePinia(pinia)
   })
 
-  it('QA-001 & FE-SEC-003: Frontend ADMIN_PERMISSION_MODULES matches Backend AdminPermissionCatalog.java 1:1 (7 Modules x 26 Permissions)', () => {
+  it('QA-001 & FE-SEC-003: Frontend ADMIN_PERMISSION_MODULES matches Backend AdminPermissionCatalog.java 1:1 (8 Modules x 28 Permissions)', () => {
     const backendCatalogPath = path.resolve(
       process.cwd(),
       '../backend/context-identity/identity-domain/src/main/java/com/ticket/identity/domain/model/AdminPermissionCatalog.java'
@@ -37,8 +37,8 @@ describe('Phase 3 & Phase 4 Remediation: RBAC Contract Parity & Auth/HttpClient 
     // Extract all new ModuleCatalog(\n "MOD_...", ...) from Java source
     const javaModuleMatches = [...javaSource.matchAll(/new ModuleCatalog\(\s*"([A-Z0-9_]+)"/g)].map(m => m[1])
 
-    expect(ADMIN_PERMISSION_MODULES).toHaveLength(7)
-    expect(ALL_ADMIN_PERMISSION_CODES).toHaveLength(26)
+    expect(ADMIN_PERMISSION_MODULES).toHaveLength(8)
+    expect(ALL_ADMIN_PERMISSION_CODES).toHaveLength(28)
 
     const frontendModules = ADMIN_PERMISSION_MODULES.map(m => m.moduleCode)
     expect(frontendModules).toEqual(javaModuleMatches)

@@ -49,7 +49,8 @@ function closeDialog() {
 
 <template>
   <Dialog :open="props.open" @update:open="emit('update:open', $event)">
-    <DialogContent class="sm:max-w-lg" data-testid="bulk-result-dialog">
+    <DialogContent class="sm:max-w-lg">
+      <div data-testid="bulk-result-dialog">
       <DialogHeader>
         <DialogTitle class="flex items-center gap-2 text-base font-semibold text-foreground">
           <AlertCircle v-if="hasFailures" class="w-5 h-5 text-destructive shrink-0" />
@@ -132,6 +133,7 @@ function closeDialog() {
           Đóng
         </Button>
       </DialogFooter>
+      </div>
     </DialogContent>
   </Dialog>
 </template>

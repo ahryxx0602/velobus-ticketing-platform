@@ -100,6 +100,12 @@ public class AdminApiPermissionFilter extends OncePerRequestFilter {
             new EndpointRule(Set.of("GET", "PUT"), "/api/v1/admin/partners/commission/global", List.of("SYSTEM_SETTINGS_MANAGE")),
             new EndpointRule(Set.of("GET", "PUT"), "/api/v1/admin/settings", List.of("SYSTEM_SETTINGS_MANAGE")),
 
+            // 2B. MODULE 8: AUDIT LOGS & RETENTION
+            new EndpointRule(Set.of("PUT"), "/api/v1/admin/audit-logs/retention", List.of("AUDIT_LOG_CONFIG")),
+            new EndpointRule(Set.of("GET"), "/api/v1/admin/audit-logs/retention", List.of("AUDIT_LOG_VIEW")),
+            new EndpointRule(Set.of("GET"), "/api/v1/admin/audit-logs", List.of("AUDIT_LOG_VIEW")),
+            new EndpointRule(Set.of("GET"), "/api/v1/admin/audit-logs/*", List.of("AUDIT_LOG_VIEW")),
+
             // 3. MODULE 2: OPERATORS
             new EndpointRule(Set.of("GET"), "/api/v1/admin/partners/operators/trash", List.of("OPERATOR_VIEW", "OPERATOR_CREATE_UPDATE")),
             new EndpointRule(Set.of("POST"), "/api/v1/admin/partners/operators/bulk-approve", List.of("OPERATOR_APPROVE_REJECT")),

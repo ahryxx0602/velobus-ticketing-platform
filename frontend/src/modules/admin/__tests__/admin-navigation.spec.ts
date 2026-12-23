@@ -23,8 +23,8 @@ describe('Admin Navigation Policy & Enterprise IA Suite (NAV-01 through NAV-10)'
       ])
     })
 
-    it('defines exactly 11 destinations across the 5 groups', () => {
-      expect(ALL_ADMIN_DESTINATIONS).toHaveLength(11)
+    it('defines exactly 12 destinations across the 5 groups', () => {
+      expect(ALL_ADMIN_DESTINATIONS).toHaveLength(12)
       const expectedPaths = [
         '/admin',
         '/admin/bookings',
@@ -36,7 +36,8 @@ describe('Admin Navigation Policy & Enterprise IA Suite (NAV-01 through NAV-10)'
         '/admin/banners',
         '/admin/users',
         '/admin/roles',
-        '/admin/settings'
+        '/admin/settings',
+        '/admin/audit-logs'
       ]
       expect(ALL_ADMIN_DESTINATIONS.map(d => d.to)).toEqual(expectedPaths)
     })
@@ -65,7 +66,7 @@ describe('Admin Navigation Policy & Enterprise IA Suite (NAV-01 through NAV-10)'
       const authorizedGroups = getAuthorizedAdminNavGroups(() => false, true)
       expect(authorizedGroups).toHaveLength(5)
       const allItems = authorizedGroups.flatMap(g => g.items)
-      expect(allItems).toHaveLength(11)
+      expect(allItems).toHaveLength(12)
     })
 
     it('findFirstAuthorizedAdminRoute returns /admin for Super Admin', () => {

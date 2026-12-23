@@ -30,6 +30,7 @@ import {
   Shield,
   Menu,
   Paintbrush,
+  History,
   ChevronDown
 } from 'lucide-vue-next'
 
@@ -155,6 +156,12 @@ function handleLogout() {
                 <router-link to="/my-bookings">
                   <Ticket class="w-4 h-4 text-muted-foreground" />
                   <span>Vé xe của tôi</span>
+                </router-link>
+              </DropdownMenuItem>
+              <DropdownMenuItem as-child>
+                <router-link to="/my-activity">
+                  <History class="w-4 h-4 text-muted-foreground" />
+                  <span>Lịch sử hoạt động</span>
                 </router-link>
               </DropdownMenuItem>
               <DropdownMenuSeparator />
