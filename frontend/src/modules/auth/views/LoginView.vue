@@ -199,7 +199,17 @@ async function onSubmit() {
       </form>
     </CardContent>
 
-    <CardFooter class="pt-0 pb-4 text-center justify-center">
+    <CardFooter class="pt-0 pb-4 flex-col gap-2 text-center justify-center">
+      <p class="text-xs text-muted-foreground">
+        Chưa có tài khoản?
+        <router-link
+          :to="route.query.redirect ? { path: '/register', query: { redirect: route.query.redirect } } : '/register'"
+          class="font-semibold text-primary hover:underline ml-1"
+          data-testid="link-to-register"
+        >
+          Đăng ký ngay
+        </router-link>
+      </p>
       <!-- B2: Demo account info only shown in DEV environment -->
       <p v-if="isDev" class="text-[12px] text-muted-foreground">
         Tài khoản mẫu: <span class="font-mono font-medium text-foreground">admin</span> (Admin) hoặc <span class="font-mono font-medium text-foreground">operator1</span> (Nhà xe)

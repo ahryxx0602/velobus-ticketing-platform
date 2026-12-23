@@ -59,6 +59,18 @@ const routes = [
     ],
   },
   {
+    path: '/register',
+    component: () => import('@/app/layouts/AuthLayout.vue'),
+    children: [
+      {
+        path: '',
+        name: 'auth-register',
+        component: () => import('@/modules/auth/views/RegisterView.vue'),
+        meta: { requiresAuth: false },
+      },
+    ],
+  },
+  {
     path: '/operator',
     component: () => import('@/app/layouts/OperatorLayout.vue'),
     meta: { requiresAuth: true, roles: ['ROLE_OPERATOR'] },

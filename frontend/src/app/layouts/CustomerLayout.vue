@@ -120,7 +120,7 @@ function handleLogout() {
               Đăng nhập
             </router-link>
             <router-link
-              to="/login"
+              to="/register"
               class="inline-flex h-10 items-center rounded-[10px] bg-primary px-4 text-sm font-semibold text-primary-foreground shadow-glow hover:bg-primary/90 transition-colors"
             >
               Đăng ký
