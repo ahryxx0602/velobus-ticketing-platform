@@ -42,6 +42,8 @@ const emit = defineEmits<{
 }>()
 
 const mapContainer = ref<HTMLElement | null>(null)
+const tileLoadFailed = ref(false)
+let tileErrorCount = 0
 let mapInstance: L.Map | null = null
 let markersLayer: L.LayerGroup | null = null
 let routeLayer: L.LayerGroup | null = null
@@ -162,16 +164,16 @@ onMounted(() => {
     maxZoom: MAP_CONFIG.maxZoom,
     noWrap: true
   })
+  primaryTiles.on('tileload', () => {
+    tileErrorCount = 0
+    if (tileLoadFailed.value) {
+      tileLoadFailed.value = false
+    }
+  })
   primaryTiles.on('tileerror', () => {
-    if (!mapInstance) return
-    if (!(mapInstance as any)._velobusFallbackLoaded) {
-      ;(mapInstance as any)._velobusFallbackLoaded = true
-      L.tileLayer(MAP_CONFIG.fallbackTileUrl, {
-        attribution: MAP_CONFIG.fallbackAttribution,
-        subdomains: MAP_CONFIG.fallbackSubdomains,
-        maxZoom: MAP_CONFIG.maxZoom,
-        noWrap: true
-      }).addTo(mapInstance)
+    tileErrorCount += 1
+    if (tileErrorCount >= 3) {
+      tileLoadFailed.value = true
     }
   })
   primaryTiles.addTo(mapInstance)
@@ -234,6 +236,13 @@ onBeforeUnmount(() => {
     data-testid="leaflet-map-container"
   >
     <div ref="mapContainer" class="w-full h-full min-h-[220px] velobus-leaflet-root" />
+    <div
+      v-if="tileLoadFailed"
+      data-testid="map-tile-warning"
+      class="absolute bottom-7 left-2 right-2 sm:right-auto z-[400] px-2.5 py-1 rounded-md bg-background/90 border border-border text-[11px] text-muted-foreground shadow-xs pointer-events-none"
+    >
+      Không thể tải một số ô bản đồ nền. Tuyến đường và vị trí bến vẫn hoạt động bình thường.
+    </div>
   </div>
 </template>
 

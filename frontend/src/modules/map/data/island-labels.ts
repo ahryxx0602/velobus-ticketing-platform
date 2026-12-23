@@ -23,11 +23,11 @@ export const VIETNAM_ISLAND_LABELS: IslandLabelConfig[] = [
     name: 'QUẦN ĐẢO HOÀNG SA',
     adminUnit: 'Huyện đảo Hoàng Sa · TP. Đà Nẵng · Việt Nam',
     coordinates: {
-      latitude: 16.5,
-      longitude: 112.0
+      latitude: 15.25,
+      longitude: 112.1
     },
     minZoom: 5,
-    maxZoom: 14,
+    maxZoom: 18,
     keyIslands: [
       { name: 'Đảo Hoàng Sa', latitude: 16.5333, longitude: 111.6167 },
       { name: 'Đảo Phú Lâm', latitude: 16.8333, longitude: 112.3333 },
@@ -39,11 +39,11 @@ export const VIETNAM_ISLAND_LABELS: IslandLabelConfig[] = [
     name: 'QUẦN ĐẢO TRƯỜNG SA',
     adminUnit: 'Huyện đảo Trường Sa · Tỉnh Khánh Hòa · Việt Nam',
     coordinates: {
-      latitude: 10.0,
-      longitude: 114.3
+      latitude: 9.15,
+      longitude: 113.0
     },
     minZoom: 5,
-    maxZoom: 14,
+    maxZoom: 18,
     keyIslands: [
       { name: 'Đảo Trường Sa Lớn', latitude: 8.6442, longitude: 111.9197 },
       { name: 'Đảo Song Tử Tây', latitude: 11.4289, longitude: 114.3317 },

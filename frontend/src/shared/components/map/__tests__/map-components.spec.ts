@@ -63,7 +63,9 @@ describe('Leaflet Map Components', () => {
     expect(wrapper.text()).toContain('km')
   })
 
-  it('StationPickerMap renders inside isolate z-0 container without throwing in happy-dom', () => {
+  it('StationPickerMap renders inside isolate z-0 container without throwing in happy-dom and registers only 1 tile layer', async () => {
+    const L = (await import('leaflet')).default
+    vi.mocked(L.tileLayer).mockClear()
     const wrapper = mount(StationPickerMap, {
       props: {
         stations: [
@@ -78,5 +80,6 @@ describe('Leaflet Map Components', () => {
     expect(container.exists()).toBe(true)
     expect(container.classes()).toContain('isolate')
     expect(container.classes()).toContain('z-0')
+    expect(vi.mocked(L.tileLayer)).toHaveBeenCalledTimes(1)
   })
 })
