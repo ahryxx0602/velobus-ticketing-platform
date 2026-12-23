@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
-import { Eye, Filter, RefreshCw, Search } from 'lucide-vue-next'
+import { Eye, Filter, RefreshCw, RotateCcw, Search } from 'lucide-vue-next'
+import { toast } from 'vue-sonner'
 import type { AdminAuditLogDto, PersonalActivityLogDto } from '@/types/api'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -45,6 +46,10 @@ const detailOpen = ref(false)
 const totalPages = computed(() => Math.max(1, Math.ceil(props.totalElements / props.size)))
 
 function applyFilters(targetPage = 0) {
+  if (fromDate.value && toDate.value && fromDate.value > toDate.value) {
+    toast.error('Từ ngày không được lớn hơn đến ngày.')
+    return
+  }
   emit('filter', {
     keyword: keyword.value.trim(),
     outcome: outcome.value,
@@ -54,13 +59,21 @@ function applyFilters(targetPage = 0) {
   })
 }
 
-function resetFilters() {
+function resetLocalFilters() {
   keyword.value = ''
   outcome.value = ''
   fromDate.value = ''
   toDate.value = ''
+}
+
+function resetFilters() {
+  resetLocalFilters()
   applyFilters(0)
 }
+
+defineExpose({
+  resetLocalFilters,
+})
 
 function openDetail(row: LogRow) {
   selectedLog.value = row
@@ -81,23 +94,87 @@ function formatDateTime(val?: string | null) {
   })
 }
 
-function formatJson(raw?: string | null) {
-  if (!raw) return ''
+interface DiffState {
+  isTruncated: boolean
+  before?: Record<string, any>
+  after?: Record<string, any>
+  rawPreview?: string
+}
+
+interface SummaryState {
+  isTruncated: boolean
+  content: string
+}
+
+function getDiffState(row: LogRow | null): DiffState | null {
+  if (!row || !('diffJson' in row) || !row.diffJson) return null
   try {
-    return JSON.stringify(JSON.parse(raw), null, 2)
+    const parsed = JSON.parse(row.diffJson)
+    if (parsed && typeof parsed === 'object') {
+      if (parsed._truncated === true) {
+        let previewText = typeof parsed.preview === 'string' ? parsed.preview : JSON.stringify(parsed, null, 2)
+        if (typeof parsed.preview === 'string') {
+          try {
+            previewText = JSON.stringify(JSON.parse(parsed.preview), null, 2)
+          } catch {
+            previewText = parsed.preview
+          }
+        }
+        return {
+          isTruncated: true,
+          rawPreview: previewText,
+        }
+      }
+      return {
+        isTruncated: false,
+        before: parsed.before ?? {},
+        after: parsed.after ?? {},
+      }
+    }
+    return {
+      isTruncated: true,
+      rawPreview: String(parsed),
+    }
   } catch {
-    return raw
+    return {
+      isTruncated: true,
+      rawPreview: row.diffJson,
+    }
   }
 }
 
-function getDiffData(row: LogRow | null): { before?: Record<string, any>; after?: Record<string, any> } | null {
-  if (!row || !('diffJson' in row) || !row.diffJson) return null
+function getSummaryState(raw?: string | null): SummaryState {
+  if (!raw) return { isTruncated: false, content: '' }
   try {
-    return JSON.parse(row.diffJson)
+    const parsed = JSON.parse(raw)
+    if (parsed && typeof parsed === 'object' && parsed._truncated === true) {
+      let previewText = typeof parsed.preview === 'string' ? parsed.preview : JSON.stringify(parsed, null, 2)
+      if (typeof parsed.preview === 'string') {
+        try {
+          previewText = JSON.stringify(JSON.parse(parsed.preview), null, 2)
+        } catch {
+          previewText = parsed.preview
+        }
+      }
+      return {
+        isTruncated: true,
+        content: previewText,
+      }
+    }
+    return {
+      isTruncated: false,
+      content: JSON.stringify(parsed, null, 2),
+    }
   } catch {
-    return null
+    return {
+      isTruncated: false,
+      content: raw,
+    }
   }
 }
+
+const diffState = computed(() => getDiffState(selectedLog.value))
+const summaryState = computed(() => getSummaryState(selectedLog.value?.summaryJson))
 
 function truncateText(text?: string | null, len = 64) {
   if (!text) return '-'
@@ -109,19 +186,21 @@ function truncateText(text?: string | null, len = 64) {
   <div class="space-y-4">
     <!-- Bộ lọc -->
     <div class="rounded-xl border border-border bg-card p-4 shadow-sm">
-      <div class="grid grid-cols-1 gap-3 md:grid-cols-12">
-        <div class="relative md:col-span-4">
+      <div class="grid grid-cols-1 gap-3 md:grid-cols-6 lg:grid-cols-12">
+        <div class="relative md:col-span-6 lg:col-span-4">
           <Search class="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
           <Input
             v-model="keyword"
             placeholder="Tìm theo tài khoản, hành động, đối tượng, URI..."
+            aria-label="Từ khóa tìm kiếm nhật ký"
             class="pl-9"
             @keyup.enter="applyFilters(0)"
           />
         </div>
-        <div class="md:col-span-2">
+        <div class="md:col-span-3 lg:col-span-2">
           <select
             v-model="outcome"
+            aria-label="Lọc theo kết quả"
             class="h-10 w-full rounded-md border border-input bg-background px-3 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-ring"
           >
             <option value="">Tất cả kết quả</option>
@@ -129,18 +208,33 @@ function truncateText(text?: string | null, len = 64) {
             <option value="FAILED">FAILED</option>
           </select>
         </div>
-        <div class="md:col-span-2">
+        <div class="md:col-span-3 lg:col-span-2">
           <Input v-model="fromDate" type="date" aria-label="Từ ngày" />
         </div>
-        <div class="md:col-span-2">
+        <div class="md:col-span-3 lg:col-span-2">
           <Input v-model="toDate" type="date" aria-label="Đến ngày" />
         </div>
-        <div class="flex items-center gap-2 md:col-span-2 md:justify-end">
+        <div class="flex items-center gap-2 md:col-span-3 lg:col-span-2 lg:justify-end">
           <Button size="sm" @click="applyFilters(0)">
             <Filter class="mr-1.5 h-4 w-4" />
             Lọc
           </Button>
-          <Button size="sm" variant="outline" @click="resetFilters" title="Đặt lại bộ lọc">
+          <Button
+            size="sm"
+            variant="outline"
+            @click="resetFilters"
+            title="Đặt lại bộ lọc"
+            aria-label="Đặt lại bộ lọc"
+          >
+            <RotateCcw class="h-4 w-4" />
+          </Button>
+          <Button
+            size="sm"
+            variant="outline"
+            @click="emit('refresh')"
+            title="Làm mới dữ liệu"
+            aria-label="Làm mới dữ liệu"
+          >
             <RefreshCw class="h-4 w-4" />
           </Button>
         </div>
@@ -221,7 +315,13 @@ function truncateText(text?: string | null, len = 64) {
                 {{ truncateText(row.summaryJson, 45) }}
               </td>
               <td class="px-4 py-3 text-right whitespace-nowrap">
-                <Button size="sm" variant="ghost" @click="openDetail(row)">
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  @click="openDetail(row)"
+                  title="Xem chi tiết"
+                  aria-label="Xem chi tiết nhật ký"
+                >
                   <Eye class="h-4 w-4" />
                 </Button>
               </td>
@@ -265,37 +365,57 @@ function truncateText(text?: string | null, len = 64) {
         </DialogHeader>
 
         <div v-if="selectedLog" class="space-y-4 text-sm">
-          <div class="grid grid-cols-2 gap-3 rounded-lg border border-border bg-muted/30 p-3">
-            <div><span class="text-muted-foreground">Tài khoản:</span> <strong class="ml-1">{{ selectedLog.actorUsername }}</strong></div>
+          <div class="grid grid-cols-1 gap-3 rounded-lg border border-border bg-muted/30 p-3 sm:grid-cols-2">
+            <div class="min-w-0 break-all"><span class="text-muted-foreground">Tài khoản:</span> <strong class="ml-1">{{ selectedLog.actorUsername }}</strong></div>
             <div><span class="text-muted-foreground">Kết quả:</span> <strong class="ml-1">{{ selectedLog.outcome }}</strong></div>
-            <div v-if="showRole && 'actorRoles' in selectedLog" class="col-span-2">
+            <div v-if="showRole && 'actorRoles' in selectedLog" class="min-w-0 break-all sm:col-span-2">
               <span class="text-muted-foreground">Role:</span> <span class="ml-1 font-mono text-xs">{{ selectedLog.actorRoles }}</span>
             </div>
-            <div><span class="text-muted-foreground">Đối tượng:</span> <span class="ml-1">{{ selectedLog.resourceType }} {{ selectedLog.resourceId ? '#' + selectedLog.resourceId : '' }}</span></div>
+            <div class="min-w-0 break-all"><span class="text-muted-foreground">Đối tượng:</span> <span class="ml-1">{{ selectedLog.resourceType }} {{ selectedLog.resourceId ? '#' + selectedLog.resourceId : '' }}</span></div>
             <div><span class="text-muted-foreground">IP:</span> <span class="ml-1 font-mono text-xs">{{ selectedLog.clientIp || '-' }}</span></div>
-            <div class="col-span-2"><span class="text-muted-foreground">URI:</span> <span class="ml-1 font-mono text-xs">{{ selectedLog.httpMethod }} {{ selectedLog.requestUri }}</span></div>
-            <div v-if="selectedLog.errorCode" class="col-span-2 text-destructive">
+            <div class="min-w-0 break-all sm:col-span-2"><span class="text-muted-foreground">URI:</span> <span class="ml-1 font-mono text-xs">{{ selectedLog.httpMethod }} {{ selectedLog.requestUri }}</span></div>
+            <div v-if="selectedLog.errorCode" class="min-w-0 break-all text-destructive sm:col-span-2">
               <span>Mã lỗi:</span> <strong class="ml-1 font-mono">{{ selectedLog.errorCode }}</strong>
             </div>
           </div>
 
-          <div v-if="showDiff && getDiffData(selectedLog)" class="space-y-2">
-            <h4 class="font-semibold text-foreground">Thay đổi dữ liệu (Before → After)</h4>
-            <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <div v-if="showDiff && diffState" class="space-y-2">
+            <div class="flex flex-wrap items-center gap-2">
+              <h4 class="font-semibold text-foreground">Thay đổi dữ liệu (Before → After)</h4>
+              <span
+                v-if="diffState.isTruncated"
+                class="inline-flex items-center rounded-full bg-amber-500/15 px-2.5 py-0.5 text-xs font-semibold text-amber-700 dark:text-amber-300"
+              >
+                Dữ liệu bị cắt bớt do vượt giới hạn
+              </span>
+            </div>
+            <pre
+              v-if="diffState.isTruncated"
+              class="max-h-60 overflow-auto whitespace-pre-wrap break-words rounded-lg border border-amber-500/30 bg-amber-500/5 p-3 text-xs font-mono text-foreground"
+            >{{ diffState.rawPreview }}</pre>
+            <div v-else class="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <div class="rounded-lg border border-border bg-muted/20 p-3">
                 <p class="mb-1 text-xs font-semibold uppercase text-muted-foreground">Trước (Before)</p>
-                <pre class="overflow-x-auto text-xs font-mono text-foreground">{{ JSON.stringify(getDiffData(selectedLog)?.before ?? {}, null, 2) }}</pre>
+                <pre class="overflow-x-auto text-xs font-mono text-foreground">{{ JSON.stringify(diffState.before ?? {}, null, 2) }}</pre>
               </div>
               <div class="rounded-lg border border-emerald-500/30 bg-emerald-500/5 p-3">
                 <p class="mb-1 text-xs font-semibold uppercase text-emerald-700 dark:text-emerald-300">Sau (After)</p>
-                <pre class="overflow-x-auto text-xs font-mono text-foreground">{{ JSON.stringify(getDiffData(selectedLog)?.after ?? {}, null, 2) }}</pre>
+                <pre class="overflow-x-auto text-xs font-mono text-foreground">{{ JSON.stringify(diffState.after ?? {}, null, 2) }}</pre>
               </div>
             </div>
           </div>
 
           <div class="space-y-1.5">
-            <h4 class="font-semibold text-foreground">Tóm tắt tham số (summaryJson)</h4>
-            <pre class="max-h-60 overflow-auto rounded-lg border border-border bg-muted/30 p-3 text-xs font-mono text-foreground">{{ formatJson(selectedLog.summaryJson) || '(Không có dữ liệu tham số)' }}</pre>
+            <div class="flex flex-wrap items-center gap-2">
+              <h4 class="font-semibold text-foreground">Tóm tắt tham số (summaryJson)</h4>
+              <span
+                v-if="summaryState.isTruncated"
+                class="inline-flex items-center rounded-full bg-amber-500/15 px-2.5 py-0.5 text-xs font-semibold text-amber-700 dark:text-amber-300"
+              >
+                Dữ liệu bị cắt bớt do vượt giới hạn
+              </span>
+            </div>
+            <pre class="max-h-60 overflow-auto whitespace-pre-wrap break-words rounded-lg border border-border bg-muted/30 p-3 text-xs font-mono text-foreground">{{ summaryState.content || '(Không có dữ liệu tham số)' }}</pre>
           </div>
         </div>
       </DialogContent>

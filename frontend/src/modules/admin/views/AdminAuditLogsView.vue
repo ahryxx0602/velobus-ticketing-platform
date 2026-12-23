@@ -12,11 +12,13 @@ import { toast } from 'vue-sonner'
 const auth = useAuthStore()
 
 const activeScope = ref<AuditScope>('CUSTOMER')
+const panelRef = ref<InstanceType<typeof ActivityLogPanel> | null>(null)
 const items = ref<AdminAuditLogDto[]>([])
 const loading = ref(false)
 const totalElements = ref(0)
 const page = ref(0)
 const size = 20
+let latestRequestId = 0
 
 const currentFilters = ref({
   keyword: '',
@@ -38,6 +40,7 @@ const scopeTabs: { key: AuditScope; label: string; icon: any }[] = [
 ]
 
 async function fetchLogs(targetPage = 0) {
+  const requestId = ++latestRequestId
   loading.value = true
   page.value = targetPage
   try {
@@ -50,13 +53,17 @@ async function fetchLogs(targetPage = 0) {
       page: targetPage,
       size,
     })
+    if (requestId !== latestRequestId) return
     const data = res.data
     items.value = data?.items ?? []
     totalElements.value = data?.totalElements ?? 0
   } catch (err: any) {
-    toast.error(err?.response?.data?.message || 'Không thể tải nhật ký hoạt động.')
+    if (requestId !== latestRequestId) return
+    toast.error(err?.message || err?.response?.data?.message || 'Không thể tải nhật ký hoạt động.')
   } finally {
-    loading.value = false
+    if (requestId === latestRequestId) {
+      loading.value = false
+    }
   }
 }
 
@@ -85,7 +92,7 @@ async function saveRetention() {
     toast.success(`Đã lưu cấu hình lưu trữ tối đa ${retentionDays.value} ngày.`)
     fetchLogs(page.value)
   } catch (err: any) {
-    toast.error(err?.response?.data?.message || 'Bạn không có quyền cấu hình thời gian lưu trữ.')
+    toast.error(err?.message || err?.response?.data?.message || 'Bạn không có quyền cấu hình thời gian lưu trữ.')
   } finally {
     savingRetention.value = false
   }
@@ -93,6 +100,13 @@ async function saveRetention() {
 
 function switchScope(scope: AuditScope) {
   activeScope.value = scope
+  currentFilters.value = {
+    keyword: '',
+    outcome: '',
+    from: '',
+    to: '',
+  }
+  panelRef.value?.resetLocalFilters()
   fetchLogs(0)
 }
 
@@ -166,6 +180,7 @@ onMounted(() => {
     </div>
 
     <ActivityLogPanel
+      ref="panelRef"
       :items="items"
       :loading="loading"
       :total-elements="totalElements"

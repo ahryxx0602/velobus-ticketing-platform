@@ -111,6 +111,12 @@ const operatorNavGroups = [
         to: '/operator/trips',
         exact: false,
         icon: Calendar
+      },
+      {
+        label: 'Lịch sử hoạt động',
+        to: '/operator/activity-logs',
+        exact: false,
+        icon: History
       }
     ]
   },
@@ -122,12 +128,6 @@ const operatorNavGroups = [
         to: '/operator/banners',
         exact: false,
         icon: ImageIcon
-      },
-      {
-        label: 'Lịch sử hoạt động',
-        to: '/operator/activity-logs',
-        exact: false,
-        icon: History
       }
     ]
   }

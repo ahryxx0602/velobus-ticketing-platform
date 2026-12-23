@@ -4,11 +4,14 @@ import com.ticket.partner.infrastructure.persistence.entity.SystemSettingJpaEnti
 import com.ticket.partner.infrastructure.persistence.repository.SpringDataSystemSettingRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
-import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.time.LocalDateTime;
+import java.util.List;
 
 /**
  * Tự động dọn dẹp các bản ghi nhật ký hoạt động quá hạn theo cấu hình AUDIT_LOG_RETENTION_DAYS
@@ -23,9 +26,11 @@ public class AuditLogRetentionScheduler {
     public static final int DEFAULT_RETENTION_DAYS = 3;
     public static final int MIN_RETENTION_DAYS = 1;
     public static final int MAX_RETENTION_DAYS = 90;
+    private static final int DELETE_BATCH_SIZE = 1000;
 
     private final SpringDataAdminAuditLogRepository auditLogRepository;
     private final SpringDataSystemSettingRepository systemSettingRepository;
+    private final PlatformTransactionManager transactionManager;
 
     public int getConfiguredRetentionDays() {
         return systemSettingRepository.findBySettingKey(RETENTION_SETTING_KEY)
@@ -42,14 +47,29 @@ public class AuditLogRetentionScheduler {
     }
 
     @Scheduled(fixedDelayString = "${velobus.audit.retention-cleanup-interval-ms:3600000}")
-    @Transactional
     public void purgeExpiredAuditLogs() {
         int retentionDays = getConfiguredRetentionDays();
         LocalDateTime cutoff = LocalDateTime.now().minusDays(retentionDays);
-        int deleted = auditLogRepository.deleteOlderThan(cutoff);
-        if (deleted > 0) {
+        TransactionTemplate txTemplate = new TransactionTemplate(transactionManager);
+
+        int totalDeleted = 0;
+        while (true) {
+            Integer batchDeleted = txTemplate.execute(status -> {
+                List<Long> ids = auditLogRepository.findIdsOlderThan(cutoff, PageRequest.of(0, DELETE_BATCH_SIZE));
+                if (ids.isEmpty()) {
+                    return 0;
+                }
+                return auditLogRepository.deleteByIdIn(ids);
+            });
+            int count = batchDeleted != null ? batchDeleted : 0;
+            totalDeleted += count;
+            if (count < DELETE_BATCH_SIZE) {
+                break;
+            }
+        }
+        if (totalDeleted > 0) {
             log.info("[AUDIT-RETENTION] Purged {} audit log rows older than {} days (cutoff={})",
-                    deleted, retentionDays, cutoff);
+                    totalDeleted, retentionDays, cutoff);
         }
     }
 }
