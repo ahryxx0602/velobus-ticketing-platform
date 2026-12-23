@@ -195,6 +195,9 @@ start_frontend() {
   (
     cd "$ROOT_DIR/frontend"
     export VITE_BACKEND_PROXY_TARGET="http://127.0.0.1:${BACKEND_PORT}"
+    if [[ -z "${VITE_OSRM_BASE_URL:-}" ]] && [[ -f "$ROOT_DIR/infrastructure/osrm/data/vietnam-latest.osrm.mldgr" ]]; then
+      export VITE_OSRM_BASE_URL="http://127.0.0.1:${OSRM_PORT:-5000}"
+    fi
     exec npx vite --host 127.0.0.1 --port "$FRONTEND_PORT" --strictPort
   ) >> "$LOG_DIR/frontend.log" 2>&1 &
   echo $! > "$PID_DIR/frontend.pid"
@@ -212,10 +215,7 @@ ensure_infra() {
 
   if "$ROOT_DIR/scripts/healthcheck.sh" --infra-only >/dev/null 2>&1; then
     log_ok "MySQL (${MYSQL_PORT}) and Redis (${REDIS_PORT}) are healthy and reachable."
-    return 0
-  fi
-
-  if command -v docker >/dev/null 2>&1 && docker info >/dev/null 2>&1; then
+  elif command -v docker >/dev/null 2>&1 && docker info >/dev/null 2>&1; then
     log_info "Starting Docker development infrastructure (MySQL & Redis)..."
     docker compose -f "$ROOT_DIR/docker-compose.dev.yml" up -d --remove-orphans
     "$ROOT_DIR/scripts/healthcheck.sh" --wait-infra 60
@@ -223,6 +223,15 @@ ensure_infra() {
     log_error "MySQL (${MYSQL_HOST}:${MYSQL_PORT}) or Redis (${REDIS_HOST}:${REDIS_PORT}) is not running and Docker daemon is unavailable."
     log_error "Please start infrastructure from your WSL2 terminal: docker compose -f docker-compose.dev.yml up -d"
     return 1
+  fi
+
+  if command -v docker >/dev/null 2>&1 && docker info >/dev/null 2>&1; then
+    if [[ -f "$ROOT_DIR/infrastructure/osrm/data/vietnam-latest.osrm.mldgr" ]]; then
+      log_info "Starting self-hosted OSRM routing service (port ${OSRM_PORT:-5000})..."
+      docker compose -f "$ROOT_DIR/infrastructure/osrm/docker-compose.yml" up -d
+    else
+      log_warn "OSRM dataset not prepared yet (missing infrastructure/osrm/data/vietnam-latest.osrm.mldgr). Run 'make osrm-prepare' to enable local road routing."
+    fi
   fi
 }
 
@@ -236,6 +245,11 @@ print_banner() {
   echo "  Actuator Health     : http://127.0.0.1:${BACKEND_PORT}/actuator/health"
   echo "  MySQL               : ${MYSQL_HOST}:${MYSQL_PORT}"
   echo "  Redis               : ${REDIS_HOST}:${REDIS_PORT}"
+  if [[ -f "$ROOT_DIR/infrastructure/osrm/data/vietnam-latest.osrm.mldgr" ]]; then
+    echo "  OSRM Routing        : http://127.0.0.1:${OSRM_PORT:-5000}"
+  else
+    echo "  OSRM Routing        : fallback public demo (run 'make osrm-prepare' for local)"
+  fi
   echo "  Logs                : .dev-logs/backend.log | .dev-logs/frontend.log"
   echo "=============================================================================="
 }

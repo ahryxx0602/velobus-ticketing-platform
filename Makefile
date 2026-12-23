@@ -7,10 +7,11 @@ SHELL := /usr/bin/env bash
 DEV_COMPOSE  := docker compose -f docker-compose.dev.yml
 INT_COMPOSE  := docker compose -f docker-compose.yml
 PROD_COMPOSE := docker compose -f docker-compose.prod.yml
+OSRM_COMPOSE := docker compose -f infrastructure/osrm/docker-compose.yml
 
 .PHONY: help setup doctor infra infra-stop infra-status dev backend frontend \
         stop logs test test-backend test-frontend build integration prod \
-        smoke-test clean reset-db
+        smoke-test clean reset-db osrm-prepare osrm-up osrm-stop
 
 help: ## Hiển thị danh sách commands hỗ trợ
 	@echo "=============================================================================="
@@ -25,15 +26,34 @@ setup: ## Chuẩn bị local development environment (env, npm ci, mvn test-comp
 doctor: ## Kiểm tra prerequisites (Java 21, Maven, Node, Docker, WSL2)
 	@bash ./scripts/setup.sh --doctor
 
-infra: ## Khởi động MySQL và Redis trong Docker (Hybrid Dev Infrastructure)
+infra: ## Khởi động MySQL, Redis và OSRM (nếu đã prepare) trong Docker
 	@$(DEV_COMPOSE) up -d --remove-orphans
 	@bash ./scripts/healthcheck.sh --wait-infra 60
+	@if [[ -f infrastructure/osrm/data/vietnam-latest.osrm.mldgr ]]; then \
+		$(OSRM_COMPOSE) up -d; \
+	else \
+		echo "[WARN] Chưa thấy dữ liệu OSRM đã xử lý (infrastructure/osrm/data/vietnam-latest.osrm.mldgr). Chạy 'make osrm-prepare' để kích hoạt OSRM local."; \
+	fi
 
-infra-stop: ## Dừng MySQL và Redis containers (bảo toàn dữ liệu)
+infra-stop: ## Dừng MySQL, Redis và OSRM containers (bảo toàn dữ liệu)
 	@$(DEV_COMPOSE) stop
+	@-$(OSRM_COMPOSE) stop 2>/dev/null || true
 
-infra-status: ## Kiểm tra trạng thái infrastructure containers
+infra-status: ## Kiểm tra trạng thái infrastructure và OSRM containers
 	@$(DEV_COMPOSE) ps
+	@-$(OSRM_COMPOSE) ps 2>/dev/null || true
+
+osrm-prepare: ## Tải và tiền xử lý dữ liệu bản đồ Việt Nam cho OSRM local
+	@if [[ ! -f infrastructure/osrm/data/vietnam-latest.osm.pbf ]]; then \
+		bash ./infrastructure/osrm/scripts/download-vietnam-pbf.sh; \
+	fi
+	@bash ./infrastructure/osrm/scripts/prepare-osrm.sh
+
+osrm-up: ## Khởi động riêng container OSRM local (cổng 5000)
+	@$(OSRM_COMPOSE) up -d
+
+osrm-stop: ## Dừng container OSRM local
+	@$(OSRM_COMPOSE) stop
 
 dev: ## Khởi động toàn bộ Hybrid Development Environment (Infra + Backend + Vite HMR)
 	@bash ./scripts/dev.sh all --foreground
@@ -61,9 +81,14 @@ test-frontend: ## Chạy Frontend Vitest unit tests
 build: ## Build Production Docker images cho Backend và Frontend
 	@$(INT_COMPOSE) build
 
-integration: ## Khởi động Full Docker Integration Environment (4 containers)
+integration: ## Khởi động Full Docker Integration Environment (Backend, Frontend, MySQL, Redis + OSRM)
 	@bash ./scripts/dev-stop.sh
 	@$(INT_COMPOSE) up --build -d
+	@if [[ -f infrastructure/osrm/data/vietnam-latest.osrm.mldgr ]]; then \
+		$(OSRM_COMPOSE) up -d; \
+	else \
+		echo "[WARN] Bỏ qua OSRM local vì chưa có vietnam-latest.osrm.mldgr (chạy 'make osrm-prepare' để tạo)."; \
+	fi
 
 prod: ## Khởi động Production containers (yêu cầu biến môi trường prod hợp lệ)
 	@$(PROD_COMPOSE) up --build -d

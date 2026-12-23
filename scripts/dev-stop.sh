@@ -94,6 +94,7 @@ if [[ "$STOP_INFRA" == "--with-infra" ]] || [[ "$STOP_INFRA" == "true" ]]; then
   if command -v docker >/dev/null 2>&1; then
     log_info "Stopping Docker development infrastructure (preserving volumes)..."
     docker compose -f "$ROOT_DIR/docker-compose.dev.yml" stop
+    docker compose -f "$ROOT_DIR/infrastructure/osrm/docker-compose.yml" stop 2>/dev/null || true
     log_ok "Docker development infrastructure stopped (volumes preserved)."
   fi
 fi
