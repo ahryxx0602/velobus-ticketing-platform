@@ -11,6 +11,8 @@
 [![Tailwind CSS](https://img.shields.io/badge/TailwindCSS-3.4.17-38B2AC?style=for-the-badge&logo=tailwind-css&logoColor=white)](https://tailwindcss.com/)
 [![MySQL](https://img.shields.io/badge/MySQL-8.4%20LTS-4479A1?style=for-the-badge&logo=mysql&logoColor=white)](https://www.mysql.com/)
 [![Redis](https://img.shields.io/badge/Redis-7.2-DC382D?style=for-the-badge&logo=redis&logoColor=white)](https://redis.io/)
+[![Leaflet](https://img.shields.io/badge/Leaflet-1.9.4-199900?style=for-the-badge&logo=leaflet&logoColor=white)](https://leafletjs.com/)
+[![OSRM](https://img.shields.io/badge/OSRM-Self--Hosted_Routing-0F766E?style=for-the-badge)](infrastructure/osrm/docker-compose.yml)
 [![CI Pipeline](https://img.shields.io/badge/CI%2FCD-GitHub_Actions-2088FF?style=for-the-badge&logo=githubactions&logoColor=white)](.github/workflows/ci.yml)
 [![Tests](https://img.shields.io/badge/Tests-720%2B%20Passed-success?style=for-the-badge&logo=junit5&logoColor=white)]()
 
@@ -47,14 +49,16 @@ velobus-ticketing-platform/
 │   ├── src/app/                           # Layouts (Customer, Operator, Admin, Auth) & Router
 │   ├── src/modules/auth/                  # Authentication & Profile Management
 │   ├── src/modules/catalog-booking/       # Search, 2-Deck SeatMap, Checkout, E-Tickets
+│   ├── src/modules/map/                   # Vietnam-focused Leaflet layers, GeoJSON mask & OSRM adapter
 │   ├── src/modules/partner/               # Escrow Wallet, Fleet Roster, Trip Scheduling
 │   ├── src/modules/admin/                 # KPI Dashboard, Reconciliation Alerts, Backoffice
-│   └── src/shared/                        # HTTP Client, Design System Kit, Composables
+│   └── src/shared/                        # HTTP Client, Design System Kit, Map Components, Composables
 │
+├── infrastructure/osrm/                   # Self-hosted OSRM Vietnam road routing (port 5000)
 ├── environment/                           # Database init scripts, stress test scripts, seeds
 ├── scripts/                               # Developer automation, lifecycle & smoke-test scripts
 ├── docs/                                  # Comprehensive architectural & UI/UX specifications
-├── Makefile                               # Unified 20-command Developer CLI entry point
+├── Makefile                               # Unified Developer CLI entry point (Dev, Docker, OSRM)
 ├── docker-compose.dev.yml                 # Hybrid Dev Infrastructure (MySQL & Redis on 127.0.0.1)
 ├── docker-compose.yml                     # Full-stack Docker Integration orchestration
 ├── docker-compose.prod.yml                # Production full-stack deployment
@@ -184,7 +188,7 @@ make setup
 make dev
 ```
 - **Alternatively, run components separately or with an IDE (IntelliJ / VS Code):**
-  - `make infra` — Start only MySQL (`127.0.0.1:3307`) and Redis (`127.0.0.1:6379`).
+  - `make infra` — Start MySQL (`127.0.0.1:3307`), Redis (`127.0.0.1:6379`), and OSRM (`127.0.0.1:5000` if dataset is prepared).
   - `make backend` — Start local Backend with multi-module auto-compile watcher (or run `com.ticket.TicketApplication` directly in your IDE; `make dev` automatically detects and reuses an IDE-managed Backend on port `8080`, or set `DEBUG=true make backend` for JDWP on `127.0.0.1:5005`).
   - `make frontend` — Start local Vite Dev Server (`127.0.0.1:5173`).
 - **Verifying Auto-Reload:**
@@ -192,7 +196,7 @@ make dev
   - Edit any `.java` / `.yml` file in `ticket-start` or any dependent module (`context-catalog`, `context-booking`, etc.) $\to$ the background watcher incrementally compiles the changed module (`~1s`) and Spring Boot DevTools restarts the context (`~2.6s`).
 - **Stopping Safely:**
   - `make stop` — Gracefully terminates local Backend, Watcher, and Frontend processes by verified PID (never kills unrelated Java/Node processes and preserves database volumes).
-  - `make infra-stop` — Stops `ticket-mysql` and `ticket-redis` containers while preserving persistent volumes.
+  - `make infra-stop` — Stops `ticket-mysql`, `ticket-redis`, and `velobus-osrm` containers while preserving persistent volumes.
 
 ### 3. Unified Makefile Command Reference
 
@@ -201,9 +205,12 @@ make dev
 | `make help` | Display all available developer commands |
 | `make doctor` | Validate prerequisites (JDK 21, Maven, Node, Docker Compose V2, WSL2 path) |
 | `make setup` | Initialize `.env`, install npm dependencies, and compile Maven reactor |
-| `make infra` | Start MySQL and Redis in Docker (`docker-compose.dev.yml`) and wait for healthchecks |
-| `make infra-stop` | Stop MySQL and Redis containers (preserves volumes) |
-| `make infra-status` | Show status of development infrastructure containers |
+| `make infra` | Start MySQL, Redis, and OSRM (if prepared) in Docker and wait for healthchecks |
+| `make infra-stop` | Stop MySQL, Redis, and OSRM containers (preserves volumes) |
+| `make infra-status` | Show status of development infrastructure and OSRM containers |
+| `make osrm-prepare` | Download and preprocess Vietnam OSM data for local OSRM (`infrastructure/osrm/`) |
+| `make osrm-up` | Start standalone local OSRM container on port `5000` |
+| `make osrm-stop` | Stop local OSRM container |
 | `make dev` | Start full Hybrid Development Environment (Infra + Backend + Vite HMR) |
 | `make backend` | Start local Spring Boot Backend + Multi-Module Auto-Compile Watcher |
 | `make frontend` | Start local Vite Dev Server with HMR |

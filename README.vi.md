@@ -11,6 +11,8 @@
 [![Tailwind CSS](https://img.shields.io/badge/TailwindCSS-3.4.17-38B2AC?style=for-the-badge&logo=tailwind-css&logoColor=white)](https://tailwindcss.com/)
 [![MySQL](https://img.shields.io/badge/MySQL-8.4%20LTS-4479A1?style=for-the-badge&logo=mysql&logoColor=white)](https://www.mysql.com/)
 [![Redis](https://img.shields.io/badge/Redis-7.2-DC382D?style=for-the-badge&logo=redis&logoColor=white)](https://redis.io/)
+[![Leaflet](https://img.shields.io/badge/Leaflet-1.9.4-199900?style=for-the-badge&logo=leaflet&logoColor=white)](https://leafletjs.com/)
+[![OSRM](https://img.shields.io/badge/OSRM-Self--Hosted_Routing-0F766E?style=for-the-badge)](infrastructure/osrm/docker-compose.yml)
 [![CI Pipeline](https://img.shields.io/badge/CI%2FCD-GitHub_Actions-2088FF?style=for-the-badge&logo=githubactions&logoColor=white)](.github/workflows/ci.yml)
 [![Tests](https://img.shields.io/badge/Tests-720%2B%20Passed-success?style=for-the-badge&logo=junit5&logoColor=white)]()
 
@@ -47,14 +49,16 @@ velobus-ticketing-platform/
 │   ├── src/app/                           # Khung giao diện (Khách, Nhà xe, Admin, Auth) & Router
 │   ├── src/modules/auth/                  # Đăng nhập, Đăng ký, Hồ sơ cá nhân & Mã OTP Telegram
 │   ├── src/modules/catalog-booking/       # Tra cứu, Sơ đồ ghế 2 tầng, Thanh toán VNPay, Vé điện tử
+│   ├── src/modules/map/                   # Bản đồ Việt Nam Leaflet, GeoJSON Mask/Buffer & OSRM Adapter
 │   ├── src/modules/partner/               # Ví ký quỹ, Quản lý đội xe, Lập lịch trình chuyến
 │   ├── src/modules/admin/                 # Chỉ số KPI sàn, Cảnh báo đối soát, Backoffice
-│   └── src/shared/                        # HTTP Client, Design System Kit, Composables
+│   └── src/shared/                        # HTTP Client, Design System Kit, Map Components, Composables
 │
+├── infrastructure/osrm/                   # Hạ tầng định tuyến đường bộ OSRM tự host (cổng 5000)
 ├── environment/                           # Script khởi tạo Database, stress test K6, seed data
 ├── scripts/                               # Bộ script tự động hóa Hybrid Dev, quản lý PID & smoke-test
 ├── docs/                                  # Toàn bộ tài liệu đặc tả kiến trúc & hướng dẫn thiết kế
-├── Makefile                               # Điểm vào CLI thống nhất với 20 lệnh phát triển
+├── Makefile                               # Điểm vào CLI thống nhất (Dev, Docker, OSRM)
 ├── docker-compose.dev.yml                 # Hạ tầng Hybrid Dev (MySQL & Redis bind 127.0.0.1)
 ├── docker-compose.yml                     # Điều phối Full Docker Integration (4 containers)
 ├── docker-compose.prod.yml                # Đóng gói và triển khai Production
@@ -177,7 +181,7 @@ make setup
 make dev
 ```
 - **Chạy từng phần hoặc kết hợp với IDE (IntelliJ / VS Code):**
-  - `make infra` — Chỉ bật MySQL (`127.0.0.1:3307`) và Redis (`127.0.0.1:6379`).
+  - `make infra` — Bật MySQL (`127.0.0.1:3307`), Redis (`127.0.0.1:6379`) và OSRM (`127.0.0.1:5000` nếu đã prepare).
   - `make backend` — Chạy Backend local kèm trình theo dõi tự động biên dịch multi-module (hoặc chạy/debug `com.ticket.TicketApplication` trực tiếp trong IDE; `make dev` tự động phát hiện và tái sử dụng tiến trình Backend do IDE quản lý trên cổng `8080`, hoặc bật `DEBUG=true make backend` để mở cổng debug JDWP `127.0.0.1:5005`).
   - `make frontend` — Chạy Vite Dev Server local (`127.0.0.1:5173`).
 - **Cách kiểm tra Auto-Reload:**
@@ -185,7 +189,7 @@ make dev
   - Sửa file `.java` / `.yml` trong `ticket-start` hoặc bất kỳ module phụ thuộc nào (`context-catalog`, `context-booking`, v.v.) $\to$ watcher tự động biên dịch module thay đổi và DevTools tự động khởi động lại ngữ cảnh Spring trong ~2–3 giây.
 - **Dừng Hệ Thống An Toàn:**
   - `make stop` — Dừng các tiến trình local theo đúng PID đã xác thực (không ảnh hưởng các tiến trình Java/Node khác trên máy và giữ nguyên dữ liệu DB).
-  - `make infra-stop` — Dừng container `ticket-mysql` và `ticket-redis` (bảo toàn volumes).
+  - `make infra-stop` — Dừng container `ticket-mysql`, `ticket-redis` và `velobus-osrm` (bảo toàn volumes).
 
 ### 3. Bảng Tham Chiếu Lệnh Makefile (20 Commands)
 
@@ -194,9 +198,12 @@ make dev
 | `make help` | Hiển thị danh sách toàn bộ câu lệnh hỗ trợ |
 | `make doctor` | Kiểm tra prerequisites (JDK 21, Maven, Node, Docker Compose V2, WSL2 filesystem) |
 | `make setup` | Khởi tạo `.env`, cài đặt dependencies frontend và biên dịch backend |
-| `make infra` | Khởi động MySQL và Redis trong Docker (`docker-compose.dev.yml`) và chờ healthcheck |
-| `make infra-stop` | Dừng MySQL và Redis containers (bảo toàn volumes) |
-| `make infra-status` | Kiểm tra trạng thái các container hạ tầng |
+| `make infra` | Khởi động MySQL, Redis và OSRM (nếu đã prepare) trong Docker và chờ healthcheck |
+| `make infra-stop` | Dừng MySQL, Redis và OSRM containers (bảo toàn volumes) |
+| `make infra-status` | Kiểm tra trạng thái các container hạ tầng và OSRM |
+| `make osrm-prepare` | Tải và tiền xử lý dữ liệu OSM Việt Nam cho OSRM local (`infrastructure/osrm/`) |
+| `make osrm-up` | Khởi động riêng container OSRM local trên cổng `5000` |
+| `make osrm-stop` | Dừng container OSRM local |
 | `make dev` | Khởi động trọn bộ Hybrid Development Environment (Infra + Backend + Vite HMR) |
 | `make backend` | Khởi động Backend Spring Boot local + Multi-module Auto-Compile Watcher |
 | `make frontend` | Khởi động Frontend Vite Dev Server local (HMR) |

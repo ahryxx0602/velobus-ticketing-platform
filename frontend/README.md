@@ -9,6 +9,7 @@
 [![Shadcn Vue](https://img.shields.io/badge/Shadcn_Vue-Reka_UI-000000?style=for-the-badge&logo=radixui&logoColor=white)](https://www.shadcn-vue.com/)
 [![Tailwind CSS](https://img.shields.io/badge/TailwindCSS-3.4.17-38B2AC?style=for-the-badge&logo=tailwind-css&logoColor=white)](https://tailwindcss.com/)
 [![Pinia](https://img.shields.io/badge/Pinia-2.3.0-FFE57F?style=for-the-badge&logo=pinia&logoColor=black)](https://pinia.vuejs.org/)
+[![Leaflet](https://img.shields.io/badge/Leaflet-1.9.4-199900?style=for-the-badge&logo=leaflet&logoColor=white)](https://leafletjs.com/)
 [![Playwright](https://img.shields.io/badge/Playwright-E2E%20Tests%20(177%20Passed)-2EAD33?style=for-the-badge&logo=playwright&logoColor=white)](https://playwright.dev/)
 [![Vitest](https://img.shields.io/badge/Vitest-Unit%20Tests%20(225%20Passed)-729B1B?style=for-the-badge&logo=vitest&logoColor=white)](https://vitest.dev/)
 
@@ -47,11 +48,12 @@ frontend/src/
 ├── modules/
 │   ├── auth/                              # Login, Register, Profile, Telegram link
 │   ├── catalog-booking/                   # Search, 2-Deck SeatMap, Checkout, E-Tickets
+│   ├── map/                               # Esri no-label basemap, 50km AEQD buffer, opaque mask, OSRM adapter
 │   ├── partner/                           # Escrow Wallet, Fleet & Drivers, Trips, Profile
 │   └── admin/                             # Platform KPI, Reconciliation, Operators, Users
 └── shared/
     ├── api/httpClient.js                  # Axios instance with Bearer token interceptor
-    ├── components/                        # SeatMap2Deck, FirebaseUploader, StatusBadge, etc.
+    ├── components/                        # SeatMap2Deck, map/ (LeafletMap, TripRouteMap, StationPickerMap), StatusBadge
     ├── composables/                       # useCountdown, useLayoutWidth
     └── stores/notificationStore.js        # Real-time notifications & Telegram linking
 ```
@@ -62,6 +64,7 @@ frontend/src/
 
 ### 1. Customer Portal (`CustomerLayout`)
 - **Interactive 2-Deck Seat Map:** Real-time visual representation of Lower Deck (`Tầng 1 - A01..A20`) and Upper Deck (`Tầng 2 - B01..B20`), 5 status colors, and zero-shift tabular pricing.
+- **Vietnam-Focused Route Map (`TripRouteMap` + OSRM):** Leaflet map using Esri `World_Light_Gray_Base` (no-label), opaque neighboring-land mask, 50 km AEQD maritime buffer, independent Vietnamese labels for `QUẦN ĐẢO HOÀNG SA` & `QUẦN ĐẢO TRƯỜNG SA`, and OSRM road routing.
 - **10-Minute Hold Countdown:** Client-side synchronized timer (`useCountdown.js`) with visual amber warnings under 2 minutes.
 - **Digital Boarding Pass:** Perforated airline-style ticket with an `HMAC-SHA256` encrypted verification QR Code.
 
@@ -71,6 +74,7 @@ frontend/src/
 - **Turnaround Buffer Validation:** Automatic frontend warning preventing trip creation if vehicle turnaround buffer (< 30m) is violated.
 
 ### 3. Admin Backoffice (`AdminLayout`)
+- **Station Coordinate Picker (`StationPickerMap`):** Interactive Leaflet coordinate selector for bus station management (`AdminStationsView`).
 - **VNPay IPN Reconciliation Discrepancy Alerts:** Prominent visual alerts for mismatch between gateway records and platform escrow.
 - **Two-Tier Commission Setting:** Global platform default rate and individual operator contract overrides (5.0% vs 7.0%).
 - **Invariant `ADMIN_CANNOT_LOCK_SELF`:** Safeguard disabling administrative self-demotion or account lockouts.

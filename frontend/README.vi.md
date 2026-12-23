@@ -9,6 +9,7 @@
 [![Shadcn Vue](https://img.shields.io/badge/Shadcn_Vue-Reka_UI-000000?style=for-the-badge&logo=radixui&logoColor=white)](https://www.shadcn-vue.com/)
 [![Tailwind CSS](https://img.shields.io/badge/TailwindCSS-3.4.17-38B2AC?style=for-the-badge&logo=tailwind-css&logoColor=white)](https://tailwindcss.com/)
 [![Pinia](https://img.shields.io/badge/Pinia-2.3.0-FFE57F?style=for-the-badge&logo=pinia&logoColor=black)](https://pinia.vuejs.org/)
+[![Leaflet](https://img.shields.io/badge/Leaflet-1.9.4-199900?style=for-the-badge&logo=leaflet&logoColor=white)](https://leafletjs.com/)
 [![Playwright](https://img.shields.io/badge/Playwright-E2E%20Tests%20(177%20Passed)-2EAD33?style=for-the-badge&logo=playwright&logoColor=white)](https://playwright.dev/)
 [![Vitest](https://img.shields.io/badge/Vitest-Unit%20Tests%20(225%20Passed)-729B1B?style=for-the-badge&logo=vitest&logoColor=white)](https://vitest.dev/)
 
@@ -47,11 +48,12 @@ frontend/src/
 ├── modules/
 │   ├── auth/                              # Đăng nhập, Đăng ký, Hồ sơ cá nhân, Mã liên kết Telegram
 │   ├── catalog-booking/                   # Tìm kiếm, Sơ đồ ghế 2 tầng, Đặt vé VNPay, Vé điện tử
+│   ├── map/                               # Bản đồ Việt Nam Leaflet (Esri no-label, mask, buffer 50km, OSRM)
 │   ├── partner/                           # Ví ký quỹ, Đội xe & Tài xế, Lập lịch chuyến, Hồ sơ nhà xe
 │   └── admin/                             # Chỉ số KPI sàn, Cảnh báo đối soát, Quản lý User & Đơn vé
 └── shared/
     ├── api/httpClient.js                  # Axios instance tích hợp Bearer token interceptor
-    ├── components/                        # SeatMap2Deck, FirebaseUploader, StatusBadge, v.v.
+    ├── components/                        # SeatMap2Deck, map/ (LeafletMap, TripRouteMap, StationPickerMap), StatusBadge
     ├── composables/                       # useCountdown, useLayoutWidth
     └── stores/notificationStore.js        # Quản lý thông báo thời gian thực & Telegram Bot
 ```
@@ -62,6 +64,7 @@ frontend/src/
 
 ### 1. Phân Hệ Khách Hàng (`CustomerLayout`)
 - **Sơ Đồ Ghế 2 Tầng Tương Tác:** Hiển thị trực quan Tầng 1 (`A01..A20`) và Tầng 2 (`B01..B20`), 5 màu sắc trạng thái ghế chuẩn mực, giá vé căn chỉnh hoàn hảo.
+- **Bản Đồ Tuyến Đường Việt Nam (`TripRouteMap` + OSRM):** Tích hợp Leaflet dùng basemap Esri `World_Light_Gray_Base` (không nhãn), lớp mask che đất liền nước ngoài, buffer hàng hải 50 km (AEQD), nhãn tiếng Việt độc lập `QUẦN ĐẢO HOÀNG SA` & `QUẦN ĐẢO TRƯỜNG SA`, và định tuyến đường bộ OSRM.
 - **Đếm Ngược Giữ Chỗ 10 Phút:** Bộ đếm thời gian thực `useCountdown.js` tự động cảnh báo màu hổ phách khi còn dưới 2 phút và điều hướng an toàn khi hết hạn.
 - **Thẻ Lên Xe Kỹ Thuật Số (E-Ticket):** Giao diện vé điện tử phân tách đường răng cưa chuẩn hàng không, tích hợp mã QR mã hóa `HMAC-SHA256` chống làm giả vé.
 
@@ -71,6 +74,7 @@ frontend/src/
 - **Kiểm Soát Turnaround Buffer 30 Phút:** Tự động phát hiện và cảnh báo xung đột lịch trình phương tiện / tài xế dưới 30 phút giữa các chuyến.
 
 ### 3. Trung Tâm Điều Hành Quản Trị Viên (`AdminLayout`)
+- **Chọn Tọa Độ Bến Xe (`StationPickerMap`):** Bản đồ Leaflet tương tác hỗ trợ Admin chọn chính xác tọa độ lat/lng khi tạo hoặc cập nhật bến xe (`AdminStationsView`).
 - **Cảnh Báo Lệch Đối Soát IPN VNPay:** Hiển thị nổi bật các giao dịch bất thường giữa cổng thanh toán và hệ thống sàn để xử lý khẩn cấp.
 - **Cấu Hình Hoa Hồng 2 Cấp:** Tùy biến tỷ lệ chiết khấu sàn toàn hệ thống và ghi đè riêng cho từng hợp đồng nhà xe (5.0% vs 7.0%).
 - **Chốt Chặn `ADMIN_CANNOT_LOCK_SELF`:** Khóa an toàn ngăn chặn Admin tự khóa tài khoản hoặc hạ quyền chính mình.
