@@ -23,7 +23,7 @@
         <jjwt.version>0.13.0</jjwt.version>
         <redisson.version>3.52.0</redisson.version>
         <firebase.version>9.12.0</firebase.version>
-        <zxing.version>3.5.4</zxing.version>
+        <zxing.version>3.6.0</zxing.version>
         <springdoc.version>2.7.0</springdoc.version>
         <!-- CI-SEC-001: Security-patched transitive dependency versions verified by OSV-Scanner -->
         <jackson-bom.version>2.21.7</jackson-bom.version>
