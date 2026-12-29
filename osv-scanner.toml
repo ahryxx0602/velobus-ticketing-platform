@@ -30,3 +30,38 @@ reason = "Spring Boot 3.5.16 is the final 3.5.x OSS release (fix is in Spring Bo
 id = "GHSA-53cv-4frm-9p27"
 ignoreUntil = 2027-06-01
 reason = "Spring Framework 6.2.19 is the final 6.2.x OSS release (fix is in Spring 7.0.9 / Boot 4.x). VeloBus runs Spring MVC on Tomcat and does not use WebFlux or the Jetty 12 Core reactive adapter."
+
+[[IgnoredVulns]]
+id = "GHSA-cqhh-73qg-8434"
+ignoreUntil = 2027-06-01
+reason = "Spring Framework 6.2.19 is the final 6.2.x OSS release (fix is in Spring 7.0.x / Boot 4.x). VeloBus does not use Spring MVC functional web framework (RouterFunctions) or Server-Sent Events (SSE)."
+
+[[IgnoredVulns]]
+id = "GHSA-96vf-qc2m-7q49"
+ignoreUntil = 2027-06-01
+reason = "Spring Framework 6.2.19 is the final 6.2.x OSS release (fix is in Spring 7.0.x / Boot 4.x). VeloBus uses JSON @RequestBody DTOs with Jackson rather than form-urlencoded Spring DataBinder property paths."
+
+[[IgnoredVulns]]
+id = "GHSA-jvvm-h938-83p5"
+ignoreUntil = 2027-06-01
+reason = "Spring Security 6.5.11 is the Boot 3.5.16 managed OSS release. VeloBus does not use ELRequestMatcher or untrusted SpEL expressions in request matchers."
+
+[[IgnoredVulns]]
+id = "GHSA-vj7f-9q44-g5xv"
+ignoreUntil = 2027-06-01
+reason = "Spring Security 6.5.11 is the Boot 3.5.16 managed OSS release. VeloBus authenticates via stateless HMAC-SHA256 JWT tokens and BCrypt password hashes."
+
+[[IgnoredVulns]]
+id = "GHSA-5jp2-w3vg-5w3x"
+ignoreUntil = 2027-06-01
+reason = "Reactor Core 3.7.19 is the Boot 3.5.16 managed OSS release. VeloBus runs blocking Spring MVC and does not use Flux.bufferTimeout with fairBackpressure."
+
+[[IgnoredVulns]]
+id = "GHSA-p9xf-3946-vr35"
+ignoreUntil = 2027-06-01
+reason = "Reactor Core 3.7.19 is the Boot 3.5.16 managed OSS release. VeloBus runs blocking Spring MVC and does not use Flux.windowTimeout with fairBackpressure."
+
+[[IgnoredVulns]]
+id = "GHSA-j78m-9g88-c867"
+ignoreUntil = 2027-06-01
+reason = "jjwt-impl 0.13.0 is the latest release on Maven Central. Vulnerability affects JWE decompression (decryptWith/parseEncryptedClaims), whereas VeloBus only uses JWS signed tokens via parseSignedClaims."
